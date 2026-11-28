@@ -23,7 +23,7 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   // Serve local uploads (fallback when S3 bucket is not provisioned)
-  const uploadsDir = process.env.LOCAL_STORAGE_DIR ?? path.join(process.cwd(), 'uploads');
+  const uploadsDir = process.env.LOCAL_STORAGE_DIR ?? path.resolve(__dirname, '../../uploads');
   fs.mkdirSync(uploadsDir, { recursive: true });
   app.useStaticAssets(uploadsDir, { prefix: '/uploads' });
 

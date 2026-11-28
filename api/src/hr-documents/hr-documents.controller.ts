@@ -1,7 +1,7 @@
 import {
   Controller, Get, Post, Delete, Param, Body,
   UseInterceptors, UploadedFile, Request, Res,
-  BadRequestException, NotFoundException,
+  BadRequestException, NotFoundException, Logger,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
@@ -13,6 +13,7 @@ import { RequireRoles } from '../auth/roles.guard';
 
 @Controller('hr-documents')
 export class HrDocumentsController {
+  private readonly logger = new Logger(HrDocumentsController.name);
   constructor(private svc: HrDocumentsService, private storage: StorageService) {}
 
   @Get()
@@ -45,7 +46,9 @@ export class HrDocumentsController {
 
     if (doc.fileKey.startsWith('local:')) {
       const filePath = this.storage.localPath(doc.fileKey)!;
+      this.logger.log(`Serving local file: ${filePath}`);
       if (!fs.existsSync(filePath)) {
+        this.logger.error(`File not found on disk: ${filePath}`);
         throw new NotFoundException('Skedari nuk u gjet në disk. Ju lutemi ngarkoni përsëri dokumentin.');
       }
       res.setHeader('Content-Type', doc.mimeType || 'application/octet-stream');
