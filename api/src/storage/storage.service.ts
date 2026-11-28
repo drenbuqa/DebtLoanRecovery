@@ -67,18 +67,13 @@ export class StorageService implements OnModuleInit {
       return this.saveLocal(key, buffer);
     }
 
-    try {
-      await this.s3.send(new PutObjectCommand({
-        Bucket: this.bucket,
-        Key: key,
-        Body: buffer,
-        ContentType: mimeType,
-      }));
-      return key;
-    } catch (e: any) {
-      this.logger.error(`S3 upload failed (${e.name}: ${e.message}) — saving to local disk.`);
-      return this.saveLocal(key, buffer);
-    }
+    await this.s3.send(new PutObjectCommand({
+      Bucket: this.bucket,
+      Key: key,
+      Body: buffer,
+      ContentType: mimeType,
+    }));
+    return key;
   }
 
   private saveLocal(key: string, buffer: Buffer): string {
