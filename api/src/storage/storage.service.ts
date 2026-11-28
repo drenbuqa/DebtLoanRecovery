@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadBucketCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
@@ -45,16 +45,8 @@ export class StorageService implements OnModuleInit {
     if (this.useLocal) {
       fs.mkdirSync(this.localDir, { recursive: true });
       this.logger.warn(`StorageService: S3 not configured — files will be stored locally at: ${this.localDir}`);
-      return;
-    }
-
-    try {
-      await this.s3.send(new HeadBucketCommand({ Bucket: this.bucket }));
-      this.logger.log(`StorageService: S3 connected (bucket: ${this.bucket})`);
-    } catch (e: any) {
-      // Log the error but do NOT fall back to local — files stored locally on Render
-      // disappear on the next container restart. Surface the problem loudly instead.
-      this.logger.error(`StorageService: S3 connectivity check failed (${e.name}: ${e.message}). Uploads will fail until S3 is reachable.`);
+    } else {
+      this.logger.log(`StorageService: S3 configured (bucket: ${this.bucket}, endpoint: ${process.env.AWS_ENDPOINT_URL_S3})`);
     }
   }
 
