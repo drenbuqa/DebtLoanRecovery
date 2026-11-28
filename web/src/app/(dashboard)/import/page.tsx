@@ -285,9 +285,9 @@ function rollbackConfirmText(check: RollbackCheckResult): { title: string; body:
   }
   if (check.importType === "PAYMENTS") {
     return {
-      title: `Do të anulohen ${check.deletableCount} pagesa`,
-      body: "Pagesat e importuara do të shënohen si të anuluara (void). Ky veprim nuk i fshin fizikisht nga baza e të dhënave.",
-      buttonLabel: "Po, anulo pagesat",
+      title: `Do të fshihen ${check.deletableCount} pagesa`,
+      body: "Pagesat e importuara do të shënohen si të fshira. Ky veprim nuk i fshin fizikisht nga baza e të dhënave.",
+      buttonLabel: "Po, fshi pagesat",
     };
   }
   // PORTFOLIO
@@ -1320,7 +1320,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
           Kolona C (opsionale): data e re në formatin{" "}
           <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded">YYYY-MM-DD</span>.<br />
           Kolona D (opsionale): shënim/referencë e re.<br />
-          <span className="text-amber-600 font-medium">Pagesa të anuluara nuk mund të ndryshohen.</span>
+          <span className="text-amber-600 font-medium">Pagesa të fshira nuk mund të ndryshohen.</span>
         </p>
       </div>
     );
@@ -1592,7 +1592,7 @@ export default function ImportPage() {
         { title: "Si funksionon importi?", body: "Importi ju lejon të ngarkoni dhjetëra ose qindra klientë, aktivitete ose pagesa njëherësh nga një skedar Excel. Shkarkoni shabllonin e gatshëm, plotësoni të dhënat në Excel, pastaj ngarkoni skedarin duke e tërhequr në zonën e ngarkimit ose duke klikuar 'Zgjidhni Skedarin'." },
         { title: "Si të shkarkoni shabllonet", body: "Çdo seksion (Klientë, Aktivitete, Pagesa) ka butonin e vet 'Shkarko Shabllon'. Hapeni në Excel — rreshti i parë është titulli i kolonave dhe nuk duhet ndryshuar. Rreshti i dytë është shembull — fshijeni përpara ngarkimit. Plotësoni të dhënat nga rreshti 2 e tutje." },
         { title: "Gabime gjatë importit — çfarë bëj?", body: "Pasi të ngarkoni skedarin, sistemi kontrollon çdo rresht. Nëse ka gabime (p.sh. referencë e pavlefshme, datë e formatit të gabuar), shfaqet lista e gabimeve me numrin e rreshtit dhe problemin. Hapeni skedarin tuaj Excel, korrigjoni ato rreshta dhe ringarkoini skedarin." },
-        { title: "Si të anuloni një import të bërë gabimisht", body: "Importet e klientëve mund të anulohen nëse janë bërë gabimisht — klikoni ikonën e anulimit (⟲) pranë importit në historik. Kjo fshin të gjithë klientët e importuar nga ai skedar. Vini re: aktivitetet dhe pagesat e importuara nuk mund të anulohen automatikisht." },
+        { title: "Si të anuloni një import të bërë gabimisht", body: "Importet e klientëve mund të anulohen nëse janë bërë gabimisht — klikoni ikonën e anulimit (⟲) pranë importit në historik. Kjo fshin të gjithë klientët e importuar nga ai skedar. Vini re: aktivitetet dhe pagesat e importuara nuk mund të rikthehen automatikisht." },
         { title: "Sa rreshta mund të importoj njëherësh?", body: "Nuk ka kufizim të fiks, por rekomandojmë maksimum 5,000 rreshta për skedar për performancë optimale. Për portofole të mëdha, ndajeni skedarin në disa pjesë. Sistemi tregon progresin gjatë importit." },
       ]} />
 

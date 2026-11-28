@@ -196,14 +196,14 @@ function VoidPaymentModal({ payment, onClose, onVoided }: { payment: any; onClos
 
   return (
     <Modal onClose={onClose} maxWidth="max-w-sm">
-      <ModalHeader title="Anulo Pagesën" subtitle={payment.paymentReference} onClose={onClose} />
+      <ModalHeader title="Fshi Pagesën" subtitle={payment.paymentReference} onClose={onClose} />
       <ModalBody className="space-y-3">
         <p className="text-[13px] text-gray-500 leading-relaxed">
-          Pagesa prej <strong>{new Intl.NumberFormat("sq-AL", { style: "currency", currency: "EUR" }).format(Number(payment.amount))}</strong> do të shënohet si e anuluar dhe balanca e kredisë do të rikthehet. Të dhënat ruhen për auditim.
+          Pagesa prej <strong>{new Intl.NumberFormat("sq-AL", { style: "currency", currency: "EUR" }).format(Number(payment.amount))}</strong> do të shënohet si e fshirë dhe balanca e kredisë do të rikthehet. Të dhënat ruhen për auditim.
         </p>
         <div>
           <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">
-            Pse po anuloni këtë pagesë? <span className="text-red-500">*</span>
+            Pse po fshini këtë pagesë? <span className="text-red-500">*</span>
           </label>
           <textarea
             value={reason}
@@ -215,7 +215,7 @@ function VoidPaymentModal({ payment, onClose, onVoided }: { payment: any; onClos
         </div>
         {error && <p className="text-[12px] text-red-600">{error}</p>}
       </ModalBody>
-      <ModalFooter onClose={onClose} onConfirm={confirm} confirmLabel={loading ? "Duke anuluar…" : "Anulo Pagesën"} loading={loading} disabled={!reason.trim()} variant="danger" />
+      <ModalFooter onClose={onClose} onConfirm={confirm} confirmLabel={loading ? "Duke fshirë…" : "Fshi Pagesën"} loading={loading} disabled={!reason.trim()} variant="danger" />
     </Modal>
   );
 }
@@ -371,7 +371,7 @@ export default function PaymentsPage() {
         <VoidPaymentModal
           payment={deleteTarget}
           onClose={() => setDeleteTarget(null)}
-          onVoided={() => { setDeleteTarget(null); mutate(); toast("Pagesa u anulua me sukses."); }}
+          onVoided={() => { setDeleteTarget(null); mutate(); toast("Pagesa u fshi me sukses."); }}
         />
       )}
       <Topbar title="Pagesa" subtitle={loading ? "Duke ngarkuar…" : subtitle} help={[
@@ -379,7 +379,7 @@ export default function PaymentsPage() {
         { title: "Si të regjistroni një pagesë të re", body: "Pagesat regjistrohen brenda faqes së klientit, jo nga kjo faqe. Kërkoni emrin e debitorit në shiritin e kërkimit në krye, hapni klientin, shkoni te skeda 'Pagesa' dhe klikoni 'Regjistro Pagesën'. Vendosni shumën, datën dhe referencën e transaksionit." },
         { title: "Si të filtroni pagesat", body: `Klikoni ikonën e filtrave për të zgjedhur një periudhë specifike datash.${scopedToSelf ? "" : " Mund të filtroni edhe sipas oficerit për të parë arkëtimet e secilit anëtar të ekipit."}` },
         { title: "Referenca e pagesës çfarë është?", body: "Referenca është numri i transaksionit ose faturës nga banka ose sistemi i pagesave. Nuk është e detyrueshme, por e rëndësishme për auditim dhe verifikim. Shkruajeni nëse e keni disponibël." },
-        ...(!scopedToSelf ? [{ title: "Si të anuloni një pagesë të gabuar", body: "Nëse një pagesë është regjistruar gabimisht, hapni klientin, shkoni te skeda 'Pagesa', gjeni pagesën dhe klikoni ikonën e anulimit (⊘). Pagesa mbetet si rekord por shënohet si e pavlefshme." }] : []),
+        ...(!scopedToSelf ? [{ title: "Si të fshini një pagesë të gabuar", body: "Nëse një pagesë është regjistruar gabimisht, hapni klientin, shkoni te skeda 'Pagesa', gjeni pagesën dhe klikoni ikonën e fshirjes. Pagesa mbetet si rekord por shënohet si e fshirë." }] : []),
       ]} />
 
       <div className="p-3 md:p-6 pb-0">

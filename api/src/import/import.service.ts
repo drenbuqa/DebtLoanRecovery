@@ -682,7 +682,7 @@ export class ImportService {
         where: { importJobId: jobId, voidedAt: null },
       });
       if (count === 0) {
-        return { canRollback: false, reason: 'Të gjitha pagesat e këtij importi janë anuluar tashmë.', importType: 'PAYMENTS' };
+        return { canRollback: false, reason: 'Të gjitha pagesat e këtij importi janë fshirë tashmë.', importType: 'PAYMENTS' };
       }
       return { canRollback: true, importType: 'PAYMENTS', deletableCount: count, reason: null };
     }
@@ -914,7 +914,7 @@ export class ImportService {
             select: { id: true, voidedAt: true },
           });
           if (!payment) { errors.push(`${rowLabel}: pagesa me referencë "${payRef}" nuk u gjet`); skipped++; continue; }
-          if (payment.voidedAt) { errors.push(`${rowLabel}: pagesa "${payRef}" është anuluar dhe nuk mund të ndryshohet`); skipped++; continue; }
+          if (payment.voidedAt) { errors.push(`${rowLabel}: pagesa "${payRef}" është fshirë dhe nuk mund të ndryshohet`); skipped++; continue; }
 
           const data: Record<string, any> = {};
 

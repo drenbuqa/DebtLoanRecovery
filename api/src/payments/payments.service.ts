@@ -202,7 +202,7 @@ export class PaymentsService {
   async updatePayment(id: string, dto: { amount?: number; paymentDate?: string; notes?: string }, updatedById: string) {
     const payment = await this.prisma.payment.findUnique({ where: { id } });
     if (!payment) throw new NotFoundException('Pagesa nuk u gjet');
-    if (payment.voidedAt) throw new BadRequestException('Nuk mund të ndryshohet një pagesë e anuluar');
+    if (payment.voidedAt) throw new BadRequestException('Nuk mund të ndryshohet një pagesë e fshirë');
 
     return this.prisma.$transaction(async (tx) => {
       const oldAmount = Number(payment.amount);
@@ -264,7 +264,7 @@ export class PaymentsService {
   async voidPayment(id: string, reason: string, voidedById: string) {
     const payment = await this.prisma.payment.findUnique({ where: { id } });
     if (!payment) throw new NotFoundException('Pagesa nuk u gjet');
-    if (payment.voidedAt) throw new BadRequestException('Kjo pagesë është anuluar tashmë');
+    if (payment.voidedAt) throw new BadRequestException('Kjo pagesë është fshirë tashmë');
 
     return this.prisma.$transaction(async (tx) => {
       const voided = await tx.payment.update({

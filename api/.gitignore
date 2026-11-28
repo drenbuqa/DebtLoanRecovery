@@ -3,3 +3,6 @@ node_modules
 .env
 
 /generated/prisma
+
+# Local file uploads (do not delete — these are user-uploaded documents)
+/uploads/

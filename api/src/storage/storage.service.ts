@@ -1,30 +1,61 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadBucketCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 
 @Injectable()
-export class StorageService {
+export class StorageService implements OnModuleInit {
   private s3: S3Client;
   private bucket: string;
-  private useLocal = false;
+  private useLocal: boolean;
   private localDir: string;
   private readonly logger = new Logger(StorageService.name);
 
   constructor() {
-    this.s3 = new S3Client({
-      endpoint: process.env.AWS_ENDPOINT_URL_S3,
-      region: process.env.AWS_REGION ?? 'eu-central-1',
-      credentials: {
-        accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-      },
-      forcePathStyle: true,
-    });
     this.bucket = process.env.S3_BUCKET ?? 'dlr-documents';
     this.localDir = process.env.LOCAL_STORAGE_DIR ?? path.join(process.cwd(), 'uploads');
+
+    const hasS3 = !!(
+      process.env.AWS_ENDPOINT_URL_S3 &&
+      process.env.AWS_ACCESS_KEY_ID &&
+      process.env.AWS_SECRET_ACCESS_KEY
+    );
+
+    this.useLocal = !hasS3;
+
+    if (hasS3) {
+      this.s3 = new S3Client({
+        endpoint: process.env.AWS_ENDPOINT_URL_S3,
+        region: process.env.AWS_REGION ?? 'eu-central-1',
+        credentials: {
+          accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
+          secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
+        },
+        forcePathStyle: true,
+      });
+    } else {
+      this.s3 = null as any;
+    }
+  }
+
+  async onModuleInit() {
+    if (this.useLocal) {
+      fs.mkdirSync(this.localDir, { recursive: true });
+      this.logger.warn(`StorageService: S3 not configured — files will be stored locally at: ${this.localDir}`);
+      return;
+    }
+
+    try {
+      await this.s3.send(new HeadBucketCommand({ Bucket: this.bucket }));
+      this.logger.log(`StorageService: S3 connected (bucket: ${this.bucket})`);
+    } catch (e: any) {
+      this.useLocal = true;
+      fs.mkdirSync(this.localDir, { recursive: true });
+      this.logger.error(`StorageService: S3 unreachable (${e.name}: ${e.message})`);
+      this.logger.warn(`StorageService: falling back to local disk at: ${this.localDir}`);
+    }
   }
 
   async upload(buffer: Buffer, originalName: string, mimeType: string): Promise<string> {
@@ -44,8 +75,7 @@ export class StorageService {
       }));
       return key;
     } catch (e: any) {
-      this.logger.error(`S3 upload failed (${e.name}: ${e.message}) — falling back to local disk.`);
-      this.useLocal = true;
+      this.logger.error(`S3 upload failed (${e.name}: ${e.message}) — saving to local disk.`);
       return this.saveLocal(key, buffer);
     }
   }
@@ -54,7 +84,7 @@ export class StorageService {
     const filePath = path.join(this.localDir, key);
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, buffer);
-    this.logger.log(`Saved locally: ${filePath}`);
+    this.logger.log(`File saved locally: ${filePath}`);
     return `local:${key}`;
   }
 

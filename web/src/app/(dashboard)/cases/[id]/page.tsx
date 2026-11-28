@@ -512,20 +512,20 @@ function CaseVoidModal({ payment, onClose, onVoided }: { payment: any; onClose: 
 
   return (
     <Modal onClose={onClose}>
-      <ModalHeader title="Anulo Pagesën" subtitle={payment.paymentReference} onClose={onClose} />
+      <ModalHeader title="Fshi Pagesën" subtitle={payment.paymentReference} onClose={onClose} />
       <ModalBody className="space-y-4">
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-[12px] text-amber-800">
-          Kjo do të anulojë <strong>{formatCurrency(Number(payment.amount))}</strong> dhe do të rikthejë balancën e kredisë. Ky veprim nuk mund të zhbëhet.
+        <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-[12px] text-red-800">
+          Kjo do të fshijë <strong>{formatCurrency(Number(payment.amount))}</strong> dhe do të rikthejë balancën e kredisë. Ky veprim nuk mund të zhbëhet.
         </div>
         <div>
-          <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Arsyeja e anulimit <span className="text-red-500">*</span></label>
+          <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Arsyeja e fshirjes <span className="text-red-500">*</span></label>
           <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3}
             placeholder="p.sh. Pagesë e dyfishuar, gabim në shumë…"
             className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-[13px] focus:outline-none focus:border-brand-400 resize-none" />
         </div>
         {error && <p className="text-[12px] text-red-600">{error}</p>}
       </ModalBody>
-      <ModalFooter onClose={onClose} onConfirm={submit} confirmLabel={loading ? "Duke anuluar…" : "Konfirmo Anulimin"} loading={loading} variant="danger" />
+      <ModalFooter onClose={onClose} onConfirm={submit} confirmLabel={loading ? "Duke fshirë…" : "Fshi Pagesën"} loading={loading} variant="danger" />
     </Modal>
   );
 }
@@ -984,7 +984,7 @@ export default function CaseDetailPage() {
       {showLogActivity && <LogActivityModal caseId={caseId} onClose={() => setShowLogActivity(false)} onSuccess={() => { loadCase(); toast("Aktiviteti u regjistrua"); }} />}
       {showAddPayment && <AddPaymentModal caseId={caseId} officerId={user?.id} onClose={() => setShowAddPayment(false)} onSuccess={() => { loadCase(); toast("Pagesa u regjistrua"); }} />}
       {showAgreement && <CreateAgreementModal caseId={caseId} onClose={() => setShowAgreement(false)} onSuccess={() => { loadCase(); toast("Marrëveshja u krijua"); }} />}
-      {caseVoidTarget && <CaseVoidModal payment={caseVoidTarget} onClose={() => setCaseVoidTarget(null)} onVoided={() => { setCaseVoidTarget(null); loadCase(); toast("Pagesa u anulua"); }} />}
+      {caseVoidTarget && <CaseVoidModal payment={caseVoidTarget} onClose={() => setCaseVoidTarget(null)} onVoided={() => { setCaseVoidTarget(null); loadCase(); toast("Pagesa u fshi"); }} />}
       {editActivityTarget && <EditActivityModal activity={editActivityTarget} onClose={() => setEditActivityTarget(null)} onSaved={() => { setEditActivityTarget(null); loadCase(); toast("Aktiviteti u ndryshua"); }} />}
       {editPaymentTarget && <EditPaymentModal payment={editPaymentTarget} onClose={() => setEditPaymentTarget(null)} onSaved={() => { setEditPaymentTarget(null); loadCase(); toast("Pagesa u ndryshua"); }} />}
       {deletePaymentTarget && (
@@ -1560,7 +1560,7 @@ export default function CaseDetailPage() {
                               <button onClick={() => setEditPaymentTarget(p)} className="p-1.5 text-gray-300 hover:text-brand-500 transition-colors rounded" title="Ndrysho pagesën">
                                 <Pencil size={13} />
                               </button>
-                              <button onClick={() => setCaseVoidTarget(p)} className="p-1.5 text-gray-300 hover:text-amber-500 transition-colors rounded" title="Anulo pagesën">
+                              <button onClick={() => setCaseVoidTarget(p)} className="p-1.5 text-gray-300 hover:text-amber-500 transition-colors rounded" title="Fshi pagesën">
                                 <Ban size={13} />
                               </button>
                               <button onClick={() => setDeletePaymentTarget(p)} className="p-1.5 text-gray-300 hover:text-red-500 transition-colors rounded" title="Fshi pagesën">
