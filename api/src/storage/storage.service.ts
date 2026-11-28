@@ -16,7 +16,7 @@ export class StorageService implements OnModuleInit {
   constructor() {
     this.bucket = process.env.S3_BUCKET ?? 'dlr-documents';
     // Use __dirname so the path is always relative to this file, never process.cwd()
-    this.localDir = process.env.LOCAL_STORAGE_DIR ?? path.resolve(__dirname, '../../../uploads');
+    this.localDir = process.env.LOCAL_STORAGE_DIR ?? path.resolve(__dirname, '../../uploads');
 
     const hasS3 = !!(
       process.env.AWS_ENDPOINT_URL_S3 &&
