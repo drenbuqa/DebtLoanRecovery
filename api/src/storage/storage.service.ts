@@ -52,10 +52,9 @@ export class StorageService implements OnModuleInit {
       await this.s3.send(new HeadBucketCommand({ Bucket: this.bucket }));
       this.logger.log(`StorageService: S3 connected (bucket: ${this.bucket})`);
     } catch (e: any) {
-      this.useLocal = true;
-      fs.mkdirSync(this.localDir, { recursive: true });
-      this.logger.error(`StorageService: S3 unreachable (${e.name}: ${e.message})`);
-      this.logger.warn(`StorageService: falling back to local disk at: ${this.localDir}`);
+      // Log the error but do NOT fall back to local — files stored locally on Render
+      // disappear on the next container restart. Surface the problem loudly instead.
+      this.logger.error(`StorageService: S3 connectivity check failed (${e.name}: ${e.message}). Uploads will fail until S3 is reachable.`);
     }
   }
 
