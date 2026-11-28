@@ -330,7 +330,7 @@ function InstitutionsPageInner() {
                           <td className={TD}><Num v={inst.legalProceedingsCount ?? 0} /></td>
                           <td className={TD}><Num v={inst.periodOther} /></td>
                           {can("institution:edit") && (
-                            <td className="px-2 py-2.5 align-middle">
+                            <td className="px-2 pr-6 py-2.5 align-middle">
                               <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity justify-end">
                                 <button onClick={() => setEditInst(inst)}
                                   className="p-1.5 text-gray-400 hover:text-brand-600 hover:bg-brand-50 rounded-lg transition-colors">

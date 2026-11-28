@@ -1555,15 +1555,15 @@ export default function CaseDetailPage() {
                         <Td><span className="font-semibold text-gray-900 tabular">{formatCurrency(Number(p.amount))}</span></Td>
                         <Td><span className="text-[12px] text-gray-400">{p.notes ?? "—"}</span></Td>
                         {(user?.role === "ADMIN" || user?.role === "MANAGER") && (
-                          <Td>
-                            <div className="flex items-center gap-0.5">
-                              <button onClick={() => setEditPaymentTarget(p)} className="p-1.5 text-gray-300 hover:text-brand-500 transition-colors rounded" title="Ndrysho pagesën">
+                          <Td className="pr-6">
+                            <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity justify-end">
+                              <button onClick={() => setEditPaymentTarget(p)} className="p-1.5 text-gray-400 hover:text-brand-500 transition-colors rounded" title="Ndrysho pagesën">
                                 <Pencil size={13} />
                               </button>
-                              <button onClick={() => setCaseVoidTarget(p)} className="p-1.5 text-gray-300 hover:text-amber-500 transition-colors rounded" title="Fshi pagesën">
+                              <button onClick={() => setCaseVoidTarget(p)} className="p-1.5 text-gray-400 hover:text-amber-500 transition-colors rounded" title="Fshi pagesën">
                                 <Ban size={13} />
                               </button>
-                              <button onClick={() => setDeletePaymentTarget(p)} className="p-1.5 text-gray-300 hover:text-red-500 transition-colors rounded" title="Fshi pagesën">
+                              <button onClick={() => setDeletePaymentTarget(p)} className="p-1.5 text-gray-400 hover:text-red-500 transition-colors rounded" title="Fshi pagesën">
                                 <Trash2 size={13} />
                               </button>
                             </div>
@@ -1768,9 +1768,9 @@ export default function CaseDetailPage() {
                       <Td><span className="text-[12px] text-gray-400 line-clamp-1">{d.notes ?? "—"}</span></Td>
                       <Td><span className="text-[12px] text-gray-500">{d.uploadedBy?.fullName ?? "—"}</span></Td>
                       <Td><span className="text-[12px] tabular text-gray-500">{d.uploadedAt ? new Date(d.uploadedAt).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—"}</span></Td>
-                      <Td>
+                      <Td className="pr-6">
                         {can("document:delete") && (
-                          <button onClick={() => deleteDoc(d.id)} className="p-1 text-gray-300 hover:text-red-500 transition-colors" title="Fshi">
+                          <button onClick={() => deleteDoc(d.id)} className="p-1 text-gray-400 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100" title="Fshi">
                             <Trash2 size={13} />
                           </button>
                         )}

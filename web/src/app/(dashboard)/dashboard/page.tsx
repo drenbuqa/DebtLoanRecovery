@@ -472,12 +472,12 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
 
   const { data: recentActs, isLoading: actsLoading } = useSWR(
     user ? ["dash-activities", officeId] : null,
-    () => activitiesApi.listAll({ limit: 8, ...(officeId ? { officeId } : {}) }),
+    () => activitiesApi.listAll({ limit: 5, ...(officeId ? { officeId } : {}) }),
   );
 
   const { data: overdueRes, isLoading: overdueLoading } = useSWR(
     user ? ["dash-overdue", officeId] : null,
-    () => casesApi.list({ view: "vonesa", limit: 8, ...(officeId ? { officeId } : {}), page: 1 }),
+    () => casesApi.list({ view: "vonesa", limit: 5, ...(officeId ? { officeId } : {}), page: 1 }),
   );
 
   const stats          = dashData?.stats ?? null;

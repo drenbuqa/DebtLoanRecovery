@@ -878,10 +878,10 @@ function CasesPageInner() {
                         })() : <span className="text-gray-300">—</span>}
                       </td>
                       {can("case:delete") && (
-                        <td className="px-2 py-2">
+                        <td className="px-2 pr-6 py-2">
                           <button
                             onClick={(e) => { e.stopPropagation(); setDeletingCaseId(c.id); }}
-                            className="w-6 h-6 flex items-center justify-center rounded text-gray-200 group-hover:text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+                            className="w-6 h-6 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 hover:bg-red-50 transition-all"
                             title="Fshi klientin"
                           >
                             <Trash2 size={12} />

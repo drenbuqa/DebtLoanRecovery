@@ -523,7 +523,7 @@ export default function LegalPage() {
                           </span>
                         </Td>
                         {!scopedToSelf && <Td className="whitespace-nowrap"><span className="text-gray-500 text-[12px]">{lp.case?.assignedOfficer?.fullName ?? "—"}</span></Td>}
-                        <Td>
+                        <Td className="pr-6">
                           <button onClick={(e) => { e.stopPropagation(); openEdit(lp); }}
                             className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 text-gray-400 hover:text-gray-600 rounded-md hover:bg-gray-100">
                             <Pencil size={13} />

@@ -580,12 +580,12 @@ export default function PaymentsPage() {
                         </Td>
                         {!scopedToSelf && <Td><span className="text-gray-500 text-[12px]">{p.officer?.fullName ?? "—"}</span></Td>}
                         {canEdit && (
-                          <Td>
-                            <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+                          <Td className="pr-6">
+                            <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity justify-end" onClick={(e) => e.stopPropagation()}>
                               {canEdit && (
                                 <button
                                   onClick={(e) => { e.stopPropagation(); setEditTarget(p); }}
-                                  className="p-1.5 text-gray-300 hover:text-brand-500 transition-colors rounded"
+                                  className="p-1.5 text-gray-400 hover:text-brand-500 transition-colors rounded"
                                   title="Ndrysho pagesën"
                                 >
                                   <Pencil size={13} />
@@ -594,7 +594,7 @@ export default function PaymentsPage() {
                               {canEdit && (
                                 <button
                                   onClick={(e) => { e.stopPropagation(); setDeleteTarget(p); }}
-                                  className="p-1.5 text-gray-300 hover:text-red-500 transition-colors rounded"
+                                  className="p-1.5 text-gray-400 hover:text-red-500 transition-colors rounded"
                                   title="Fshi pagesën"
                                 >
                                   <Trash2 size={13} />
