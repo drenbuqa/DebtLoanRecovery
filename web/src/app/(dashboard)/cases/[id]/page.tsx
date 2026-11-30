@@ -10,6 +10,7 @@ import {
   documents as docsApi,
   users as usersApi,
   offices as officesApi,
+  legal as legalApi,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useConfirm } from "@/components/ui/ConfirmModal";
@@ -712,6 +713,10 @@ export default function CaseDetailPage() {
   const [deletePaymentTarget, setDeletePaymentTarget] = useState<any>(null);
   const [deletingPayment, setDeletingPayment] = useState(false);
   const [showAgreement, setShowAgreement] = useState(false);
+  const [showAddLegal, setShowAddLegal] = useState(false);
+  const [legalForm, setLegalForm] = useState({ court: "", legalCaseNumber: "", initiationDate: "", hearingDate: "", nextHearingDate: "", notes: "" });
+  const [legalSaving, setLegalSaving] = useState(false);
+  const [legalError, setLegalError] = useState("");
   const [showStatusUpdate, setShowStatusUpdate] = useState(false);
   const [statusForm, setStatusForm] = useState({ status: "", collectionStage: "", collectionStatus: "", note: "" });
   const [statusSaving, setStatusSaving] = useState(false);
@@ -828,6 +833,30 @@ export default function CaseDetailPage() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Historia");
     XLSX.writeFile(wb, `DLR-Historia-${caseRef}-${new Date().toISOString().slice(0,10)}.xlsx`);
+  }
+
+  async function submitLegal() {
+    if (!legalForm.court.trim() || !legalForm.initiationDate || !legalForm.hearingDate) {
+      setLegalError("Gjykata, data e inicimit dhe data e seancës janë të detyrueshme.");
+      return;
+    }
+    setLegalSaving(true); setLegalError("");
+    try {
+      await legalApi.create({
+        caseId,
+        court: legalForm.court.trim(),
+        legalCaseNumber: legalForm.legalCaseNumber.trim() || undefined,
+        initiationDate: legalForm.initiationDate,
+        hearingDate: legalForm.hearingDate,
+        nextHearingDate: legalForm.nextHearingDate || undefined,
+        notes: legalForm.notes.trim() || undefined,
+      });
+      setShowAddLegal(false);
+      setLegalForm({ court: "", legalCaseNumber: "", initiationDate: "", hearingDate: "", nextHearingDate: "", notes: "" });
+      loadCase();
+      toast("Procedimi juridik u regjistrua");
+    } catch (e: any) { setLegalError(e.message); }
+    finally { setLegalSaving(false); }
   }
 
   async function submitUpload() {
@@ -1609,13 +1638,64 @@ export default function CaseDetailPage() {
             ACTIVE: "bg-emerald-400", PENDING: "bg-amber-400", CLOSED: "bg-gray-300",
             JUDGMENT: "bg-red-400", APPEAL: "bg-amber-400", SETTLED: "bg-gray-300",
           };
+          const inp = (hasErr?: boolean) =>
+            `w-full px-3 py-2 text-[13px] border rounded-lg focus:outline-none transition-colors ${hasErr ? "border-red-400 bg-red-50/30" : "border-gray-200 focus:border-brand-400"}`;
           return (
             <div className="space-y-4">
+              {/* Add legal proceeding modal */}
+              {showAddLegal && (
+                <Modal onClose={() => !legalSaving && setShowAddLegal(false)} maxWidth="max-w-lg">
+                  <ModalHeader title="Procedim i Ri Gjyqësor" onClose={() => setShowAddLegal(false)} />
+                  <ModalBody className="space-y-4">
+                    {legalError && <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-[13px] text-red-700">{legalError}</div>}
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Gjykata <span className="text-red-500">*</span></label>
+                        <input value={legalForm.court} onChange={(e) => setLegalForm((f) => ({ ...f, court: e.target.value }))} placeholder="p.sh. Gjykata Themelore Prishtinë" className={inp(!legalForm.court.trim() && legalError ? true : false)} />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Numri i Lëndës</label>
+                        <input value={legalForm.legalCaseNumber} onChange={(e) => setLegalForm((f) => ({ ...f, legalCaseNumber: e.target.value }))} placeholder="Opsionale" className={inp()} />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Data e Inicimit <span className="text-red-500">*</span></label>
+                        <input type="date" value={legalForm.initiationDate} onChange={(e) => setLegalForm((f) => ({ ...f, initiationDate: e.target.value }))} className={inp()} />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Data e Seancës <span className="text-red-500">*</span></label>
+                        <input type="date" value={legalForm.hearingDate} onChange={(e) => setLegalForm((f) => ({ ...f, hearingDate: e.target.value }))} className={inp()} />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Seanca Tjetër</label>
+                      <input type="date" value={legalForm.nextHearingDate} onChange={(e) => setLegalForm((f) => ({ ...f, nextHearingDate: e.target.value }))} className={inp()} />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Shënime</label>
+                      <textarea value={legalForm.notes} onChange={(e) => setLegalForm((f) => ({ ...f, notes: e.target.value }))} rows={3} placeholder="Opsionale…" className={`${inp()} resize-none`} />
+                    </div>
+                  </ModalBody>
+                  <ModalFooter onClose={() => setShowAddLegal(false)} onConfirm={submitLegal} confirmLabel={legalSaving ? "Duke ruajtur…" : "Regjistro"} loading={legalSaving} variant="brand" />
+                </Modal>
+              )}
+
               {lp.length === 0 ? (
                 <div className="bg-white rounded-xl border border-gray-200">
-                  <EmptyState icon={Scale} title="Nuk ka procedime juridike" description="Veprimet juridike të iniciuara për këtë klient do të shfaqen këtu." />
+                  <EmptyState icon={Scale} title="Nuk ka procedime juridike" description="Veprimet juridike të iniciuara për këtë klient do të shfaqen këtu."
+                    action={can("legal:create") ? { label: "Regjistro Procedim", onClick: () => setShowAddLegal(true) } : undefined} />
                 </div>
-              ) : lp.map((p: any) => (
+              ) : (<>
+              <div className="flex justify-end">
+                {can("legal:create") && (
+                  <button onClick={() => setShowAddLegal(true)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-600 text-white rounded-lg text-[12px] font-medium hover:bg-brand-700 transition-colors">
+                    <Plus size={12} /> Regjistro Procedim
+                  </button>
+                )}
+              </div>
+              {lp.map((p: any) => (
                 <div key={p.id} className="bg-white rounded-xl border border-gray-200 overflow-hidden">
                   <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
@@ -1649,7 +1729,7 @@ export default function CaseDetailPage() {
                     </div>
                   )}
                 </div>
-              ))}
+              ))}</>)}
             </div>
           );
         })()}
