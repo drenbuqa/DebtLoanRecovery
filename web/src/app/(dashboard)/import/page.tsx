@@ -867,7 +867,7 @@ function ClientsTab({
 }) {
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
 
         {/* Left: info panel */}
         <div>
@@ -1005,7 +1005,7 @@ function ActivitiesTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
 }) {
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
 
         {/* Left */}
         <div>
@@ -1095,7 +1095,7 @@ function PaymentsTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
 }) {
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
 
         {/* Left */}
         <div>
@@ -1302,7 +1302,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
 
         {/* Left */}
         <div>
