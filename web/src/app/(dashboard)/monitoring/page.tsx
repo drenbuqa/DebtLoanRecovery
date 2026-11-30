@@ -169,7 +169,7 @@ function AuditLogTab() {
 
   const skip = (page - 1) * AUDIT_PAGE_SIZE;
 
-  const { data, isLoading, mutate: mutateAudit } = useSWR(
+  const { data, isLoading, isValidating, mutate: mutateAudit } = useSWR(
     ["audit-log", action, username, from, to, page],
     () => auditApi.list({
       ...(action   && { action }),
@@ -236,7 +236,7 @@ function AuditLogTab() {
           </span>
           <button onClick={() => mutateAudit()}
             className="p-1.5 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer shrink-0">
-            <RefreshCw size={14} className={isLoading ? "animate-spin" : ""} />
+            <RefreshCw size={14} className={isValidating ? "animate-spin" : ""} />
           </button>
         </div>
       </div>
