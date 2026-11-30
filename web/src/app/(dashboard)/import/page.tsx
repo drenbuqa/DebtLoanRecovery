@@ -865,12 +865,18 @@ function ClientsTab({
   jobs: any[]; loadingJobs: boolean; onRollback: () => void;
   refData: { officers: any[]; institutions: any[]; cities: any[]; offices: any[] } | null;
 }) {
+  const leftRef = useRef<HTMLDivElement>(null);
+  const rightRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (leftRef.current && rightRef.current)
+      rightRef.current.style.minHeight = leftRef.current.offsetHeight + 'px';
+  }, []);
   return (
     <div className="space-y-5">
       <div className="flex flex-col md:flex-row gap-5 md:items-start">
 
         {/* Left: info panel */}
-        <div className="md:flex-1">
+        <div className="md:flex-1" ref={leftRef}>
           <div className="bg-white rounded-2xl border border-gray-200 p-5 h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
             <div className="flex items-center gap-2.5 mb-4">
               <div className="w-9 h-9 rounded-xl bg-brand-50 border border-brand-100 flex items-center justify-center shrink-0">
@@ -950,7 +956,7 @@ function ClientsTab({
         </div>
 
         {/* Right: upload panel */}
-        <div className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div ref={rightRef} className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           {result ? (
             <ResultPanel result={result} onReset={onReset} successLabel="klient" />
@@ -1003,12 +1009,18 @@ function ActivitiesTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
   jobs: any[]; loadingJobs: boolean; onRollback: () => void; onRefresh: () => void;
   refData: { officers: any[]; institutions: any[]; cities: any[]; offices: any[] } | null;
 }) {
+  const leftRef = useRef<HTMLDivElement>(null);
+  const rightRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (leftRef.current && rightRef.current)
+      rightRef.current.style.minHeight = leftRef.current.offsetHeight + 'px';
+  }, []);
   return (
     <div className="space-y-5">
       <div className="flex flex-col md:flex-row gap-5 md:items-start">
 
         {/* Left */}
-        <div className="md:flex-1">
+        <div className="md:flex-1" ref={leftRef}>
           <div className="bg-white rounded-2xl border border-gray-200 p-5 h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
             <div className="flex items-center gap-2.5 mb-4">
               <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
@@ -1070,7 +1082,7 @@ function ActivitiesTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         </div>
 
         {/* Right */}
-        <div className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div ref={rightRef} className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           <div className="flex flex-col">
             <UploadCard
@@ -1093,12 +1105,18 @@ function PaymentsTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
   jobs: any[]; loadingJobs: boolean; onRollback: () => void; onRefresh: () => void;
   refData: { officers: any[]; institutions: any[]; cities: any[]; offices: any[] } | null;
 }) {
+  const leftRef = useRef<HTMLDivElement>(null);
+  const rightRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (leftRef.current && rightRef.current)
+      rightRef.current.style.minHeight = leftRef.current.offsetHeight + 'px';
+  }, []);
   return (
     <div className="space-y-5">
       <div className="flex flex-col md:flex-row gap-5 md:items-start">
 
         {/* Left */}
-        <div className="md:flex-1">
+        <div className="md:flex-1" ref={leftRef}>
           <div className="bg-white rounded-2xl border border-gray-200 p-5 h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
             <div className="flex items-center gap-2.5 mb-4">
               <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center shrink-0">
@@ -1157,7 +1175,7 @@ function PaymentsTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         </div>
 
         {/* Right */}
-        <div className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div ref={rightRef} className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           <div className="flex flex-col">
             <UploadCard
@@ -1204,7 +1222,13 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
   const [error, setError] = useState("");
   const [refOpen, setRefOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const leftRef = useRef<HTMLDivElement>(null);
+  const rightRef = useRef<HTMLDivElement>(null);
   const selected = BULK_OPTIONS.find(o => o.key === type)!;
+  useEffect(() => {
+    if (leftRef.current && rightRef.current)
+      rightRef.current.style.minHeight = leftRef.current.offsetHeight + 'px';
+  }, []);;
 
   function reset() { setFile(null); setResult(null); setError(""); }
   function switchType(t: BulkType) { setType(t); reset(); setRefOpen(false); }
@@ -1305,7 +1329,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
       <div className="flex flex-col md:flex-row gap-5 md:items-start">
 
         {/* Left */}
-        <div className="md:flex-1">
+        <div className="md:flex-1" ref={leftRef}>
           <div className="bg-white rounded-2xl border border-gray-200 p-5 h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
             <div className="flex items-center gap-2.5 mb-4">
               <div className="w-9 h-9 rounded-xl bg-brand-50 border border-brand-100 flex items-center justify-center shrink-0">
@@ -1375,7 +1399,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
         </div>
 
         {/* Right: upload */}
-        <div className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div ref={rightRef} className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni & Aplikoni</p>
           <div className="flex flex-col">
           {result ? (
