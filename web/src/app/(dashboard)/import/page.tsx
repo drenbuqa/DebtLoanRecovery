@@ -707,7 +707,7 @@ function UploadCard({
           onClick={() => inputRef.current?.click()}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) setFile(f); }}
-          className="flex-1 flex flex-col items-center justify-center gap-2 border-2 border-dashed border-gray-200 rounded-xl px-4 py-8 cursor-pointer hover:border-brand-300 hover:bg-brand-50/40 transition-all">
+          className="flex-1 flex flex-col items-center justify-center gap-2 border-2 border-dashed border-gray-200 bg-gray-50 rounded-xl px-4 py-8 cursor-pointer hover:border-brand-300 hover:bg-brand-50/40 transition-all">
           <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden"
             onChange={(e) => { const f = e.target.files?.[0]; if (f) setFile(f); }} />
           <Upload size={18} className="text-gray-300" />
@@ -1375,6 +1375,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
         </div>
 
         {/* Right: upload */}
+        <div>
         <div className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni & Aplikoni</p>
           <div className="flex flex-col flex-1">
@@ -1399,13 +1400,13 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
               <button onClick={reset} className="text-[12px] text-brand-600 hover:underline">Ngarko dokument tjetër</button>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="flex flex-col flex-1 gap-3">
               {!file ? (
                 <div
                   onClick={() => inputRef.current?.click()}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) setFile(f); }}
-                  className="flex-1 flex flex-col items-center justify-center gap-3 border-2 border-dashed border-gray-200 rounded-xl px-6 py-10 cursor-pointer hover:border-brand-300 hover:bg-brand-50/40 transition-all">
+                  className="flex-1 flex flex-col items-center justify-center gap-3 border-2 border-dashed border-gray-200 bg-gray-50 rounded-xl px-6 py-10 cursor-pointer hover:border-brand-300 hover:bg-brand-50/40 transition-all">
                   <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden"
                     onChange={(e) => { const f = e.target.files?.[0]; if (f) setFile(f); }} />
                   <div className="w-10 h-10 rounded-xl bg-white border border-gray-200 flex items-center justify-center">
@@ -1417,8 +1418,8 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center gap-3 p-3 border border-violet-200 bg-violet-50 rounded-xl">
-                  <FileSpreadsheet size={15} className="text-violet-600 shrink-0" />
+                <div className="flex items-center gap-3 p-3 border border-brand-200 bg-brand-50 rounded-xl">
+                  <FileSpreadsheet size={15} className="text-brand-600 shrink-0" />
                   <span className="flex-1 text-[12px] font-medium text-gray-800 truncate">{file.name}</span>
                   <button onClick={() => setFile(null)} className="text-[11px] text-gray-400 hover:text-gray-600 shrink-0">Ndrysho</button>
                 </div>
@@ -1440,6 +1441,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
             </div>
           )}
           </div>
+        </div>
         </div>
       </div>
 
