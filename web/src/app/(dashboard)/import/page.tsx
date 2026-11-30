@@ -991,6 +991,8 @@ function ClientsTab({
           )}
         </div>
       </div>
+
+      <MiniHistory jobs={jobs} loading={loadingJobs} onRollback={onRollback} emptyLabel="Asnjë import klientësh i regjistruar" />
     </div>
   );
 }
@@ -1080,6 +1082,7 @@ function ActivitiesTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         </div>
       </div>
 
+      <MiniHistory jobs={jobs} loading={loadingJobs} onRollback={onRollback} emptyLabel="Asnjë import aktivitetesh i regjistruar" />
     </div>
   );
 }
@@ -1166,6 +1169,7 @@ function PaymentsTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         </div>
       </div>
 
+      <MiniHistory jobs={jobs} loading={loadingJobs} onRollback={onRollback} emptyLabel="Asnjë import pagesash i regjistruar" />
     </div>
   );
 }
@@ -1359,9 +1363,9 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
         </div>
 
         {/* Right: upload */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div className="self-start bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni & Aplikoni</p>
-          <div className="flex flex-col flex-1">
+          <div>
           {result ? (
             <div className="space-y-3">
               <div className={`flex items-start gap-2.5 p-3.5 rounded-xl border ${result.errors.length === 0 ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200"}`}>
@@ -1427,19 +1431,61 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
         </div>
       </div>
 
+      <MiniHistory jobs={jobs} loading={loadingJobs} onRollback={onRollback} emptyLabel="Asnjë ndryshim i pjesshëm i regjistruar" />
+    </div>
+  );
+}
+
+// ── Tab 5: Historiku ───────────────────────────────────────────────────────────
+
+function HistoryTab({ jobs, loadingJobs, onRollback }: { jobs: any[]; loadingJobs: boolean; onRollback: () => void }) {
+  return (
+    <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+      <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-gray-100 border border-gray-200 flex items-center justify-center shrink-0">
+            <History size={14} className="text-gray-500" />
+          </div>
+          <div>
+            <div className="text-[14px] font-semibold text-gray-900">Historiku i të gjitha importeve</div>
+            <div className="text-[12px] text-gray-400">Të gjitha importet e kryera — klientë, aktivitete, pagesa, ndryshime</div>
+          </div>
+        </div>
+        {!loadingJobs && jobs.length > 0 && (
+          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{jobs.length}</span>
+        )}
+      </div>
+      <div className="p-4 space-y-2">
+        {loadingJobs ? (
+          [0,1,2,3].map(i => <div key={i} className="h-14 bg-gray-50 rounded-xl animate-pulse" />)
+        ) : jobs.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-12 text-center">
+            <FileSpreadsheet size={28} className="text-gray-200 mb-3" />
+            <p className="text-[13px] font-medium text-gray-400">Ende nuk ka importe të kryera</p>
+          </div>
+        ) : (
+          jobs.slice(0, 50).map(job => (
+            <HistoryRow key={job.id} job={job} onRollback={onRollback} showType />
+          ))
+        )}
+        {!loadingJobs && jobs.length > 50 && (
+          <p className="text-center text-[12px] text-gray-400 pt-1">Duke shfaqur 50 nga {jobs.length} importe</p>
+        )}
+      </div>
     </div>
   );
 }
 
 // ── Page ───────────────────────────────────────────────────────────────────────
 
-type Tab = "clients" | "activities" | "payments" | "updates";
+type Tab = "clients" | "activities" | "payments" | "updates" | "history";
 
 const TABS: { key: Tab; label: string; icon: React.ElementType; color: string }[] = [
   { key: "clients",    label: "Import Klientësh",        icon: Users,      color: "brand" },
   { key: "activities", label: "Import Aktivitetesh",     icon: Activity,   color: "blue" },
   { key: "payments",   label: "Import Pagesash",         icon: CreditCard, color: "emerald" },
   { key: "updates",    label: "Ndryshime të Pjesshme",   icon: Pencil,     color: "violet" },
+  { key: "history",    label: "Historiku",               icon: History,    color: "gray" },
 ];
 
 const TAB_ACTIVE: Record<string, string> = {
@@ -1447,6 +1493,7 @@ const TAB_ACTIVE: Record<string, string> = {
   blue:    "border-blue-600 text-blue-700",
   emerald: "border-emerald-600 text-emerald-700",
   violet:  "border-violet-600 text-violet-700",
+  gray:    "border-gray-600 text-gray-700",
 };
 
 export default function ImportPage() {
@@ -1548,6 +1595,9 @@ export default function ImportPage() {
               {key === "updates" && bulkJobs.length > 0 && (
                 <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${tab === key ? "bg-violet-100 text-violet-700" : "bg-gray-100 text-gray-500"}`}>{bulkJobs.length}</span>
               )}
+              {key === "history" && jobs.length > 0 && (
+                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${tab === key ? "bg-gray-200 text-gray-700" : "bg-gray-100 text-gray-500"}`}>{jobs.length}</span>
+              )}
             </button>
           ))}
         </nav>
@@ -1585,41 +1635,9 @@ export default function ImportPage() {
             jobs={bulkJobs} loadingJobs={loadingJobs} onRollback={refreshJobs}
           />
         )}
-
-        {/* Unified history — all import types */}
-        <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-          <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-gray-100 border border-gray-200 flex items-center justify-center shrink-0">
-                <History size={14} className="text-gray-500" />
-              </div>
-              <div>
-                <div className="text-[14px] font-semibold text-gray-900">Historiku i të gjitha importeve</div>
-                <div className="text-[12px] text-gray-400">Të gjitha importet e kryera</div>
-              </div>
-            </div>
-            {!loadingJobs && jobs.length > 0 && (
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{jobs.length}</span>
-            )}
-          </div>
-          <div className="p-4 space-y-2">
-            {loadingJobs ? (
-              [0,1,2,3].map(i => <div key={i} className="h-14 bg-gray-50 rounded-xl animate-pulse" />)
-            ) : jobs.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 text-center">
-                <FileSpreadsheet size={28} className="text-gray-200 mb-3" />
-                <p className="text-[13px] font-medium text-gray-400">Ende nuk ka importe të kryera</p>
-              </div>
-            ) : (
-              jobs.slice(0, 20).map(job => (
-                <HistoryRow key={job.id} job={job} onRollback={refreshJobs} showType />
-              ))
-            )}
-            {!loadingJobs && jobs.length > 20 && (
-              <p className="text-center text-[12px] text-gray-400 pt-1">Duke shfaqur 20 nga {jobs.length} importe</p>
-            )}
-          </div>
-        </div>
+        {tab === "history" && (
+          <HistoryTab jobs={jobs} loadingJobs={loadingJobs} onRollback={refreshJobs} />
+        )}
       </div>
     </div>
   );
