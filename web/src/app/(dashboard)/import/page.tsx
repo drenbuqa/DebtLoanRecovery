@@ -1307,8 +1307,8 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
         <div>
           <div className="bg-white rounded-2xl border border-gray-200 p-5 h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
             <div className="flex items-center gap-2.5 mb-4">
-              <div className="w-9 h-9 rounded-xl bg-violet-50 border border-violet-100 flex items-center justify-center shrink-0">
-                <Pencil size={16} className="text-violet-600" />
+              <div className="w-9 h-9 rounded-xl bg-brand-50 border border-brand-100 flex items-center justify-center shrink-0">
+                <Pencil size={16} className="text-brand-600" />
               </div>
               <div>
                 <div className="text-[15px] font-semibold text-gray-900">Ndryshime të Pjesshme</div>
@@ -1328,10 +1328,10 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
                   <button key={key} onClick={() => switchType(key)}
                     className={`px-3 py-2.5 rounded-xl border text-left transition-all ${
                       type === key
-                        ? "border-violet-300 bg-violet-50 shadow-sm"
+                        ? "border-brand-300 bg-brand-50 shadow-sm"
                         : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
                     }`}>
-                    <div className={`text-[12px] font-semibold leading-tight ${type === key ? "text-violet-700" : "text-gray-700"}`}>{label}</div>
+                    <div className={`text-[12px] font-semibold leading-tight ${type === key ? "text-brand-700" : "text-gray-700"}`}>{label}</div>
                     <div className="text-[10px] text-gray-400 mt-0.5 leading-tight">{desc}</div>
                   </button>
                 ))}
@@ -1339,31 +1339,33 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
             </div>
 
             {/* Reference for selected type */}
-            <div className="mb-4">
+            <div>
               <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Vlerat e referencës</p>
               <RefContent />
-            </div>
-
-            {/* Template download */}
-            <div>
-              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Shkarkoni Templatein</p>
-              <button onClick={downloadTemplate}
-                className="w-full flex items-center gap-3 px-4 py-3 bg-gray-50 hover:bg-violet-50 border border-gray-200 hover:border-violet-300 rounded-xl transition-all group">
-                <div className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center shrink-0">
-                  <FileSpreadsheet size={15} className="text-violet-500" />
-                </div>
-                <div className="flex-1 text-left min-w-0">
-                  <div className="text-[13px] font-semibold text-gray-700 group-hover:text-violet-700 truncate">template-{type}.xlsx</div>
-                  <div className="text-[11px] text-gray-400">{selected.desc}</div>
-                </div>
-                <Download size={13} className="text-gray-400 group-hover:text-violet-500 shrink-0" />
-              </button>
             </div>
           </div>
         </div>
 
-        {/* Right: upload */}
-        <div className="self-start bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        {/* Right: template + upload */}
+        <div className="self-start space-y-4">
+          {/* Template download */}
+          <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+            <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-3">Shkarkoni Templatein</p>
+            <button onClick={downloadTemplate}
+              className="w-full flex items-center gap-3 px-4 py-3 bg-gray-50 hover:bg-brand-50 border border-gray-200 hover:border-brand-300 rounded-xl transition-all group">
+              <div className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center shrink-0">
+                <FileSpreadsheet size={15} className="text-brand-500" />
+              </div>
+              <div className="flex-1 text-left min-w-0">
+                <div className="text-[13px] font-semibold text-gray-700 group-hover:text-brand-700 truncate">template-{type}.xlsx</div>
+                <div className="text-[11px] text-gray-400">{selected.desc}</div>
+              </div>
+              <Download size={13} className="text-gray-400 group-hover:text-brand-500 shrink-0" />
+            </button>
+          </div>
+
+          {/* Upload */}
+          <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni & Aplikoni</p>
           <div>
           {result ? (
@@ -1428,6 +1430,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
             </div>
           )}
           </div>
+          </div>
         </div>
       </div>
 
@@ -1482,10 +1485,10 @@ type Tab = "clients" | "activities" | "payments" | "updates" | "history";
 
 const TABS: { key: Tab; label: string; icon: React.ElementType; color: string }[] = [
   { key: "clients",    label: "Import Klientësh",        icon: Users,      color: "brand" },
-  { key: "activities", label: "Import Aktivitetesh",     icon: Activity,   color: "blue" },
-  { key: "payments",   label: "Import Pagesash",         icon: CreditCard, color: "emerald" },
-  { key: "updates",    label: "Ndryshime të Pjesshme",   icon: Pencil,     color: "violet" },
-  { key: "history",    label: "Historiku",               icon: History,    color: "gray" },
+  { key: "activities", label: "Import Aktivitetesh",     icon: Activity,   color: "brand" },
+  { key: "payments",   label: "Import Pagesash",         icon: CreditCard, color: "brand" },
+  { key: "updates",    label: "Ndryshime të Pjesshme",   icon: Pencil,     color: "brand" },
+  { key: "history",    label: "Historiku",               icon: History,    color: "brand" },
 ];
 
 const TAB_ACTIVE: Record<string, string> = {
@@ -1587,16 +1590,16 @@ export default function ImportPage() {
                 <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${tab === key ? "bg-brand-100 text-brand-700" : "bg-gray-100 text-gray-500"}`}>{clientJobs.length}</span>
               )}
               {key === "activities" && activityJobs.length > 0 && (
-                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${tab === key ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-500"}`}>{activityJobs.length}</span>
+                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${tab === key ? "bg-brand-100 text-brand-700" : "bg-gray-100 text-gray-500"}`}>{activityJobs.length}</span>
               )}
               {key === "payments" && paymentJobs.length > 0 && (
-                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${tab === key ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>{paymentJobs.length}</span>
+                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${tab === key ? "bg-brand-100 text-brand-700" : "bg-gray-100 text-gray-500"}`}>{paymentJobs.length}</span>
               )}
               {key === "updates" && bulkJobs.length > 0 && (
-                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${tab === key ? "bg-violet-100 text-violet-700" : "bg-gray-100 text-gray-500"}`}>{bulkJobs.length}</span>
+                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${tab === key ? "bg-brand-100 text-brand-700" : "bg-gray-100 text-gray-500"}`}>{bulkJobs.length}</span>
               )}
               {key === "history" && jobs.length > 0 && (
-                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${tab === key ? "bg-gray-200 text-gray-700" : "bg-gray-100 text-gray-500"}`}>{jobs.length}</span>
+                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${tab === key ? "bg-brand-100 text-brand-700" : "bg-gray-100 text-gray-500"}`}>{jobs.length}</span>
               )}
             </button>
           ))}
