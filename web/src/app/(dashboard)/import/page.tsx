@@ -701,13 +701,13 @@ function UploadCard({
   }
 
   return (
-    <div className="flex flex-col space-y-3">
+    <div className="flex flex-col flex-1 space-y-3">
       {!file ? (
         <div
           onClick={() => inputRef.current?.click()}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) setFile(f); }}
-          className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-gray-200 bg-gray-50 rounded-xl px-4 py-10 cursor-pointer hover:border-brand-300 hover:bg-brand-50/40 transition-all">
+          className="flex flex-col flex-1 items-center justify-center gap-2 border-2 border-dashed border-gray-200 bg-gray-50 rounded-xl px-4 py-10 cursor-pointer hover:border-brand-300 hover:bg-brand-50/40 transition-all">
           <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden"
             onChange={(e) => { const f = e.target.files?.[0]; if (f) setFile(f); }} />
           <Upload size={18} className="text-gray-300" />
@@ -961,7 +961,7 @@ function ClientsTab({
           {result ? (
             <ResultPanel result={result} onReset={onReset} successLabel="klient" />
           ) : (
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col flex-1 gap-3">
               {!file ? (
                 <UploadZone onFile={(f) => setFile(f)} />
               ) : (
@@ -1084,7 +1084,7 @@ function ActivitiesTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         {/* Right */}
         <div ref={rightRef} className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
-          <div className="flex flex-col">
+          <div className="flex flex-col flex-1">
             <UploadCard
               onUpload={(file) => importApi.importActivities(file)}
               onDone={onRefresh}
@@ -1177,7 +1177,7 @@ function PaymentsTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         {/* Right */}
         <div ref={rightRef} className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
-          <div className="flex flex-col">
+          <div className="flex flex-col flex-1">
             <UploadCard
               onUpload={(file) => importApi.importPayments(file)}
               onDone={onRefresh}
@@ -1401,7 +1401,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
         {/* Right: upload */}
         <div ref={rightRef} className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni & Aplikoni</p>
-          <div className="flex flex-col">
+          <div className="flex flex-col flex-1">
           {result ? (
             <div className="space-y-3">
               <div className={`flex items-start gap-2.5 p-3.5 rounded-xl border ${result.errors.length === 0 ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200"}`}>
