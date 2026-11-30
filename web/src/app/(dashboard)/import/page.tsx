@@ -1202,11 +1202,12 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
   const [uploading, setUploading] = useState(false);
   const [result, setResult] = useState<{ updated: number; skipped: number; errors: string[]; total: number } | null>(null);
   const [error, setError] = useState("");
+  const [refOpen, setRefOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const selected = BULK_OPTIONS.find(o => o.key === type)!;
 
   function reset() { setFile(null); setResult(null); setError(""); }
-  function switchType(t: BulkType) { setType(t); reset(); }
+  function switchType(t: BulkType) { setType(t); reset(); setRefOpen(false); }
 
   async function submit() {
     if (!file) return;
@@ -1323,49 +1324,58 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
             {/* Type selector */}
             <div className="mb-5">
               <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Çfarë dëshironi të ndryshoni?</p>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 {BULK_OPTIONS.map(({ key, label, desc }) => (
                   <button key={key} onClick={() => switchType(key)}
-                    className={`px-3 py-2.5 rounded-xl border text-left transition-all ${
+                    className={`px-3 py-2 rounded-xl border text-left transition-all ${
                       type === key
                         ? "border-brand-300 bg-brand-50 shadow-sm"
                         : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
                     }`}>
                     <div className={`text-[12px] font-semibold leading-tight ${type === key ? "text-brand-700" : "text-gray-700"}`}>{label}</div>
-                    <div className="text-[10px] text-gray-400 mt-0.5 leading-tight">{desc}</div>
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Reference for selected type */}
+            {/* Reference values — collapsible */}
+            <div className="mb-5">
+              <button
+                onClick={() => setRefOpen(o => !o)}
+                className="w-full flex items-center justify-between py-2 text-left group">
+                <div className="flex items-center gap-2">
+                  <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">Vlerat e referencës</p>
+                  <span className="text-[10px] text-gray-300 group-hover:text-gray-400 transition-colors">(kliko për të parë)</span>
+                </div>
+                <ChevronDown size={13} className={`text-gray-400 transition-transform ${refOpen ? "rotate-180" : ""}`} />
+              </button>
+              {refOpen && (
+                <div className="mt-2">
+                  <RefContent />
+                </div>
+              )}
+            </div>
+
+            {/* Template download */}
             <div>
-              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Vlerat e referencës</p>
-              <RefContent />
+              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Shkarkoni Templatein</p>
+              <button onClick={downloadTemplate}
+                className="w-full flex items-center gap-3 px-4 py-3 bg-gray-50 hover:bg-brand-50 border border-gray-200 hover:border-brand-300 rounded-xl transition-all group">
+                <div className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center shrink-0">
+                  <FileSpreadsheet size={15} className="text-brand-500" />
+                </div>
+                <div className="flex-1 text-left min-w-0">
+                  <div className="text-[13px] font-semibold text-gray-700 group-hover:text-brand-700 truncate">template-{type}.xlsx</div>
+                  <div className="text-[11px] text-gray-400">{selected.desc}</div>
+                </div>
+                <Download size={13} className="text-gray-400 group-hover:text-brand-500 shrink-0" />
+              </button>
             </div>
           </div>
         </div>
 
-        {/* Right: template + upload */}
-        <div className="self-start space-y-4">
-          {/* Template download */}
-          <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-            <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-3">Shkarkoni Templatein</p>
-            <button onClick={downloadTemplate}
-              className="w-full flex items-center gap-3 px-4 py-3 bg-gray-50 hover:bg-brand-50 border border-gray-200 hover:border-brand-300 rounded-xl transition-all group">
-              <div className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center shrink-0">
-                <FileSpreadsheet size={15} className="text-brand-500" />
-              </div>
-              <div className="flex-1 text-left min-w-0">
-                <div className="text-[13px] font-semibold text-gray-700 group-hover:text-brand-700 truncate">template-{type}.xlsx</div>
-                <div className="text-[11px] text-gray-400">{selected.desc}</div>
-              </div>
-              <Download size={13} className="text-gray-400 group-hover:text-brand-500 shrink-0" />
-            </button>
-          </div>
-
-          {/* Upload */}
-          <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        {/* Right: upload */}
+        <div className="self-start bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni & Aplikoni</p>
           <div>
           {result ? (
@@ -1429,7 +1439,6 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
               )}
             </div>
           )}
-          </div>
           </div>
         </div>
       </div>
