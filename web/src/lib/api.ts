@@ -103,7 +103,7 @@ export const auth = {
 
 // Audit log
 export const auditApi = {
-  list: (params: { userId?: string; action?: string; from?: string; to?: string; take?: number; skip?: number } = {}) => {
+  list: (params: { userId?: string; username?: string; action?: string; from?: string; to?: string; take?: number; skip?: number } = {}) => {
     const qs = new URLSearchParams(
       Object.entries(params)
         .filter(([, v]) => v !== undefined)

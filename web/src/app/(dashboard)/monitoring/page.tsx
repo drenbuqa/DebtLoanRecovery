@@ -161,19 +161,21 @@ const ACTION_OPTIONS = [
 ];
 
 function AuditLogTab() {
-  const [action, setAction] = useState("");
-  const [from, setFrom]     = useState("");
-  const [to, setTo]         = useState("");
-  const [page, setPage]     = useState(1);
+  const [action,   setAction]   = useState("");
+  const [username, setUsername] = useState("");
+  const [from,     setFrom]     = useState("");
+  const [to,       setTo]       = useState("");
+  const [page,     setPage]     = useState(1);
 
   const skip = (page - 1) * AUDIT_PAGE_SIZE;
 
   const { data, isLoading } = useSWR(
-    ["audit-log", action, from, to, page],
+    ["audit-log", action, username, from, to, page],
     () => auditApi.list({
-      ...(action && { action }),
-      ...(from && { from }),
-      ...(to && { to }),
+      ...(action   && { action }),
+      ...(username && { username }),
+      ...(from     && { from }),
+      ...(to       && { to }),
       take: AUDIT_PAGE_SIZE,
       skip,
     }),
@@ -184,14 +186,24 @@ function AuditLogTab() {
   const total = data?.meta.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / AUDIT_PAGE_SIZE));
 
-  const hasFilters = !!(action || from || to);
+  const hasFilters = !!(action || username || from || to);
 
-  function resetFilters() { setAction(""); setFrom(""); setTo(""); setPage(1); }
+  function resetFilters() { setAction(""); setUsername(""); setFrom(""); setTo(""); setPage(1); }
 
   return (
     <div className="space-y-4">
       {/* Filter row — matches the style used across all other pages */}
       <div className="flex flex-wrap gap-2.5 items-center">
+        {/* Username search */}
+        <div className="relative w-44">
+          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+          <input
+            value={username}
+            onChange={e => { setUsername(e.target.value); setPage(1); }}
+            placeholder="Kërko përdorues…"
+            className="w-full pl-8 pr-3 h-[34px] text-[13px] border border-gray-200 rounded-lg bg-white focus:outline-none focus:border-brand-400 transition-colors"
+          />
+        </div>
         <Select
           value={action}
           onChange={v => { setAction(v); setPage(1); }}

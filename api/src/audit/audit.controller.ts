@@ -9,6 +9,7 @@ export class AuditController {
   list(
     @Request() req: any,
     @Query('userId') userId?: string,
+    @Query('username') username?: string,
     @Query('action') action?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
@@ -17,7 +18,7 @@ export class AuditController {
   ) {
     if (req.user.role !== 'ADMIN') throw new ForbiddenException('Regjistri i auditimit është vetëm për administratorët');
     return this.svc.list({
-      userId, action, from, to,
+      userId, username, action, from, to,
       take: take ? parseInt(take) : undefined,
       skip: skip ? parseInt(skip) : undefined,
     });

@@ -25,6 +25,7 @@ export class AuditService {
 
   async list(params: {
     userId?: string;
+    username?: string;
     action?: string;
     from?: string;
     to?: string;
@@ -32,8 +33,9 @@ export class AuditService {
     skip?: number;
   }) {
     const where: any = {};
-    if (params.userId) where.userId = params.userId;
-    if (params.action) where.action = { contains: params.action, mode: 'insensitive' };
+    if (params.userId)   where.userId = params.userId;
+    if (params.username) where.username = { contains: params.username, mode: 'insensitive' };
+    if (params.action)   where.action = { contains: params.action, mode: 'insensitive' };
     if (params.from || params.to) {
       where.occurredAt = {};
       if (params.from) where.occurredAt.gte = new Date(params.from);
