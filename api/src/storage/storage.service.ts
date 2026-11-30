@@ -50,9 +50,9 @@ export class StorageService implements OnModuleInit {
     }
   }
 
-  async upload(buffer: Buffer, originalName: string, mimeType: string): Promise<string> {
+  async upload(buffer: Buffer, originalName: string, mimeType: string, folder = 'hr-documents'): Promise<string> {
     const ext = originalName.split('.').pop() ?? 'bin';
-    const key = `hr-documents/${randomUUID()}.${ext}`;
+    const key = `${folder}/${randomUUID()}.${ext}`;
 
     if (this.useLocal) {
       return this.saveLocal(key, buffer);

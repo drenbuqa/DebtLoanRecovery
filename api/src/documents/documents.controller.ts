@@ -81,7 +81,7 @@ export class DocumentsController {
       throw new BadRequestException('Lloji i skedarit nuk përputhet me përmbajtjen e tij');
     }
 
-    const storageKey = await this.storage.upload(file.buffer, file.originalname, file.mimetype);
+    const storageKey = await this.storage.upload(file.buffer, file.originalname, file.mimetype, 'case-documents');
 
     const doc = await this.svc.create({
       caseId,
