@@ -153,14 +153,26 @@ export default function MonitoringPage() {
 
         <div className="p-4 md:p-6">
           {/* KPI summary */}
-          {!isLoading && (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
-              <KpiCard label="Oficerë aktiv"       value={officers.length} icon={Users} />
-              <KpiCard label="Portofoli total"      value={formatCurrency(totalPortfolio)} icon={TrendingUp} />
-              <KpiCard label="Klientë aktiv"        value={totalCases} icon={Eye} />
-              <KpiCard label="Premtime të vonuara"  value={totalOverdue} icon={AlertTriangle} urgent={totalOverdue > 0} />
-            </div>
-          )}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+            {isLoading ? (
+              [0,1,2,3].map(i => (
+                <div key={i} className="bg-white rounded-xl border border-gray-200 px-4 py-3.5 flex items-center gap-3 animate-pulse" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+                  <div className="w-8 h-8 rounded-lg bg-gray-100 shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-2 w-20 bg-gray-100 rounded" />
+                    <div className="h-5 w-12 bg-gray-100 rounded" />
+                  </div>
+                </div>
+              ))
+            ) : (
+              <>
+                <KpiCard label="Oficerë aktiv"       value={officers.length} icon={Users} />
+                <KpiCard label="Portofoli total"      value={formatCurrency(totalPortfolio)} icon={TrendingUp} />
+                <KpiCard label="Klientë aktiv"        value={totalCases} icon={Eye} />
+                <KpiCard label="Premtime të vonuara"  value={totalOverdue} icon={AlertTriangle} urgent={totalOverdue > 0} />
+              </>
+            )}
+          </div>
 
           {/* Filters — bare row, no container */}
           <div className="flex flex-wrap gap-2.5 items-center mb-4">
@@ -204,7 +216,25 @@ export default function MonitoringPage() {
           {isLoading && (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
               {[1,2,3,4,5,6,7,8].map(i => (
-                <div key={i} className="bg-white rounded-xl border border-gray-200 p-4 animate-pulse h-36" />
+                <div key={i} className="bg-white rounded-xl border border-gray-200 px-4 py-3.5 animate-pulse" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+                  {/* Avatar + name row */}
+                  <div className="flex items-center gap-3 mb-3">
+                    <div className="w-8 h-8 rounded-lg bg-gray-100 shrink-0" />
+                    <div className="flex-1 space-y-1.5">
+                      <div className="h-3 w-28 bg-gray-100 rounded" />
+                      <div className="h-2 w-20 bg-gray-100 rounded" />
+                    </div>
+                  </div>
+                  {/* Balance */}
+                  <div className="h-5 w-24 bg-gray-100 rounded mb-3" />
+                  {/* Stat footer */}
+                  <div className="flex gap-4 pt-2.5 border-t border-gray-50">
+                    <div className="h-2.5 w-12 bg-gray-100 rounded" />
+                    <div className="h-2.5 w-14 bg-gray-100 rounded" />
+                    <div className="h-2.5 w-14 bg-gray-100 rounded" />
+                    <div className="ml-auto h-2.5 w-8 bg-gray-100 rounded" />
+                  </div>
+                </div>
               ))}
             </div>
           )}

@@ -138,6 +138,8 @@ function NotificationsPanel() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading]         = useState(false);
   const [alertsNew, setAlertsNew]     = useState(false);
+  // True when the panel hasn't been opened today — drives the badge dot for business alerts
+  const [hasUnseenAlerts, setHasUnseenAlerts] = useState(false);
   const ref                           = useRef<HTMLDivElement>(null);
   const router                        = useRouter();
   const { user, scopedToSelf }        = useAuth();
@@ -155,13 +157,18 @@ function NotificationsPanel() {
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  // Poll unread count every 60 s so badge stays fresh
+  // Poll unread count every 60 s so badge stays fresh; also read localStorage for unseen alerts
   useEffect(() => {
     if (!user) return;
     function fetchCount() {
       notificationsApi.unreadCount().then(r => setUnreadCount(r.count ?? 0)).catch(() => {});
     }
     fetchCount();
+    // Check if the panel was opened today; if not, show the alert badge dot
+    try {
+      const today = new Date().toDateString();
+      setHasUnseenAlerts(localStorage.getItem("notif_panel_date") !== today);
+    } catch {}
     const id = setInterval(fetchCount, 60_000);
     return () => clearInterval(id);
   }, [user]);
@@ -186,6 +193,7 @@ function NotificationsPanel() {
       const today = new Date().toDateString();
       const lastSeen = localStorage.getItem("notif_panel_date");
       setAlertsNew(lastSeen !== today);
+      setHasUnseenAlerts(false);
       localStorage.setItem("notif_panel_date", today);
     } catch {}
 
@@ -215,11 +223,13 @@ function NotificationsPanel() {
       <button onClick={toggle}
         className="relative w-9 h-9 flex items-center justify-center rounded-xl text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors">
         <Bell size={18} />
-        {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 min-w-[14px] h-[14px] bg-red-500 rounded-full text-[9px] text-white font-bold flex items-center justify-center px-0.5">
+        {unreadCount > 0 ? (
+          <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] bg-red-500 rounded-full text-[9px] text-white font-bold flex items-center justify-center px-1 ring-2 ring-white">
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
-        )}
+        ) : hasUnseenAlerts ? (
+          <span className="absolute -top-0.5 -right-0.5 w-[10px] h-[10px] bg-red-500 rounded-full ring-2 ring-white" />
+        ) : null}
       </button>
 
       {open && (

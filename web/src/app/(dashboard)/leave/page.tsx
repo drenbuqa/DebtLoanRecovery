@@ -542,7 +542,8 @@ export default function LeavePage() {
   }
 
   useEffect(() => {
-    if (user?.role === "ADMIN") { router.replace("/leave/admin"); return; }
+    if (!user) return;
+    if (user.role === "ADMIN") { router.replace("/leave/admin"); return; }
     load();
   }, [user]);
 
@@ -554,6 +555,9 @@ export default function LeavePage() {
       toast("Kërkesa u anulua");
     } catch (e: any) { toast(e.message ?? "Gabim gjatë anulimit", "error"); }
   }
+
+  // Don't render anything while redirecting admins
+  if (!user || user.role === "ADMIN") return null;
 
   return (
     <>
@@ -570,7 +574,35 @@ export default function LeavePage() {
 
         {/* Balance */}
         {loading ? (
-          <div className="h-44 bg-white border border-gray-200 rounded-2xl animate-pulse" />
+          <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden animate-pulse" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+            {/* 4-stat grid */}
+            <div className="px-6 py-5 grid grid-cols-2 md:grid-cols-4 gap-5 border-b border-gray-100">
+              {[0,1,2,3].map(i => (
+                <div key={i}>
+                  <div className="h-2.5 w-20 bg-gray-100 rounded mb-3" />
+                  <div className="h-9 w-12 bg-gray-100 rounded mb-2" />
+                  <div className="h-2 w-8 bg-gray-100 rounded" />
+                </div>
+              ))}
+            </div>
+            {/* Progress bar + meta */}
+            <div className="px-6 py-4 space-y-3">
+              <div className="flex items-center justify-between mb-1.5">
+                <div className="h-2.5 w-28 bg-gray-100 rounded" />
+                <div className="h-2.5 w-28 bg-gray-100 rounded" />
+              </div>
+              <div className="h-2 bg-gray-100 rounded-full" />
+              <div className="flex gap-5">
+                <div className="h-2 w-20 bg-gray-100 rounded" />
+                <div className="h-2 w-20 bg-gray-100 rounded" />
+                <div className="h-2 w-20 bg-gray-100 rounded" />
+              </div>
+            </div>
+            {/* Footer */}
+            <div className="px-6 py-3 bg-gray-50 border-t border-gray-100">
+              <div className="h-2 w-64 bg-gray-100 rounded" />
+            </div>
+          </div>
         ) : (
           <BalanceCard balance={balance} />
         )}

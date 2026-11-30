@@ -867,11 +867,11 @@ function ClientsTab({
 }) {
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
 
         {/* Left: info panel */}
-        <div className="space-y-3">
-          <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div>
+          <div className="bg-white rounded-2xl border border-gray-200 p-5 h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
             <div className="flex items-center gap-2.5 mb-4">
               <div className="w-9 h-9 rounded-xl bg-brand-50 border border-brand-100 flex items-center justify-center shrink-0">
                 <Users size={16} className="text-brand-600" />
@@ -950,12 +950,12 @@ function ClientsTab({
         </div>
 
         {/* Right: upload panel */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           {result ? (
             <ResultPanel result={result} onReset={onReset} successLabel="klient" />
           ) : (
-            <div className="space-y-3">
+            <div className="flex flex-col flex-1 gap-3">
               {!file ? (
                 <UploadZone onFile={(f) => setFile(f)} />
               ) : (
@@ -983,7 +983,7 @@ function ClientsTab({
                 </button>
               )}
               {!file && (
-                <p className="text-[12px] text-gray-400 text-center pt-2">
+                <p className="text-[12px] text-gray-400 text-center mt-auto pt-4">
                   Shkarkoni templatein, plotësoni me të dhënat e bankës, pastaj ngarkojeni këtu.
                 </p>
               )}
@@ -991,8 +991,6 @@ function ClientsTab({
           )}
         </div>
       </div>
-
-      <MiniHistory jobs={jobs} loading={loadingJobs} onRollback={onRollback} emptyLabel="Asnjë import klientësh i regjistruar" />
     </div>
   );
 }
@@ -1005,11 +1003,11 @@ function ActivitiesTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
 }) {
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
 
         {/* Left */}
-        <div className="space-y-3">
-          <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div>
+          <div className="bg-white rounded-2xl border border-gray-200 p-5 h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
             <div className="flex items-center gap-2.5 mb-4">
               <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
                 <Activity size={16} className="text-blue-600" />
@@ -1070,13 +1068,15 @@ function ActivitiesTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         </div>
 
         {/* Right */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
-          <UploadCard
-            onUpload={(file) => importApi.importActivities(file)}
-            onDone={onRefresh}
-            successLabel="aktivitete"
-          />
+          <div className="flex-1">
+            <UploadCard
+              onUpload={(file) => importApi.importActivities(file)}
+              onDone={onRefresh}
+              successLabel="aktivitete"
+            />
+          </div>
         </div>
       </div>
 
@@ -1093,11 +1093,11 @@ function PaymentsTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
 }) {
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
 
         {/* Left */}
-        <div className="space-y-3">
-          <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div>
+          <div className="bg-white rounded-2xl border border-gray-200 p-5 h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
             <div className="flex items-center gap-2.5 mb-4">
               <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center shrink-0">
                 <CreditCard size={16} className="text-emerald-600" />
@@ -1155,13 +1155,15 @@ function PaymentsTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         </div>
 
         {/* Right */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
-          <UploadCard
-            onUpload={(file) => importApi.importPayments(file)}
-            onDone={onRefresh}
-            successLabel="pagesa"
-          />
+          <div className="flex-1">
+            <UploadCard
+              onUpload={(file) => importApi.importPayments(file)}
+              onDone={onRefresh}
+              successLabel="pagesa"
+            />
+          </div>
         </div>
       </div>
 
@@ -1297,11 +1299,11 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
 
         {/* Left */}
-        <div className="space-y-3">
-          <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div>
+          <div className="bg-white rounded-2xl border border-gray-200 p-5 h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
             <div className="flex items-center gap-2.5 mb-4">
               <div className="w-9 h-9 rounded-xl bg-violet-50 border border-violet-100 flex items-center justify-center shrink-0">
                 <Pencil size={16} className="text-violet-600" />
@@ -1359,8 +1361,9 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
         </div>
 
         {/* Right: upload */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni & Aplikoni</p>
+          <div className="flex flex-col flex-1">
           {result ? (
             <div className="space-y-3">
               <div className={`flex items-start gap-2.5 p-3.5 rounded-xl border ${result.errors.length === 0 ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200"}`}>
@@ -1422,6 +1425,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
               )}
             </div>
           )}
+          </div>
         </div>
       </div>
 
@@ -1584,6 +1588,41 @@ export default function ImportPage() {
             jobs={bulkJobs} loadingJobs={loadingJobs} onRollback={refreshJobs}
           />
         )}
+
+        {/* Unified history — all import types */}
+        <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+          <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg bg-gray-100 border border-gray-200 flex items-center justify-center shrink-0">
+                <History size={14} className="text-gray-500" />
+              </div>
+              <div>
+                <div className="text-[14px] font-semibold text-gray-900">Historiku i të gjitha importeve</div>
+                <div className="text-[12px] text-gray-400">Të gjitha importet e kryera</div>
+              </div>
+            </div>
+            {!loadingJobs && jobs.length > 0 && (
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{jobs.length}</span>
+            )}
+          </div>
+          <div className="p-4 space-y-2">
+            {loadingJobs ? (
+              [0,1,2,3].map(i => <div key={i} className="h-14 bg-gray-50 rounded-xl animate-pulse" />)
+            ) : jobs.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-12 text-center">
+                <FileSpreadsheet size={28} className="text-gray-200 mb-3" />
+                <p className="text-[13px] font-medium text-gray-400">Ende nuk ka importe të kryera</p>
+              </div>
+            ) : (
+              jobs.slice(0, 20).map(job => (
+                <HistoryRow key={job.id} job={job} onRollback={refreshJobs} showType />
+              ))
+            )}
+            {!loadingJobs && jobs.length > 20 && (
+              <p className="text-center text-[12px] text-gray-400 pt-1">Duke shfaqur 20 nga {jobs.length} importe</p>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

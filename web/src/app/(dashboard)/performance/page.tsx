@@ -115,15 +115,99 @@ function TableSkeleton() {
   );
 }
 
-// ── Chart skeleton ────────────────────────────────────────────────────────────
+// ── Chart skeletons — shaped to match the real charts ────────────────────────
 
-function ChartSkeleton({ bars = 12 }: { bars?: number }) {
+// Matches CollectionsChart: 12 vertical bars + Y-axis labels + X-axis month labels
+function BarChartSkeleton() {
+  // Use the same proportions as CollectionsChart (W=600, PL=46, PR=16, PT=24, PB=28)
+  const bars = 12;
+  // Heights that look like a realistic monthly collection curve
+  const heights = [30, 42, 55, 48, 38, 62, 70, 58, 44, 35, 50, 40];
   return (
-    <div className="w-full h-full animate-pulse bg-gray-50 rounded-lg flex items-end justify-around px-4 pb-4 gap-1.5" style={{ minHeight: 180 }}>
-      {Array.from({ length: bars }).map((_, i) => (
-        <div key={i} className="flex-1 bg-gray-200 rounded-t"
-          style={{ height: `${25 + (i % 5) * 11}%`, opacity: 0.4 + (i % 3) * 0.18 }} />
-      ))}
+    <div className="w-full animate-pulse" style={{ minHeight: 200 }}>
+      <svg viewBox="0 0 600 340" className="w-full" style={{ display: "block", overflow: "visible" }}>
+        {/* Y-axis tick labels */}
+        {[85, 170, 255, 340 - 28].map((y, i) => (
+          <rect key={i} x={0} y={y - 5} width={34} height={9} rx={3} fill="#f1f5f9" />
+        ))}
+        {/* Baseline */}
+        <line x1={46} y1={312} x2={584} y2={312} stroke="#e5e7eb" strokeWidth={1} />
+        {/* Grid lines */}
+        {[85, 170, 255].map((y) => (
+          <line key={y} x1={46} y1={y} x2={584} y2={y} stroke="#f3f4f6" strokeWidth={1} />
+        ))}
+        {/* Bars */}
+        {Array.from({ length: bars }).map((_, i) => {
+          const colW = 538 / bars;
+          const barW = Math.max(Math.floor(colW * 0.52), 8);
+          const chartH = 288 - 24; // H-PT-PB
+          const barH = (heights[i] / 100) * chartH;
+          const cx = 46 + colW * i + colW / 2;
+          const x = cx - barW / 2;
+          const y = 24 + chartH - barH;
+          return (
+            <g key={i}>
+              <rect x={x} y={y} width={barW} height={barH} rx={3} fill="#ede9fe" />
+              {/* X-axis month label placeholder */}
+              <rect x={cx - 10} y={317} width={20} height={8} rx={3} fill="#f1f5f9" />
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+// Matches ActivityTrendChart: smooth area+line chart with Y-axis numbers + X-axis labels
+function LineChartSkeleton({ points = 8 }: { points?: number }) {
+  // Same viewport as ActivityTrendChart (W=560, H=260, PL=26, PR=22, PT=8, PB=18)
+  const W = 560; const H = 260;
+  const PL = 26; const PR = 22; const PT = 8; const PB = 18;
+  const chartW = W - PL - PR;
+  const chartH = H - PT - PB;
+  const baseY = PT + chartH;
+
+  // Plausible activity heights (0–1 scale)
+  const rawHeights = [0.3, 0.55, 0.45, 0.72, 0.6, 0.8, 0.5, 0.65].slice(0, points);
+  const xPos = (i: number) => PL + (points === 1 ? chartW / 2 : (i / (points - 1)) * chartW);
+  const yPos = (v: number) => PT + chartH - v * chartH;
+
+  const pts: [number, number][] = rawHeights.map((v, i) => [xPos(i), yPos(v)]);
+
+  // Simple polyline path
+  const linePath = "M " + pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" L ");
+  const areaPath = `M ${pts[0][0].toFixed(1)},${baseY} L ${linePath.slice(2)} L ${pts[pts.length - 1][0].toFixed(1)},${baseY} Z`;
+
+  return (
+    <div className="w-full animate-pulse" style={{ minHeight: 240 }}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ display: "block", overflow: "visible" }}>
+        <defs>
+          <linearGradient id="skelFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#ede9fe" stopOpacity="0.7" />
+            <stop offset="100%" stopColor="#ede9fe" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {/* Grid lines */}
+        {[0.25, 0.5, 0.75, 1].map((t) => {
+          const y = PT + chartH - t * chartH;
+          return (
+            <g key={t}>
+              <line x1={PL} y1={y} x2={W - PR} y2={y} stroke="#f1f5f9" strokeWidth={1} />
+              <rect x={0} y={y - 4} width={18} height={8} rx={3} fill="#f1f5f9" />
+            </g>
+          );
+        })}
+        {/* Baseline */}
+        <line x1={PL} y1={baseY} x2={W - PR} y2={baseY} stroke="#e2e8f0" strokeWidth={1} />
+        {/* Area fill */}
+        <path d={areaPath} fill="url(#skelFill)" />
+        {/* Line */}
+        <path d={linePath} fill="none" stroke="#ddd6fe" strokeWidth={2.2} strokeLinejoin="round" strokeLinecap="round" />
+        {/* X-axis label placeholders */}
+        {pts.map(([cx], i) => (
+          <rect key={i} x={cx - 12} y={baseY + 6} width={24} height={8} rx={3} fill="#f1f5f9" />
+        ))}
+      </svg>
     </div>
   );
 }
@@ -299,7 +383,7 @@ function PerformancePageInner() {
             </div>
             <div className="px-3 pb-3 flex-1" style={{ minHeight: 240 }}>
               {trendLoading
-                ? <ChartSkeleton bars={trendBuckets.length || 8} />
+                ? <LineChartSkeleton points={trendBuckets.length || 8} />
                 : <ActivityTrendChart buckets={trendBuckets} mode={trendMode} />}
             </div>
           </div>
@@ -323,7 +407,7 @@ function PerformancePageInner() {
               </div>
               <div className="px-3 pb-3 flex-1" style={{ minHeight: 200 }}>
                 {chartLoading
-                  ? <ChartSkeleton bars={12} />
+                  ? <BarChartSkeleton />
                   : <CollectionsChart data={monthlyData} currentMonth={currentMonth} />}
               </div>
           </div>
