@@ -1,7 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import * as fs from 'fs';
-import * as path from 'path';
+import { StorageService } from '../storage/storage.service';
 
 const DOC_SELECT = {
   id: true, fileName: true, fileSize: true, mimeType: true,
@@ -52,11 +51,11 @@ export class DocumentsService {
     return { filePath: doc.storagePath, fileName: doc.fileName, mimeType: doc.mimeType };
   }
 
-  async delete(documentId: string) {
+  async delete(documentId: string, storage: StorageService) {
     const doc = await this.prisma.document.findUnique({ where: { id: documentId } });
     if (!doc) throw new NotFoundException('Dokumenti nuk u gjet');
-    if (doc.storagePath && fs.existsSync(doc.storagePath)) {
-      fs.unlinkSync(doc.storagePath);
+    if (doc.storagePath) {
+      await storage.delete(doc.storagePath);
     }
     await this.prisma.document.delete({ where: { id: documentId } });
     return { deleted: true };
