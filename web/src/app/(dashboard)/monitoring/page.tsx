@@ -10,10 +10,12 @@ import { formatCurrency } from "@/lib/utils";
 import { monitoring as monitoringApi, offices as officesApi, auditApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { Select } from "@/components/ui/Select";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { Pagination } from "@/components/ui/Pagination";
 import {
   Eye, AlertTriangle, RefreshCw, ChevronRight,
   Users, TrendingUp, Search, Shield, LogIn, LogOut,
-  Key, Upload, CreditCard, FileEdit, UserCog, ChevronLeft,
+  Key, Upload, CreditCard, FileEdit, UserCog,
 } from "lucide-react";
 
 // ── Helpers ──────────────────────────────────────────────────
@@ -141,63 +143,84 @@ function fmtDateTime(d: string) {
 
 const AUDIT_PAGE_SIZE = 50;
 
-function AuditLogTab() {
-  const [action, setAction]     = useState("");
-  const [from, setFrom]         = useState("");
-  const [to, setTo]             = useState("");
-  const [skip, setSkip]         = useState(0);
+const ACTION_OPTIONS = [
+  { value: "LOGIN",           label: "LOGIN" },
+  { value: "LOGOUT",          label: "LOGOUT" },
+  { value: "LOGIN_FAILED",    label: "LOGIN_FAILED" },
+  { value: "LOGIN_BLOCKED",   label: "LOGIN_BLOCKED" },
+  { value: "PASSWORD_CHANGE", label: "PASSWORD_CHANGE" },
+  { value: "DOCUMENT_UPLOAD", label: "DOCUMENT_UPLOAD" },
+  { value: "DOCUMENT_DELETE", label: "DOCUMENT_DELETE" },
+  { value: "LOAN_IMPORT",     label: "LOAN_IMPORT" },
+  { value: "PAYMENT_CREATE",  label: "PAYMENT_CREATE" },
+  { value: "PAYMENT_DELETE",  label: "PAYMENT_DELETE" },
+  { value: "USER_CREATE",     label: "USER_CREATE" },
+  { value: "USER_UPDATE",     label: "USER_UPDATE" },
+  { value: "USER_DELETE",     label: "USER_DELETE" },
+  { value: "CONF_ACCEPT",     label: "CONF_ACCEPT" },
+];
 
-  const params = {
-    ...(action && { action }),
-    ...(from && { from }),
-    ...(to && { to }),
-    take: AUDIT_PAGE_SIZE,
-    skip,
-  };
+function AuditLogTab() {
+  const [action, setAction] = useState("");
+  const [from, setFrom]     = useState("");
+  const [to, setTo]         = useState("");
+  const [page, setPage]     = useState(1);
+
+  const skip = (page - 1) * AUDIT_PAGE_SIZE;
 
   const { data, isLoading } = useSWR(
-    ["audit-log", action, from, to, skip],
-    () => auditApi.list(params),
+    ["audit-log", action, from, to, page],
+    () => auditApi.list({
+      ...(action && { action }),
+      ...(from && { from }),
+      ...(to && { to }),
+      take: AUDIT_PAGE_SIZE,
+      skip,
+    }),
     { revalidateOnFocus: false },
   );
 
-  const logs   = data?.data ?? [];
-  const total  = data?.meta.total ?? 0;
-  const pages  = Math.ceil(total / AUDIT_PAGE_SIZE);
-  const page   = Math.floor(skip / AUDIT_PAGE_SIZE) + 1;
+  const logs  = data?.data ?? [];
+  const total = data?.meta.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / AUDIT_PAGE_SIZE));
 
-  function resetFilters() { setAction(""); setFrom(""); setTo(""); setSkip(0); }
+  const hasFilters = !!(action || from || to);
+
+  function resetFilters() { setAction(""); setFrom(""); setTo(""); setPage(1); }
 
   return (
     <div className="space-y-4">
-      {/* Filters */}
-      <div className="bg-white rounded-xl border border-gray-200 p-4 flex flex-wrap gap-3 items-end"
-        style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-        <div className="flex flex-col gap-1 min-w-48">
-          <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">Veprimi</label>
-          <input value={action} onChange={e => { setAction(e.target.value); setSkip(0); }}
-            placeholder="p.sh. LOGIN, PAYMENT…"
-            className="px-3 py-2 text-[13px] border border-gray-200 rounded-lg focus:outline-none focus:border-brand-400" />
-        </div>
-        <div className="flex flex-col gap-1">
-          <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">Nga data</label>
-          <input type="date" value={from} onChange={e => { setFrom(e.target.value); setSkip(0); }}
-            className="px-3 py-2 text-[13px] border border-gray-200 rounded-lg focus:outline-none focus:border-brand-400" />
-        </div>
-        <div className="flex flex-col gap-1">
-          <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">Deri në datë</label>
-          <input type="date" value={to} onChange={e => { setTo(e.target.value); setSkip(0); }}
-            className="px-3 py-2 text-[13px] border border-gray-200 rounded-lg focus:outline-none focus:border-brand-400" />
-        </div>
-        {(action || from || to) && (
+      {/* Filter row — matches the style used across all other pages */}
+      <div className="flex flex-wrap gap-2.5 items-center">
+        <Select
+          value={action}
+          onChange={v => { setAction(v); setPage(1); }}
+          placeholder="Filtro sipas veprimit…"
+          clearable
+          className="w-52"
+          options={ACTION_OPTIONS}
+        />
+        <DatePicker
+          value={from}
+          onChange={v => { setFrom(v); setPage(1); }}
+          placeholder="Nga data"
+          className="w-40"
+        />
+        <DatePicker
+          value={to}
+          onChange={v => { setTo(v); setPage(1); }}
+          placeholder="Deri në datë"
+          className="w-40"
+        />
+        {hasFilters && (
           <button onClick={resetFilters}
-            className="px-3 py-2 text-[12px] text-gray-500 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
+            className="px-3 h-[34px] text-[12px] text-gray-500 border border-gray-200 rounded-lg bg-white hover:bg-gray-50 transition-colors">
             Pastro filtrat
           </button>
         )}
-        <div className="ml-auto text-[12px] text-gray-400 self-center">
-          {!isLoading && `${total.toLocaleString("sq-AL")} regjistrime gjithsej`}
-        </div>
+        <span className="ml-auto text-[12px] text-gray-400">
+          {!isLoading && total > 0 && `${total.toLocaleString("sq-AL")} regjistrime`}
+        </span>
       </div>
 
       {/* Table */}
@@ -207,7 +230,7 @@ function AuditLogTab() {
           <div className="divide-y divide-gray-50">
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="flex items-center gap-4 px-5 py-3 animate-pulse">
-                <div className="w-32 h-3 bg-gray-100 rounded" />
+                <div className="w-36 h-3 bg-gray-100 rounded" />
                 <div className="w-24 h-5 bg-gray-100 rounded-full" />
                 <div className="w-28 h-3 bg-gray-100 rounded" />
                 <div className="flex-1 h-3 bg-gray-100 rounded" />
@@ -223,14 +246,15 @@ function AuditLogTab() {
         ) : (
           <div className="divide-y divide-gray-50">
             {/* Header */}
-            <div className="grid grid-cols-[180px_160px_140px_1fr_120px] gap-4 px-5 py-2.5 bg-gray-50 border-b border-gray-100">
+            <div className="grid grid-cols-[180px_170px_130px_1fr_120px] gap-4 px-5 py-2.5 bg-gray-50 border-b border-gray-100">
               {["Data & ora", "Veprimi", "Përdoruesi", "Detaje", "IP"].map(h => (
                 <span key={h} className="text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide">{h}</span>
               ))}
             </div>
             {logs.map((log: any) => (
-              <div key={log.id} className="grid grid-cols-[180px_160px_140px_1fr_120px] gap-4 px-5 py-3 items-center hover:bg-gray-50/60 transition-colors">
-                <span className="text-[11.5px] text-gray-500 font-mono tabular-nums">{fmtDateTime(log.occurredAt)}</span>
+              <div key={log.id}
+                className="grid grid-cols-[180px_170px_130px_1fr_120px] gap-4 px-5 py-3 items-center hover:bg-gray-50/60 transition-colors">
+                <span className="text-[11.5px] text-gray-500 tabular-nums">{fmtDateTime(log.occurredAt)}</span>
                 <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border w-fit ${actionColor(log.action)}`}>
                   <ActionIcon action={log.action} />
                   {log.action}
@@ -244,20 +268,15 @@ function AuditLogTab() {
         )}
       </div>
 
-      {/* Pagination */}
-      {pages > 1 && (
-        <div className="flex items-center justify-between">
-          <button onClick={() => setSkip(Math.max(0, skip - AUDIT_PAGE_SIZE))} disabled={page === 1}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] text-gray-500 border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
-            <ChevronLeft size={13} /> Faqja e mëparshme
-          </button>
-          <span className="text-[12px] text-gray-500">Faqja {page} nga {pages}</span>
-          <button onClick={() => setSkip(skip + AUDIT_PAGE_SIZE)} disabled={page >= pages}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] text-gray-500 border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
-            Faqja tjetër <ChevronRight size={13} />
-          </button>
-        </div>
-      )}
+      {/* Pagination — uses the shared component matching all other pages */}
+      <Pagination
+        page={page}
+        pages={pages}
+        total={total}
+        perPage={AUDIT_PAGE_SIZE}
+        onPage={setPage}
+        scrollId="main-scroll"
+      />
     </div>
   );
 }
