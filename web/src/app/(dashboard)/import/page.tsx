@@ -867,10 +867,10 @@ function ClientsTab({
 }) {
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+      <div className="flex flex-col md:flex-row gap-5 md:items-start">
 
         {/* Left: info panel */}
-        <div>
+        <div className="md:flex-1">
           <div className="bg-white rounded-2xl border border-gray-200 p-5 h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
             <div className="flex items-center gap-2.5 mb-4">
               <div className="w-9 h-9 rounded-xl bg-brand-50 border border-brand-100 flex items-center justify-center shrink-0">
@@ -950,7 +950,7 @@ function ClientsTab({
         </div>
 
         {/* Right: upload panel */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div className="md:flex-1 bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           {result ? (
             <ResultPanel result={result} onReset={onReset} successLabel="klient" />
@@ -1005,10 +1005,10 @@ function ActivitiesTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
 }) {
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+      <div className="flex flex-col md:flex-row gap-5 md:items-start">
 
         {/* Left */}
-        <div>
+        <div className="md:flex-1">
           <div className="bg-white rounded-2xl border border-gray-200 p-5 h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
             <div className="flex items-center gap-2.5 mb-4">
               <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
@@ -1070,7 +1070,7 @@ function ActivitiesTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         </div>
 
         {/* Right */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div className="md:flex-1 bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           <div className="flex flex-col">
             <UploadCard
@@ -1095,10 +1095,10 @@ function PaymentsTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
 }) {
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+      <div className="flex flex-col md:flex-row gap-5 md:items-start">
 
         {/* Left */}
-        <div>
+        <div className="md:flex-1">
           <div className="bg-white rounded-2xl border border-gray-200 p-5 h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
             <div className="flex items-center gap-2.5 mb-4">
               <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center shrink-0">
@@ -1157,7 +1157,7 @@ function PaymentsTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         </div>
 
         {/* Right */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div className="md:flex-1 bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           <div className="flex flex-col">
             <UploadCard
@@ -1302,10 +1302,10 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+      <div className="flex flex-col md:flex-row gap-5 md:items-start">
 
         {/* Left */}
-        <div>
+        <div className="md:flex-1">
           <div className="bg-white rounded-2xl border border-gray-200 p-5 h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
             <div className="flex items-center gap-2.5 mb-4">
               <div className="w-9 h-9 rounded-xl bg-brand-50 border border-brand-100 flex items-center justify-center shrink-0">
@@ -1375,7 +1375,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
         </div>
 
         {/* Right: upload */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div className="md:flex-1 bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni & Aplikoni</p>
           <div className="flex flex-col">
           {result ? (
