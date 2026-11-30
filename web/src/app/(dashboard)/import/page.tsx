@@ -1342,12 +1342,12 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
             <div className="mb-5">
               <button
                 onClick={() => setRefOpen(o => !o)}
-                className="w-full flex items-center justify-between py-2 text-left group">
+                className="w-full flex items-center justify-between px-3 py-2.5 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl text-left transition-colors group">
                 <div className="flex items-center gap-2">
-                  <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">Vlerat e referencës</p>
-                  <span className="text-[10px] text-gray-300 group-hover:text-gray-400 transition-colors">(kliko për të parë)</span>
+                  <p className="text-[12px] font-semibold text-gray-600">Vlerat e referencës</p>
+                  <span className="text-[10px] text-gray-400">— kliko për të parë kodet</span>
                 </div>
-                <ChevronDown size={13} className={`text-gray-400 transition-transform ${refOpen ? "rotate-180" : ""}`} />
+                <ChevronDown size={13} className={`text-gray-400 transition-transform shrink-0 ${refOpen ? "rotate-180" : ""}`} />
               </button>
               {refOpen && (
                 <div className="mt-2">
@@ -1375,9 +1375,9 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
         </div>
 
         {/* Right: upload */}
-        <div className="self-start bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni & Aplikoni</p>
-          <div>
+          <div className="flex flex-col flex-1">
           {result ? (
             <div className="space-y-3">
               <div className={`flex items-start gap-2.5 p-3.5 rounded-xl border ${result.errors.length === 0 ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200"}`}>
@@ -1405,7 +1405,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
                   onClick={() => inputRef.current?.click()}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) setFile(f); }}
-                  className="flex flex-col items-center justify-center gap-3 border-2 border-dashed border-gray-200 rounded-xl px-6 py-10 cursor-pointer hover:border-violet-300 hover:bg-violet-50/40 transition-all">
+                  className="flex-1 flex flex-col items-center justify-center gap-3 border-2 border-dashed border-gray-200 rounded-xl px-6 py-10 cursor-pointer hover:border-brand-300 hover:bg-brand-50/40 transition-all">
                   <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden"
                     onChange={(e) => { const f = e.target.files?.[0]; if (f) setFile(f); }} />
                   <div className="w-10 h-10 rounded-xl bg-white border border-gray-200 flex items-center justify-center">
@@ -1431,7 +1431,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
               )}
               {file && (
                 <button onClick={submit} disabled={uploading}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 bg-violet-600 hover:bg-violet-700 disabled:opacity-60 text-white rounded-xl text-[13px] font-semibold transition-colors">
+                  className="w-full flex items-center justify-center gap-2 py-2.5 bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white rounded-xl text-[13px] font-semibold transition-colors">
                   {uploading
                     ? <><RefreshCw size={14} className="animate-spin" /> Duke aplikuar…</>
                     : <><Upload size={14} /> Apliko Ndryshimet</>}
