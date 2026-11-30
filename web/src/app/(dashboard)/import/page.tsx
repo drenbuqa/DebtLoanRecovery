@@ -701,13 +701,13 @@ function UploadCard({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col h-full space-y-3">
       {!file ? (
         <div
           onClick={() => inputRef.current?.click()}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) setFile(f); }}
-          className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-gray-200 rounded-xl px-4 py-8 cursor-pointer hover:border-brand-300 hover:bg-brand-50/40 transition-all">
+          className="flex-1 flex flex-col items-center justify-center gap-2 border-2 border-dashed border-gray-200 rounded-xl px-4 py-8 cursor-pointer hover:border-brand-300 hover:bg-brand-50/40 transition-all">
           <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden"
             onChange={(e) => { const f = e.target.files?.[0]; if (f) setFile(f); }} />
           <Upload size={18} className="text-gray-300" />
@@ -1070,7 +1070,7 @@ function ActivitiesTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         {/* Right */}
         <div className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
-          <div className="flex-1">
+          <div className="flex flex-col flex-1">
             <UploadCard
               onUpload={(file) => importApi.importActivities(file)}
               onDone={onRefresh}
@@ -1080,7 +1080,6 @@ function ActivitiesTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         </div>
       </div>
 
-      <MiniHistory jobs={jobs} loading={loadingJobs} onRollback={onRollback} emptyLabel="Asnjë import aktivitetesh i regjistruar" />
     </div>
   );
 }
@@ -1157,7 +1156,7 @@ function PaymentsTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         {/* Right */}
         <div className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col h-full" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
-          <div className="flex-1">
+          <div className="flex flex-col flex-1">
             <UploadCard
               onUpload={(file) => importApi.importPayments(file)}
               onDone={onRefresh}
@@ -1167,7 +1166,6 @@ function PaymentsTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         </div>
       </div>
 
-      <MiniHistory jobs={jobs} loading={loadingJobs} onRollback={onRollback} emptyLabel="Asnjë import pagesash i regjistruar" />
     </div>
   );
 }
@@ -1429,7 +1427,6 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
         </div>
       </div>
 
-      <MiniHistory jobs={jobs} loading={loadingJobs} onRollback={onRollback} emptyLabel="Asnjë ndryshim i pjesshëm i regjistruar" />
     </div>
   );
 }
@@ -1556,7 +1553,7 @@ export default function ImportPage() {
         </nav>
       </div>
 
-      <div className="p-4 md:p-6">
+      <div className="p-4 md:p-6 space-y-5">
         {tab === "clients" && (
           <ClientsTab
             file={file} setFile={setFile} uploading={uploading}
