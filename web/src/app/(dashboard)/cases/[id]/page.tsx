@@ -117,7 +117,7 @@ const FAZA_DOT: Record<string, string> = {
 };
 
 // ── Tabs ────────────────────────────────────────────────────
-const TABS = ["Pasqyrë", "Aktivitete", "Pagesa", "Marrëveshjet", "Dokumenta"];
+const TABS = ["Pasqyrë", "Aktivitete", "Pagesa", "Marrëveshjet", "Juridike", "Dokumenta"];
 
 // ── Activity type options ─────────────────────────────────────
 const ACT_TYPE_OPTIONS = [
@@ -1305,11 +1305,10 @@ export default function CaseDetailPage() {
                 <div className="space-y-2.5">
                   {[
                     { label: "Rasti u hap", val: caseData?.createdAt ? new Date(caseData.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—" },
-                    { label: "Shuma e disbursuar", val: formatCurrency(disbursed) },
-                    { label: "Borxhi aktual", val: formatCurrency(outstanding) },
-                    { label: "Totali i arkëtuar", val: formatCurrency(totalCollected) },
-                    { label: "Shkalla e arkëtimit", val: `${recoveryRate}%` },
-                    { label: "Ditë nga pagesa e fundit", val: daysSincePay != null ? `${daysSincePay} ditë` : "—" },
+                    { label: "Borxhi Aktual", val: formatCurrency(outstanding) },
+                    { label: "Totali i Arkëtuar", val: formatCurrency(totalCollected) },
+                    { label: "Shkalla e Arkëtimit", val: `${recoveryRate}%` },
+                    { label: "Ditë nga Pagesa e Fundit", val: daysSincePay != null ? `${daysSincePay} ditë` : "—" },
                   ].map((r) => (
                     <div key={r.label} className="flex justify-between items-baseline">
                       <span className="text-[12px] text-gray-400">{r.label}</span>
@@ -1346,10 +1345,8 @@ export default function CaseDetailPage() {
                   {[
                     { label: "Numër Kredie", val: loanNumber },
                     { label: "Institucioni", val: institution },
-                    { label: "Lloji i Produktit", val: caseData?.loan?.productType ?? "—" },
-                    { label: "Norma e Interesit", val: caseData?.loan?.interestRate != null ? `${caseData.loan.interestRate}%` : "—" },
-                    { label: "Data e Disbursimit", val: caseData?.loan?.disbursementDate ? new Date(caseData.loan.disbursementDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—" },
-                    { label: "Pagesa e Fundit", val: caseData?.loan?.lastPaymentDate ? new Date(caseData.loan.lastPaymentDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—" },
+                    { label: "Data e Pagesës së Fundit", val: caseData?.loan?.lastPaymentDate ? new Date(caseData.loan.lastPaymentDate).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—" },
+                    { label: "Shuma e Disbursuar", val: formatCurrency(disbursed) },
                   ].map((r) => (
                     <div key={r.label} className="flex justify-between items-baseline gap-2">
                       <span className="text-[11px] text-gray-400 shrink-0">{r.label}</span>
@@ -1538,18 +1535,9 @@ export default function CaseDetailPage() {
           </div>
         )}
 
-        {/* AGREEMENTS & LEGAL */}
-        {activeTab === "Marrëveshjet" && (() => {
-          const lp: any[] = caseData?.legalProceedings ?? [];
-          const LEGAL_STATUS_DOT: Record<string, string> = {
-            ACTIVE: "bg-emerald-400", PENDING: "bg-amber-400", CLOSED: "bg-gray-300",
-            JUDGMENT: "bg-red-400", APPEAL: "bg-amber-400", SETTLED: "bg-gray-300",
-          };
-          return (
-          <div className="space-y-6">
-            {/* Agreements section */}
-            <div className="space-y-4">
-              <h3 className="text-[13px] font-semibold text-gray-900">Marrëveshjet e Ripagimit</h3>
+        {/* AGREEMENTS */}
+        {activeTab === "Marrëveshjet" && (
+          <div className="space-y-4">
             {agreements.length === 0 ? (
               <div className="bg-white rounded-xl border border-gray-200">
                 <EmptyState icon={FileText} title="Nuk ka marrëveshje" description="Krijoni një marrëveshje ripagimi për të vendosur një plan këstesh për këtë debitor." action={{ label: "Krijo Marrëveshje", onClick: () => setShowAgreement(true) }} />
@@ -1611,11 +1599,18 @@ export default function CaseDetailPage() {
                 </div>
               );
             })}
-            </div>
+          </div>
+        )}
 
-            {/* Legal proceedings section */}
+        {/* LEGAL */}
+        {activeTab === "Juridike" && (() => {
+          const lp: any[] = caseData?.legalProceedings ?? [];
+          const LEGAL_STATUS_DOT: Record<string, string> = {
+            ACTIVE: "bg-emerald-400", PENDING: "bg-amber-400", CLOSED: "bg-gray-300",
+            JUDGMENT: "bg-red-400", APPEAL: "bg-amber-400", SETTLED: "bg-gray-300",
+          };
+          return (
             <div className="space-y-4">
-              <h3 className="text-[13px] font-semibold text-gray-900">Procedime Juridike</h3>
               {lp.length === 0 ? (
                 <div className="bg-white rounded-xl border border-gray-200">
                   <EmptyState icon={Scale} title="Nuk ka procedime juridike" description="Veprimet juridike të iniciuara për këtë klient do të shfaqen këtu." />
@@ -1656,7 +1651,6 @@ export default function CaseDetailPage() {
                 </div>
               ))}
             </div>
-          </div>
           );
         })()}
 
