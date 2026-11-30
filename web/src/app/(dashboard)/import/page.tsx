@@ -785,105 +785,173 @@ const ACCENTS: Record<"brand" | "blue" | "emerald" | "violet", SectionAccent> = 
 
 // ── Clients import card ────────────────────────────────────────────────────────
 
-function ClientsCard({
-  file, setFile, uploading, result, error, onSubmit, onReset, jobs, loadingJobs, onRollback,
-}: {
-  file: File | null;
-  setFile: (f: File | null) => void;
-  uploading: boolean;
-  result: any;
-  error: string;
-  onSubmit: () => void;
-  onReset: () => void;
-  jobs: any[];
-  loadingJobs: boolean;
-  onRollback: () => void;
-}) {
-  const a = ACCENTS.brand;
-  const [showFields, setShowFields] = useState(false);
 
-  const fields = [
-    { col: "full_name",                   req: true,  desc: "Emri i plotë i huamarrësit" },
-    { col: "loan_number",                 req: true,  desc: "Numri unik i kredisë" },
-    { col: "institution_name",            req: true,  desc: "Kodi numerik i bankës" },
-    { col: "current_outstanding_balance", req: true,  desc: "Borxhi aktual (p.sh. 4500.00)" },
-    { col: "personal_id",                 req: false, desc: "Numri personal i huamarrësit" },
-    { col: "phone1",                      req: false, desc: "Numri kryesor i telefonit" },
-    { col: "phone2",                      req: false, desc: "Numri alternativ i telefonit" },
-    { col: "address",                     req: false, desc: "Adresa e plotë e banimit" },
-    { col: "city",                        req: false, desc: "Kodi numerik i qytetit" },
-    { col: "original_loan_amount",        req: false, desc: "Shuma origjinale e kredisë" },
-    { col: "disbursement_date",           req: false, desc: "Data e disbursimit (YYYY-MM-DD)" },
-    { col: "last_payment_date",           req: false, desc: "Data e pagesës së fundit" },
-    { col: "collection_officer",          req: false, desc: "Kodi i zyratarit primar" },
-    { col: "second_collection_officer",   req: false, desc: "Kodi i zyratarit sekondar" },
-    { col: "guarantor_personal_id",       req: false, desc: "Numri personal i garantorit" },
-    { col: "guarantor_phone",             req: false, desc: "Telefoni i garantorit" },
-  ];
+// ── Shared: officer / institution / city reference rows ───────────────────────
 
+function OfficerList({ officers }: { officers: any[] }) {
+  if (officers.length === 0) return <p className="text-[12px] text-gray-400 py-2">Nuk ka zyrtarë të regjistruar.</p>;
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 flex flex-col overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-      {/* Header */}
-      <div className="px-5 py-4 border-b border-gray-100 flex items-center gap-3">
-        <div className={`w-9 h-9 rounded-xl ${a.iconBg} border ${a.iconBorder} flex items-center justify-center shrink-0`}>
-          <Users size={16} className={a.iconText} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-[15px] font-semibold text-gray-900">Import Klientësh</div>
-          <div className="text-[12px] text-gray-400 mt-0.5">Shto klientë dhe kredi nga portofoli i bankës</div>
-        </div>
-        {jobs.length > 0 && (
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 shrink-0">{jobs.length} import</span>
-        )}
-      </div>
-
-      <div className="p-5 space-y-4 flex-1">
-        {/* Template download */}
-        <div>
-          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Hapi 1 — Shkarko templatein</p>
-          <div className="flex items-center gap-3">
-            <a href={importApi.templateUrl()} target="_blank" rel="noreferrer"
-              className={`flex-1 flex items-center gap-3 px-4 py-3 ${a.btn} ${a.btnHover} border ${a.btnBorder} ${a.btnBorderHover} rounded-xl transition-all group`}>
-              <div className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center shrink-0">
-                <FileSpreadsheet size={15} className="text-emerald-600" />
-              </div>
-              <div className="flex-1 text-left min-w-0">
-                <div className={`text-[13px] font-semibold ${a.btnText} ${a.btnTextHover} truncate`}>dlr-import-template.xlsx</div>
-                <div className="text-[11px] text-gray-400">Modeli zyrtar i importit</div>
-              </div>
-              <Download size={13} className="text-gray-400 group-hover:text-brand-500 shrink-0" />
-            </a>
-            <button onClick={() => setShowFields(v => !v)}
-              className="flex items-center gap-1.5 px-3 py-2.5 text-[11px] font-medium text-gray-500 hover:text-gray-700 border border-gray-200 hover:border-gray-300 rounded-xl transition-colors whitespace-nowrap">
-              <Info size={12} />
-              {showFields ? "Mbyll" : "Fushat"}
-            </button>
+    <div className="divide-y divide-gray-50 border border-gray-100 rounded-xl overflow-hidden max-h-56 overflow-y-auto">
+      {officers.map((o, idx) => (
+        <div key={o.id} className="flex items-center px-3 py-2 hover:bg-gray-50 gap-2.5">
+          <span className="w-7 text-center font-mono font-bold text-[12px] text-brand-700 shrink-0">{o.userCode ?? idx + 1}</span>
+          <div className="flex-1 min-w-0">
+            <div className="text-[12px] font-medium text-gray-800 truncate">{o.fullName}</div>
+            <div className="text-[11px] text-gray-400">{o.office?.name ?? ""}</div>
           </div>
+          <CopyBtn text={String(o.userCode ?? idx + 1)} />
+        </div>
+      ))}
+    </div>
+  );
+}
 
-          {showFields && (
-            <div className="mt-3 border border-gray-100 rounded-xl overflow-hidden">
-              <div className="divide-y divide-gray-50 max-h-52 overflow-y-auto">
-                {fields.map(({ col, req, desc }) => (
-                  <div key={col} className="flex items-start gap-2 px-3 py-2 hover:bg-gray-50 text-[11px]">
-                    <code className="font-mono text-gray-700 bg-gray-100 px-1.5 py-0.5 rounded shrink-0 mt-0.5">{col}</code>
-                    {req && <span className="text-[9px] font-bold text-red-500 uppercase tracking-wide shrink-0 mt-1.5">REQ</span>}
-                    <span className="text-gray-500">{desc}</span>
-                  </div>
-                ))}
+function InstitutionList({ institutions }: { institutions: any[] }) {
+  if (institutions.length === 0) return <p className="text-[12px] text-gray-400 py-2">Nuk ka institucione.</p>;
+  return (
+    <div className="divide-y divide-gray-50 border border-gray-100 rounded-xl overflow-hidden max-h-56 overflow-y-auto">
+      {institutions.map((inst: any) => (
+        <div key={inst.id} className="flex items-center px-3 py-2 hover:bg-gray-50 gap-2.5">
+          <span className="w-7 text-center font-mono font-bold text-[12px] text-brand-700 shrink-0">{inst.code}</span>
+          <span className="flex-1 text-[12px] text-gray-800 min-w-0 truncate">{inst.name}</span>
+          <CopyBtn text={String(inst.code)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CityList({ cities }: { cities: any[] }) {
+  if (cities.length === 0) return <p className="text-[12px] text-gray-400 py-2">Nuk ka qytete.</p>;
+  return (
+    <div className="divide-y divide-gray-50 border border-gray-100 rounded-xl overflow-hidden max-h-56 overflow-y-auto">
+      {cities.map((city: any) => (
+        <div key={city.id} className="flex items-center px-3 py-2 hover:bg-gray-50 gap-2.5">
+          <span className="w-7 text-center font-mono font-bold text-[12px] text-brand-700 shrink-0">{city.code}</span>
+          <span className="flex-1 text-[12px] text-gray-800">{city.name}</span>
+          <CopyBtn text={String(city.code)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Shared: collapsible info block ─────────────────────────────────────────────
+
+function InfoBlock({ label, children }: { label: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="border border-gray-200 rounded-xl overflow-hidden">
+      <button onClick={() => setOpen(v => !v)}
+        className="w-full flex items-center justify-between px-4 py-2.5 bg-white hover:bg-gray-50 transition-colors text-left">
+        <div className="flex items-center gap-2">
+          <Info size={13} className="text-gray-400 shrink-0" />
+          <span className="text-[12px] font-semibold text-gray-700">{label}</span>
+        </div>
+        {open ? <ChevronUp size={13} className="text-gray-400 shrink-0" /> : <ChevronDown size={13} className="text-gray-400 shrink-0" />}
+      </button>
+      {open && <div className="border-t border-gray-100 p-4">{children}</div>}
+    </div>
+  );
+}
+
+// ── Tab 1: Klientë ─────────────────────────────────────────────────────────────
+
+function ClientsTab({
+  file, setFile, uploading, result, error, onSubmit, onReset, jobs, loadingJobs, onRollback, refData,
+}: {
+  file: File | null; setFile: (f: File | null) => void; uploading: boolean;
+  result: any; error: string; onSubmit: () => void; onReset: () => void;
+  jobs: any[]; loadingJobs: boolean; onRollback: () => void;
+  refData: { officers: any[]; institutions: any[]; cities: any[]; offices: any[] } | null;
+}) {
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+
+        {/* Left: info panel */}
+        <div className="space-y-3">
+          <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+            <div className="flex items-center gap-2.5 mb-4">
+              <div className="w-9 h-9 rounded-xl bg-brand-50 border border-brand-100 flex items-center justify-center shrink-0">
+                <Users size={16} className="text-brand-600" />
               </div>
-              <div className="px-3 py-2 bg-gray-50 border-t border-gray-100 flex items-center gap-1.5 flex-wrap">
-                <span className="text-[11px] text-gray-400">Data:</span>
-                <code className="text-[11px] font-mono text-gray-600">YYYY-MM-DD</code>
-                <span className="text-[11px] text-gray-400">·</span>
-                <span className="text-[11px] text-gray-400">Kreditë ekzistuese anashkalohen automatikisht</span>
+              <div>
+                <div className="text-[15px] font-semibold text-gray-900">Import Klientësh</div>
+                <div className="text-[12px] text-gray-400 mt-0.5">Shto klientë dhe kredi nga portofoli i bankës</div>
               </div>
             </div>
-          )}
+
+            <p className="text-[13px] text-gray-500 mb-4 leading-relaxed">
+              Plotësoni templatein me klientët e rinj, pastaj ngarkojeni. Kreditë ekzistuese anashkalohen automatikisht.
+            </p>
+
+            {/* Template download */}
+            <div className="mb-4">
+              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Shkarkoni Templatein</p>
+              <a href={importApi.templateUrl()} target="_blank" rel="noreferrer"
+                className="flex items-center gap-3 px-4 py-3 bg-gray-50 hover:bg-brand-50 border border-gray-200 hover:border-brand-300 rounded-xl transition-all group">
+                <div className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center shrink-0">
+                  <FileSpreadsheet size={15} className="text-emerald-600" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[13px] font-semibold text-gray-700 group-hover:text-brand-700 truncate">dlr-import-template.xlsx</div>
+                  <div className="text-[11px] text-gray-400">Modeli zyrtar i importit</div>
+                </div>
+                <Download size={13} className="text-gray-400 group-hover:text-brand-500 shrink-0" />
+              </a>
+            </div>
+
+            {/* Collapsible field guide */}
+            <div className="space-y-2">
+              <InfoBlock label="Fushat e kolonave">
+                <div className="divide-y divide-gray-50 -mx-1">
+                  {[
+                    { col: "full_name",                   req: true,  desc: "Emri i plotë" },
+                    { col: "loan_number",                 req: true,  desc: "Numri unik i kredisë" },
+                    { col: "institution_name",            req: true,  desc: "Kodi numerik i bankës" },
+                    { col: "current_outstanding_balance", req: true,  desc: "Borxhi aktual (p.sh. 4500.00)" },
+                    { col: "personal_id",                 req: false, desc: "Numri personal" },
+                    { col: "phone1",                      req: false, desc: "Numri kryesor i telefonit" },
+                    { col: "phone2",                      req: false, desc: "Numri alternativ" },
+                    { col: "address",                     req: false, desc: "Adresa e banimit" },
+                    { col: "city",                        req: false, desc: "Kodi numerik i qytetit" },
+                    { col: "original_loan_amount",        req: false, desc: "Shuma origjinale e kredisë" },
+                    { col: "disbursement_date",           req: false, desc: "Data e disbursimit" },
+                    { col: "last_payment_date",           req: false, desc: "Data e pagesës së fundit" },
+                    { col: "collection_officer",          req: false, desc: "Kodi i zyratarit primar" },
+                    { col: "second_collection_officer",   req: false, desc: "Kodi i zyratarit sekondar" },
+                    { col: "guarantor_personal_id",       req: false, desc: "Numri personal i garantorit" },
+                    { col: "guarantor_phone",             req: false, desc: "Telefoni i garantorit" },
+                  ].map(({ col, req, desc }) => (
+                    <div key={col} className="flex items-start gap-2 py-1.5 px-1">
+                      <code className="text-[10px] font-mono text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded shrink-0 mt-0.5">{col}</code>
+                      {req && <span className="text-[9px] font-bold text-red-500 uppercase shrink-0 mt-1.5">REQ</span>}
+                      <span className="text-[11px] text-gray-500">{desc}</span>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-[11px] text-gray-400 mt-2 pt-2 border-t border-gray-100">Format datash: <code className="font-mono">YYYY-MM-DD</code> ose <code className="font-mono">DD/MM/YYYY</code></p>
+              </InfoBlock>
+
+              <InfoBlock label="Kodet e zyrtarëve — kolona collection_officer">
+                {refData ? <OfficerList officers={refData.officers} /> : <p className="text-[12px] text-gray-400">Duke ngarkuar…</p>}
+              </InfoBlock>
+
+              <InfoBlock label="Kodet e bankave — kolona institution_name">
+                {refData ? <InstitutionList institutions={refData.institutions} /> : <p className="text-[12px] text-gray-400">Duke ngarkuar…</p>}
+              </InfoBlock>
+
+              <InfoBlock label="Kodet e qyteteve — kolona city">
+                {refData ? <CityList cities={refData.cities} /> : <p className="text-[12px] text-gray-400">Duke ngarkuar…</p>}
+              </InfoBlock>
+            </div>
+          </div>
         </div>
 
-        {/* Upload */}
-        <div>
-          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Hapi 2 — Ngarko skedarin</p>
+        {/* Right: upload panel */}
+        <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           {result ? (
             <ResultPanel result={result} onReset={onReset} successLabel="klient" />
           ) : (
@@ -891,7 +959,7 @@ function ClientsCard({
               {!file ? (
                 <UploadZone onFile={(f) => setFile(f)} />
               ) : (
-                <div className={`flex items-center gap-3 p-3.5 border border-brand-200 bg-brand-50 rounded-xl`}>
+                <div className="flex items-center gap-3 p-3.5 border border-brand-200 bg-brand-50 rounded-xl">
                   <FileSpreadsheet size={15} className="text-brand-600 shrink-0" />
                   <div className="flex-1 min-w-0">
                     <div className="text-[13px] font-semibold text-gray-900 truncate">{file.name}</div>
@@ -914,84 +982,96 @@ function ClientsCard({
                     : <><Upload size={14} /> Fillo Importin</>}
                 </button>
               )}
+              {!file && (
+                <p className="text-[12px] text-gray-400 text-center pt-2">
+                  Shkarkoni templatein, plotësoni me të dhënat e bankës, pastaj ngarkojeni këtu.
+                </p>
+              )}
             </div>
           )}
         </div>
       </div>
 
-      {/* Mini history footer */}
-      {(loadingJobs || jobs.length > 0) && (
-        <div className="border-t border-gray-100">
-          <MiniHistory jobs={jobs} loading={loadingJobs} onRollback={onRollback} emptyLabel="" />
-        </div>
-      )}
+      <MiniHistory jobs={jobs} loading={loadingJobs} onRollback={onRollback} emptyLabel="Asnjë import klientësh i regjistruar" />
     </div>
   );
 }
 
-// ── Activities import card ─────────────────────────────────────────────────────
+// ── Tab 2: Aktivitete ──────────────────────────────────────────────────────────
 
-function ActivitiesCard({ jobs, loadingJobs, onRollback, onRefresh }: {
+function ActivitiesTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
   jobs: any[]; loadingJobs: boolean; onRollback: () => void; onRefresh: () => void;
+  refData: { officers: any[]; institutions: any[]; cities: any[]; offices: any[] } | null;
 }) {
-  const a = ACCENTS.blue;
-  const [showFields, setShowFields] = useState(false);
-
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 flex flex-col overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-      <div className="px-5 py-4 border-b border-gray-100 flex items-center gap-3">
-        <div className={`w-9 h-9 rounded-xl ${a.iconBg} border ${a.iconBorder} flex items-center justify-center shrink-0`}>
-          <Activity size={16} className={a.iconText} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-[15px] font-semibold text-gray-900">Import Aktivitetesh</div>
-          <div className="text-[12px] text-gray-400 mt-0.5">Thirrje, vizita, premtime dhe aktivitete historike</div>
-        </div>
-        {jobs.length > 0 && (
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 shrink-0">{jobs.length} import</span>
-        )}
-      </div>
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
 
-      <div className="p-5 space-y-4 flex-1">
-        <div>
-          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Hapi 1 — Shkarko templatein</p>
-          <div className="flex items-center gap-3">
-            <a href={importApi.templateActivitiesUrl()} download="dlr-template-aktivitetet.xlsx"
-              className={`flex-1 flex items-center gap-3 px-4 py-3 ${a.btn} ${a.btnHover} border ${a.btnBorder} ${a.btnBorderHover} rounded-xl transition-all group`}>
-              <div className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center shrink-0">
-                <FileSpreadsheet size={15} className="text-blue-500" />
+        {/* Left */}
+        <div className="space-y-3">
+          <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+            <div className="flex items-center gap-2.5 mb-4">
+              <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
+                <Activity size={16} className="text-blue-600" />
               </div>
-              <div className="flex-1 text-left min-w-0">
-                <div className={`text-[13px] font-semibold ${a.btnText} ${a.btnTextHover} truncate`}>dlr-template-aktivitetet.xlsx</div>
-                <div className="text-[11px] text-gray-400">case_reference · activity_type · date</div>
+              <div>
+                <div className="text-[15px] font-semibold text-gray-900">Import Aktivitetesh</div>
+                <div className="text-[12px] text-gray-400 mt-0.5">Thirrje, vizita, premtime dhe aktivitete historike</div>
               </div>
-              <Download size={13} className="text-gray-400 group-hover:text-blue-500 shrink-0" />
-            </a>
-            <button onClick={() => setShowFields(v => !v)}
-              className="flex items-center gap-1.5 px-3 py-2.5 text-[11px] font-medium text-gray-500 hover:text-gray-700 border border-gray-200 hover:border-gray-300 rounded-xl transition-colors whitespace-nowrap">
-              <Info size={12} />
-              {showFields ? "Mbyll" : "Fushat"}
-            </button>
-          </div>
-          {showFields && (
-            <div className="mt-3">
-              <FieldGuide color="blue" fields={[
-                { name: "case_reference",   required: true,  desc: "Numri i klientit — p.sh. DLR-2024-ABCDEF" },
-                { name: "activity_type",    required: true,  desc: "CALL, VISIT, SMS, EMAIL, PROMISE_TO_PAY, PAYMENT_RECEIVED, LEGAL_ACTION, NOTE, FIELD_VISIT, etj." },
-                { name: "date",             required: true,  desc: "Data e aktivitetit — p.sh. 2024-03-15" },
-                { name: "officer_code",     required: false, desc: "Kodi numerik i zyrtarit (shih panelin e kodeve)" },
-                { name: "outcome",          required: false, desc: "CONTACTED, NO_ANSWER, PROMISE_RECEIVED, REFUSED, PARTIAL_PAYMENT, FULL_PAYMENT, DISPUTE, etj." },
-                { name: "notes",            required: false, desc: "Shënime të lira" },
-                { name: "promise_amount",   required: false, desc: "Shuma e premtimit (vetëm për PROMISE_TO_PAY)" },
-                { name: "promise_date",     required: false, desc: "Data e premtimit — p.sh. 2024-03-30" },
-                { name: "next_action_date", required: false, desc: "Data e ndjekjes tjetër" },
-              ]} />
             </div>
-          )}
+
+            <p className="text-[13px] text-gray-500 mb-4 leading-relaxed">
+              Importoni aktivitete historike për klientët që ekzistojnë tashmë në sistem.
+            </p>
+
+            <div className="mb-4">
+              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Shkarkoni Templatein</p>
+              <a href={importApi.templateActivitiesUrl()} download="dlr-template-aktivitetet.xlsx"
+                className="flex items-center gap-3 px-4 py-3 bg-gray-50 hover:bg-blue-50 border border-gray-200 hover:border-blue-300 rounded-xl transition-all group">
+                <div className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center shrink-0">
+                  <FileSpreadsheet size={15} className="text-blue-500" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[13px] font-semibold text-gray-700 group-hover:text-blue-700 truncate">dlr-template-aktivitetet.xlsx</div>
+                  <div className="text-[11px] text-gray-400">case_reference · activity_type · date</div>
+                </div>
+                <Download size={13} className="text-gray-400 group-hover:text-blue-500 shrink-0" />
+              </a>
+            </div>
+
+            <div className="space-y-2">
+              <InfoBlock label="Fushat e kolonave">
+                <div className="divide-y divide-gray-50 -mx-1">
+                  {[
+                    { col: "case_reference",   req: true,  desc: "Numri i klientit — p.sh. DLR-2024-ABCDEF" },
+                    { col: "activity_type",    req: true,  desc: "Lloji: CALL, VISIT, SMS, EMAIL, PROMISE_TO_PAY, PAYMENT_RECEIVED, LEGAL_ACTION, NOTE, FIELD_VISIT, etj." },
+                    { col: "date",             req: true,  desc: "Data e aktivitetit — p.sh. 2024-03-15" },
+                    { col: "officer_code",     req: false, desc: "Kodi numerik i zyrtarit (shih listën)" },
+                    { col: "outcome",          req: false, desc: "CONTACTED, NO_ANSWER, PROMISE_RECEIVED, REFUSED, PARTIAL_PAYMENT, FULL_PAYMENT, etj." },
+                    { col: "notes",            req: false, desc: "Shënime të lira" },
+                    { col: "promise_amount",   req: false, desc: "Shuma e premtimit (vetëm për PROMISE_TO_PAY)" },
+                    { col: "promise_date",     req: false, desc: "Data e premtimit — p.sh. 2024-03-30" },
+                    { col: "next_action_date", req: false, desc: "Data kur duhet bërë ndjekja tjetër" },
+                  ].map(({ col, req, desc }) => (
+                    <div key={col} className="flex items-start gap-2 py-1.5 px-1">
+                      <code className="text-[10px] font-mono text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded shrink-0 mt-0.5">{col}</code>
+                      {req && <span className="text-[9px] font-bold text-red-500 uppercase shrink-0 mt-1.5">REQ</span>}
+                      <span className="text-[11px] text-gray-500">{desc}</span>
+                    </div>
+                  ))}
+                </div>
+              </InfoBlock>
+
+              <InfoBlock label="Kodet e zyrtarëve — kolona officer_code">
+                {refData ? <OfficerList officers={refData.officers} /> : <p className="text-[12px] text-gray-400">Duke ngarkuar…</p>}
+              </InfoBlock>
+            </div>
+          </div>
         </div>
 
-        <div>
-          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Hapi 2 — Ngarko skedarin</p>
+        {/* Right */}
+        <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           <UploadCard
             onUpload={(file) => importApi.importActivities(file)}
             onDone={onRefresh}
@@ -1000,75 +1080,83 @@ function ActivitiesCard({ jobs, loadingJobs, onRollback, onRefresh }: {
         </div>
       </div>
 
-      {(loadingJobs || jobs.length > 0) && (
-        <div className="border-t border-gray-100">
-          <MiniHistory jobs={jobs} loading={loadingJobs} onRollback={onRollback} emptyLabel="" />
-        </div>
-      )}
+      <MiniHistory jobs={jobs} loading={loadingJobs} onRollback={onRollback} emptyLabel="Asnjë import aktivitetesh i regjistruar" />
     </div>
   );
 }
 
-// ── Payments import card ───────────────────────────────────────────────────────
+// ── Tab 3: Pagesa ──────────────────────────────────────────────────────────────
 
-function PaymentsCard({ jobs, loadingJobs, onRollback, onRefresh }: {
+function PaymentsTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
   jobs: any[]; loadingJobs: boolean; onRollback: () => void; onRefresh: () => void;
+  refData: { officers: any[]; institutions: any[]; cities: any[]; offices: any[] } | null;
 }) {
-  const a = ACCENTS.emerald;
-  const [showFields, setShowFields] = useState(false);
-
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 flex flex-col overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-      <div className="px-5 py-4 border-b border-gray-100 flex items-center gap-3">
-        <div className={`w-9 h-9 rounded-xl ${a.iconBg} border ${a.iconBorder} flex items-center justify-center shrink-0`}>
-          <CreditCard size={16} className={a.iconText} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-[15px] font-semibold text-gray-900">Import Pagesash</div>
-          <div className="text-[12px] text-gray-400 mt-0.5">Pagesa historike për klientët ekzistues</div>
-        </div>
-        {jobs.length > 0 && (
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 shrink-0">{jobs.length} import</span>
-        )}
-      </div>
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
 
-      <div className="p-5 space-y-4 flex-1">
-        <div>
-          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Hapi 1 — Shkarko templatein</p>
-          <div className="flex items-center gap-3">
-            <a href={importApi.templatePaymentsUrl()} download="dlr-template-pagesat.xlsx"
-              className={`flex-1 flex items-center gap-3 px-4 py-3 ${a.btn} ${a.btnHover} border ${a.btnBorder} ${a.btnBorderHover} rounded-xl transition-all group`}>
-              <div className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center shrink-0">
-                <FileSpreadsheet size={15} className="text-emerald-500" />
+        {/* Left */}
+        <div className="space-y-3">
+          <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+            <div className="flex items-center gap-2.5 mb-4">
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center shrink-0">
+                <CreditCard size={16} className="text-emerald-600" />
               </div>
-              <div className="flex-1 text-left min-w-0">
-                <div className={`text-[13px] font-semibold ${a.btnText} ${a.btnTextHover} truncate`}>dlr-template-pagesat.xlsx</div>
-                <div className="text-[11px] text-gray-400">case_reference · amount · date</div>
+              <div>
+                <div className="text-[15px] font-semibold text-gray-900">Import Pagesash</div>
+                <div className="text-[12px] text-gray-400 mt-0.5">Pagesa historike për klientët ekzistues</div>
               </div>
-              <Download size={13} className="text-gray-400 group-hover:text-emerald-500 shrink-0" />
-            </a>
-            <button onClick={() => setShowFields(v => !v)}
-              className="flex items-center gap-1.5 px-3 py-2.5 text-[11px] font-medium text-gray-500 hover:text-gray-700 border border-gray-200 hover:border-gray-300 rounded-xl transition-colors whitespace-nowrap">
-              <Info size={12} />
-              {showFields ? "Mbyll" : "Fushat"}
-            </button>
-          </div>
-          {showFields && (
-            <div className="mt-3">
-              <FieldGuide color="emerald" fields={[
-                { name: "case_reference", required: true,  desc: "Numri i klientit — p.sh. DLR-2024-ABCDEF" },
-                { name: "amount",         required: true,  desc: "Shuma e pagesës si numër — p.sh. 500.00" },
-                { name: "date",           required: true,  desc: "Data e pagesës — p.sh. 2024-03-15" },
-                { name: "reference",      required: false, desc: "Referenca e pagesës — gjenerohet automatikisht nëse lihet bosh" },
-                { name: "officer_code",   required: false, desc: "Kodi numerik i zyrtarit (shih panelin e kodeve)" },
-                { name: "notes",          required: false, desc: "Shënime të lira rreth pagesës" },
-              ]} />
             </div>
-          )}
+
+            <p className="text-[13px] text-gray-500 mb-4 leading-relaxed">
+              Importoni pagesa historike. Çdo pagesë lidhet me klientin nëpërmjet numrit të referencës.
+            </p>
+
+            <div className="mb-4">
+              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Shkarkoni Templatein</p>
+              <a href={importApi.templatePaymentsUrl()} download="dlr-template-pagesat.xlsx"
+                className="flex items-center gap-3 px-4 py-3 bg-gray-50 hover:bg-emerald-50 border border-gray-200 hover:border-emerald-300 rounded-xl transition-all group">
+                <div className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center shrink-0">
+                  <FileSpreadsheet size={15} className="text-emerald-500" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[13px] font-semibold text-gray-700 group-hover:text-emerald-700 truncate">dlr-template-pagesat.xlsx</div>
+                  <div className="text-[11px] text-gray-400">case_reference · amount · date · reference · officer_code</div>
+                </div>
+                <Download size={13} className="text-gray-400 group-hover:text-emerald-500 shrink-0" />
+              </a>
+            </div>
+
+            <div className="space-y-2">
+              <InfoBlock label="Fushat e kolonave">
+                <div className="divide-y divide-gray-50 -mx-1">
+                  {[
+                    { col: "case_reference", req: true,  desc: "Numri i klientit — p.sh. DLR-2024-ABCDEF" },
+                    { col: "amount",         req: true,  desc: "Shuma si numër — p.sh. 500.00" },
+                    { col: "date",           req: true,  desc: "Data e pagesës — p.sh. 2024-03-15" },
+                    { col: "reference",      req: false, desc: "Referenca e pagesës — gjenerohet automatikisht nëse lihet bosh" },
+                    { col: "officer_code",   req: false, desc: "Kodi numerik i zyrtarit (shih listën)" },
+                    { col: "notes",          req: false, desc: "Shënime të lira rreth pagesës" },
+                  ].map(({ col, req, desc }) => (
+                    <div key={col} className="flex items-start gap-2 py-1.5 px-1">
+                      <code className="text-[10px] font-mono text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded shrink-0 mt-0.5">{col}</code>
+                      {req && <span className="text-[9px] font-bold text-red-500 uppercase shrink-0 mt-1.5">REQ</span>}
+                      <span className="text-[11px] text-gray-500">{desc}</span>
+                    </div>
+                  ))}
+                </div>
+              </InfoBlock>
+
+              <InfoBlock label="Kodet e zyrtarëve — kolona officer_code">
+                {refData ? <OfficerList officers={refData.officers} /> : <p className="text-[12px] text-gray-400">Duke ngarkuar…</p>}
+              </InfoBlock>
+            </div>
+          </div>
         </div>
 
-        <div>
-          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Hapi 2 — Ngarko skedarin</p>
+        {/* Right */}
+        <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           <UploadCard
             onUpload={(file) => importApi.importPayments(file)}
             onDone={onRefresh}
@@ -1077,39 +1165,34 @@ function PaymentsCard({ jobs, loadingJobs, onRollback, onRefresh }: {
         </div>
       </div>
 
-      {(loadingJobs || jobs.length > 0) && (
-        <div className="border-t border-gray-100">
-          <MiniHistory jobs={jobs} loading={loadingJobs} onRollback={onRollback} emptyLabel="" />
-        </div>
-      )}
+      <MiniHistory jobs={jobs} loading={loadingJobs} onRollback={onRollback} emptyLabel="Asnjë import pagesash i regjistruar" />
     </div>
   );
 }
 
-// ── Bulk updates card ──────────────────────────────────────────────────────────
+// ── Tab 4: Ndryshime ───────────────────────────────────────────────────────────
 
 type BulkType = "officer" | "secondary_officer" | "institution" | "city" | "category" | "balance" | "phone2" | "office" | "guarantor1" | "guarantor2" | "inactive" | "edit_payment";
 
 const BULK_OPTIONS: { key: BulkType; label: string; desc: string }[] = [
-  { key: "officer",           label: "Zyrtar kryesor",      desc: "Ndrysho zyrtar kryesor" },
-  { key: "secondary_officer", label: "Zyrtar dytësor",      desc: "Ndrysho zyrtar dytësor" },
-  { key: "office",            label: "Zyra",                 desc: "Ndrysho zyrën e caktuar" },
-  { key: "institution",       label: "Institucioni",         desc: "Ndrysho bankën" },
-  { key: "city",              label: "Qyteti",               desc: "Ndrysho qytetin" },
-  { key: "category",          label: "Kategoria",            desc: "D1–D4, LEGAL" },
-  { key: "balance",           label: "Borgji aktual",        desc: "Ndrysho borgjin" },
-  { key: "phone2",            label: "Telefon alternativ",   desc: "Shto/ndrysho numrin e dytë" },
-  { key: "guarantor1",        label: "Garanti 1",            desc: "Shto/ndrysho garantorin e parë" },
-  { key: "guarantor2",        label: "Garanti 2",            desc: "Shto/ndrysho garantorin e dytë" },
-  { key: "inactive",          label: "Klientët joaktiv",    desc: "Shëno si joaktiv" },
-  { key: "edit_payment",      label: "Ndrysho Pagesa",        desc: "Ndrysho pagesa ekzistuese" },
+  { key: "officer",           label: "Zyrtar kryesor",    desc: "Ndrysho zyrtar kryesor të rastit" },
+  { key: "secondary_officer", label: "Zyrtar dytësor",    desc: "Ndrysho zyrtar dytësor" },
+  { key: "office",            label: "Zyra",               desc: "Ndrysho zyrën e caktuar" },
+  { key: "institution",       label: "Institucioni",       desc: "Ndrysho bankën/institucionin" },
+  { key: "city",              label: "Qyteti",             desc: "Ndrysho qytetin e huamarrësit" },
+  { key: "category",          label: "Kategoria",          desc: "Ndrysho kategorinë (D1–D4, LEGAL)" },
+  { key: "balance",           label: "Borgji aktual",      desc: "Ndrysho borgjin e mbetur" },
+  { key: "phone2",            label: "Telefon alternativ", desc: "Shto/ndrysho numrin e dytë" },
+  { key: "guarantor1",        label: "Garanti 1",          desc: "Shto/ndrysho garantorin e parë" },
+  { key: "guarantor2",        label: "Garanti 2",          desc: "Shto/ndrysho garantorin e dytë" },
+  { key: "inactive",          label: "Klientët joaktiv",  desc: "Shëno klientët si joaktiv" },
+  { key: "edit_payment",      label: "Ndrysho Pagesa",     desc: "Ndrysho shumën, datën ose shënimin e pagesave" },
 ];
 
-function UpdatesCard({ officers, institutions, cities, offices, jobs, loadingJobs, onRollback }: {
+function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs, onRollback }: {
   officers: any[]; institutions: any[]; cities: any[]; offices: any[];
   jobs: any[]; loadingJobs: boolean; onRollback: () => void;
 }) {
-  const a = ACCENTS.violet;
   const [type, setType] = useState<BulkType>("officer");
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -1168,102 +1251,116 @@ function UpdatesCard({ officers, institutions, cities, offices, jobs, loadingJob
     ], `template-${type}`);
   }
 
-  function RefHint() {
-    if (type === "officer" || type === "secondary_officer") return (
-      <p className="text-[11px] text-gray-400">Shih <strong className="text-gray-600">Kodet e Referencës</strong> më poshtë për kodet e zyrtarëve.</p>
-    );
-    if (type === "institution") return (
-      <p className="text-[11px] text-gray-400">Shih <strong className="text-gray-600">Kodet e Referencës</strong> më poshtë për kodet e bankave.</p>
-    );
-    if (type === "city") return (
-      <p className="text-[11px] text-gray-400">Shih <strong className="text-gray-600">Kodet e Referencës</strong> më poshtë për kodet e qyteteve.</p>
-    );
+  function RefContent() {
+    if (type === "officer" || type === "secondary_officer") return <OfficerList officers={officers} />;
+    if (type === "institution") return <InstitutionList institutions={institutions} />;
+    if (type === "city") return <CityList cities={cities} />;
     if (type === "office") return (
-      <p className="text-[11px] text-gray-400">Shih <strong className="text-gray-600">Kodet e Referencës</strong> më poshtë për kodet e zyrave.</p>
+      <div className="divide-y divide-gray-50 border border-gray-100 rounded-xl overflow-hidden max-h-52 overflow-y-auto">
+        {offices.map((o: any) => (
+          <div key={o.id} className="flex items-center px-3 py-2 hover:bg-gray-50 gap-2.5 text-[12px]">
+            <span className="w-10 font-mono font-bold text-brand-700 shrink-0">{o.code}</span>
+            <span className="flex-1 text-gray-800">{o.name}</span>
+            <CopyBtn text={o.code} />
+          </div>
+        ))}
+      </div>
     );
     if (type === "category") return (
-      <div className="border border-gray-100 rounded-xl overflow-hidden">
+      <div className="divide-y divide-gray-50 border border-gray-100 rounded-xl overflow-hidden">
         {[["D1","Faza 1 — Standarde"],["D2","Faza 2 — Me vëmendje"],["D3","Faza 3 — Nën standarde"],["D4","Faza 4 — Të dyshimta"],["LEGAL","Procedurë ligjore"]].map(([code, label]) => (
-          <div key={code} className="flex items-center px-3 py-2 hover:bg-gray-50 gap-2 text-[11px] border-b border-gray-50 last:border-0">
-            <span className="w-10 font-mono font-bold text-violet-700 shrink-0">{code}</span>
-            <span className="text-gray-600">{label}</span>
-            <div className="ml-auto"><CopyBtn text={code} /></div>
+          <div key={code} className="flex items-center px-3 py-2 hover:bg-gray-50 gap-2.5 text-[12px]">
+            <span className="w-12 font-mono font-bold text-brand-700 shrink-0">{code}</span>
+            <span className="flex-1 text-gray-700">{label}</span>
+            <CopyBtn text={code} />
           </div>
         ))}
       </div>
     );
-    if (type === "balance") return <p className="text-[11px] text-gray-400">Kolona B: borxhi aktual si numër decimal — p.sh. <code className="font-mono bg-gray-100 px-1 rounded">4500.00</code></p>;
-    if (type === "phone2") return <p className="text-[11px] text-gray-400">Kolona B: numri i telefonit — p.sh. <code className="font-mono bg-gray-100 px-1 rounded">044123456</code></p>;
-    if (type === "guarantor1" || type === "guarantor2") return <p className="text-[11px] text-gray-400">Kolona B: emri i plotë · Kolona C (opsionale): numri i telefonit</p>;
     if (type === "inactive") return (
-      <div className="border border-gray-100 rounded-xl overflow-hidden">
-        {[["CLOSED","Mbyllur"],["SUSPENDED","Pezulluar"],["LEGAL","Procedurë ligjore"],["ANKES","Ankim"],["AKTGJYKIM","Aktgjykim"]].map(([code, label]) => (
-          <div key={code} className="flex items-center px-3 py-2 hover:bg-gray-50 gap-2 text-[11px] border-b border-gray-50 last:border-0">
-            <span className="w-20 font-mono font-bold text-violet-700 shrink-0">{code}</span>
-            <span className="text-gray-600">{label}</span>
-            <div className="ml-auto"><CopyBtn text={code} /></div>
+      <div className="divide-y divide-gray-50 border border-gray-100 rounded-xl overflow-hidden">
+        {[["CLOSED","Mbyllur — shlyer ose mbyllur"],["SUSPENDED","Pezulluar — ngrirë përkohësisht"],["LEGAL","Procedurë ligjore"],["ANKES","Ankim"],["AKTGJYKIM","Aktgjykim gjyqësor"]].map(([code, label]) => (
+          <div key={code} className="flex items-center px-3 py-2 hover:bg-gray-50 gap-2.5 text-[12px]">
+            <span className="w-20 font-mono font-bold text-brand-700 shrink-0">{code}</span>
+            <span className="flex-1 text-gray-700">{label}</span>
+            <CopyBtn text={code} />
           </div>
         ))}
       </div>
     );
-    if (type === "edit_payment") return <p className="text-[11px] text-gray-400">Kolona A: referenca unike e pagesës · Kolona B-D: shuma/data/shënimi i ri (opsionale)</p>;
+    if (type === "balance") return <p className="text-[12px] text-gray-500">Kolona B: borxhi aktual si numër decimal — p.sh. <code className="font-mono bg-gray-100 px-1 rounded">4500.00</code></p>;
+    if (type === "phone2") return <p className="text-[12px] text-gray-500">Kolona B: numri i telefonit — p.sh. <code className="font-mono bg-gray-100 px-1 rounded">044123456</code></p>;
+    if (type === "guarantor1" || type === "guarantor2") return <p className="text-[12px] text-gray-500">Kolona B: emri i plotë · Kolona C (opsionale): numri i telefonit</p>;
+    if (type === "edit_payment") return <p className="text-[12px] text-gray-500">Kolona A: referenca e pagesës ekzistuese · Kolona B–D: shuma/data/shënimi i ri (opsionale)</p>;
     return null;
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 flex flex-col overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-      <div className="px-5 py-4 border-b border-gray-100 flex items-center gap-3">
-        <div className={`w-9 h-9 rounded-xl ${a.iconBg} border ${a.iconBorder} flex items-center justify-center shrink-0`}>
-          <Pencil size={16} className={a.iconText} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-[15px] font-semibold text-gray-900">Ndryshime të Pjesshme</div>
-          <div className="text-[12px] text-gray-400 mt-0.5">Ndrysho një fushë për shumë klientë njëherësh</div>
-        </div>
-        {jobs.length > 0 && (
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 shrink-0">{jobs.length} import</span>
-        )}
-      </div>
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
 
-      <div className="p-5 space-y-4 flex-1">
-        {/* Type selector */}
-        <div>
-          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Çfarë dëshironi të ndryshoni?</p>
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
-            {BULK_OPTIONS.map(({ key, label }) => (
-              <button key={key} onClick={() => switchType(key)}
-                className={`px-2.5 py-2 rounded-lg border text-left transition-all ${
-                  type === key
-                    ? "border-violet-300 bg-violet-50 shadow-sm"
-                    : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
-                }`}>
-                <div className={`text-[11px] font-semibold leading-tight ${type === key ? "text-violet-700" : "text-gray-700"}`}>{label}</div>
+        {/* Left */}
+        <div className="space-y-3">
+          <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+            <div className="flex items-center gap-2.5 mb-4">
+              <div className="w-9 h-9 rounded-xl bg-violet-50 border border-violet-100 flex items-center justify-center shrink-0">
+                <Pencil size={16} className="text-violet-600" />
+              </div>
+              <div>
+                <div className="text-[15px] font-semibold text-gray-900">Ndryshime të Pjesshme</div>
+                <div className="text-[12px] text-gray-400 mt-0.5">Ndrysho një fushë për shumë klientë njëherësh</div>
+              </div>
+            </div>
+
+            <p className="text-[13px] text-gray-500 mb-4 leading-relaxed">
+              Zgjidhni çfarë doni të ndryshoni, shkarkoni templatein me shembull, plotësoni dhe ngarkoni.
+            </p>
+
+            {/* Type selector */}
+            <div className="mb-5">
+              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Çfarë dëshironi të ndryshoni?</p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {BULK_OPTIONS.map(({ key, label, desc }) => (
+                  <button key={key} onClick={() => switchType(key)}
+                    className={`px-3 py-2.5 rounded-xl border text-left transition-all ${
+                      type === key
+                        ? "border-violet-300 bg-violet-50 shadow-sm"
+                        : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
+                    }`}>
+                    <div className={`text-[12px] font-semibold leading-tight ${type === key ? "text-violet-700" : "text-gray-700"}`}>{label}</div>
+                    <div className="text-[10px] text-gray-400 mt-0.5 leading-tight">{desc}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Reference for selected type */}
+            <div className="mb-4">
+              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Vlerat e referencës</p>
+              <RefContent />
+            </div>
+
+            {/* Template download */}
+            <div>
+              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Shkarkoni Templatein</p>
+              <button onClick={downloadTemplate}
+                className="w-full flex items-center gap-3 px-4 py-3 bg-gray-50 hover:bg-violet-50 border border-gray-200 hover:border-violet-300 rounded-xl transition-all group">
+                <div className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center shrink-0">
+                  <FileSpreadsheet size={15} className="text-violet-500" />
+                </div>
+                <div className="flex-1 text-left min-w-0">
+                  <div className="text-[13px] font-semibold text-gray-700 group-hover:text-violet-700 truncate">template-{type}.xlsx</div>
+                  <div className="text-[11px] text-gray-400">{selected.desc}</div>
+                </div>
+                <Download size={13} className="text-gray-400 group-hover:text-violet-500 shrink-0" />
               </button>
-            ))}
+            </div>
           </div>
         </div>
 
-        {/* Reference hint */}
-        <RefHint />
-
-        {/* Template + upload */}
-        <div>
-          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Hapi 1 — Shkarko templatein</p>
-          <button onClick={downloadTemplate}
-            className={`w-full flex items-center gap-3 px-4 py-3 ${a.btn} ${a.btnHover} border ${a.btnBorder} ${a.btnBorderHover} rounded-xl transition-all group`}>
-            <div className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center shrink-0">
-              <FileSpreadsheet size={15} className="text-violet-500" />
-            </div>
-            <div className="flex-1 text-left min-w-0">
-              <div className={`text-[13px] font-semibold ${a.btnText} ${a.btnTextHover} truncate`}>template-{type}.xlsx</div>
-              <div className="text-[11px] text-gray-400">{selected.desc}</div>
-            </div>
-            <Download size={13} className="text-gray-400 group-hover:text-violet-500 shrink-0" />
-          </button>
-        </div>
-
-        <div>
-          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Hapi 2 — Ngarko & Apliko</p>
+        {/* Right: upload */}
+        <div className="bg-white rounded-2xl border border-gray-200 p-5" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni & Aplikoni</p>
           {result ? (
             <div className="space-y-3">
               <div className={`flex items-start gap-2.5 p-3.5 rounded-xl border ${result.errors.length === 0 ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200"}`}>
@@ -1291,12 +1388,16 @@ function UpdatesCard({ officers, institutions, cities, offices, jobs, loadingJob
                   onClick={() => inputRef.current?.click()}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) setFile(f); }}
-                  className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-gray-200 rounded-xl px-4 py-8 cursor-pointer hover:border-violet-300 hover:bg-violet-50/40 transition-all">
+                  className="flex flex-col items-center justify-center gap-3 border-2 border-dashed border-gray-200 rounded-xl px-6 py-10 cursor-pointer hover:border-violet-300 hover:bg-violet-50/40 transition-all">
                   <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden"
                     onChange={(e) => { const f = e.target.files?.[0]; if (f) setFile(f); }} />
-                  <Upload size={18} className="text-gray-300" />
-                  <p className="text-[12px] text-gray-500">Tërhiq ose kliko</p>
-                  <p className="text-[11px] text-gray-400">Excel ose CSV</p>
+                  <div className="w-10 h-10 rounded-xl bg-white border border-gray-200 flex items-center justify-center">
+                    <Upload size={18} className="text-gray-400" />
+                  </div>
+                  <div className="text-center">
+                    <p className="text-[13px] font-semibold text-gray-700">Tërhiq skedarin këtu ose kliko</p>
+                    <p className="text-[12px] text-gray-400 mt-0.5">Excel ose CSV</p>
+                  </div>
                 </div>
               ) : (
                 <div className="flex items-center gap-3 p-3 border border-violet-200 bg-violet-50 rounded-xl">
@@ -1324,124 +1425,37 @@ function UpdatesCard({ officers, institutions, cities, offices, jobs, loadingJob
         </div>
       </div>
 
-      {(loadingJobs || jobs.length > 0) && (
-        <div className="border-t border-gray-100">
-          <MiniHistory jobs={jobs} loading={loadingJobs} onRollback={onRollback} emptyLabel="" />
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ── Reference codes panel ──────────────────────────────────────────────────────
-
-function ReferenceCodesPanel({ data }: {
-  data: { officers: any[]; institutions: any[]; cities: any[]; offices: any[] } | null;
-}) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-      <button onClick={() => setOpen(v => !v)}
-        className="w-full flex items-center justify-between px-5 py-4 text-left hover:bg-gray-50 transition-colors">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-gray-100 border border-gray-200 flex items-center justify-center shrink-0">
-            <ArrowRightLeft size={14} className="text-gray-500" />
-          </div>
-          <div>
-            <div className="text-[14px] font-semibold text-gray-900">Kodet e Referencës</div>
-            <div className="text-[12px] text-gray-400">ID-të numerike të zyrtarëve, bankave, qyteteve dhe zyrave</div>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {!open && <span className="text-[12px] text-gray-400 hidden sm:block">Shiko</span>}
-          {open ? <ChevronUp size={15} className="text-gray-400" /> : <ChevronDown size={15} className="text-gray-400" />}
-        </div>
-      </button>
-
-      {open && (
-        <div className="border-t border-gray-100">
-          {!data ? (
-            <div className="px-5 py-6 text-[13px] text-gray-400 text-center">
-              <RefreshCw size={16} className="animate-spin mx-auto mb-2 text-gray-300" />
-              Duke ngarkuar kodet…
-            </div>
-          ) : (
-            <ReferenceCodes data={data} />
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ── Unified history section ────────────────────────────────────────────────────
-
-function HistorySection({ jobs, loadingJobs, onRollback }: {
-  jobs: any[]; loadingJobs: boolean; onRollback: () => void;
-}) {
-  const [showAll, setShowAll] = useState(false);
-  const LIMIT = 10;
-  const visible = showAll ? jobs : jobs.slice(0, LIMIT);
-
-  return (
-    <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-      <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-gray-100 border border-gray-200 flex items-center justify-center shrink-0">
-            <History size={14} className="text-gray-500" />
-          </div>
-          <div>
-            <div className="text-[14px] font-semibold text-gray-900">Historiku i Importeve</div>
-            <div className="text-[12px] text-gray-400">Të gjitha importet e kryera</div>
-          </div>
-        </div>
-        {!loadingJobs && jobs.length > 0 && (
-          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{jobs.length}</span>
-        )}
-      </div>
-
-      <div className="p-4 space-y-2">
-        {loadingJobs ? (
-          [0, 1, 2, 3].map(i => (
-            <div key={i} className="h-14 bg-gray-50 rounded-xl animate-pulse" />
-          ))
-        ) : jobs.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-12 text-center">
-            <FileSpreadsheet size={28} className="text-gray-200 mb-3" />
-            <p className="text-[13px] font-medium text-gray-400">Ende nuk ka importe të kryera</p>
-            <p className="text-[12px] text-gray-300 mt-1">Historiku i importeve do të shfaqet këtu</p>
-          </div>
-        ) : (
-          <>
-            {visible.map(j => (
-              <HistoryRow key={j.id} job={j} onRollback={onRollback} showType />
-            ))}
-            {jobs.length > LIMIT && (
-              <button onClick={() => setShowAll(v => !v)}
-                className="flex items-center gap-1.5 text-[12px] text-gray-500 hover:text-gray-700 transition-colors px-1 mt-1">
-                {showAll
-                  ? <><ChevronUp size={13} /> Shfaq më pak</>
-                  : <><ChevronDown size={13} /> Shfaq të gjitha ({jobs.length})</>}
-              </button>
-            )}
-          </>
-        )}
-      </div>
+      <MiniHistory jobs={jobs} loading={loadingJobs} onRollback={onRollback} emptyLabel="Asnjë ndryshim i pjesshëm i regjistruar" />
     </div>
   );
 }
 
 // ── Page ───────────────────────────────────────────────────────────────────────
 
+type Tab = "clients" | "activities" | "payments" | "updates";
+
+const TABS: { key: Tab; label: string; icon: React.ElementType; color: string }[] = [
+  { key: "clients",    label: "Import Klientësh",        icon: Users,      color: "brand" },
+  { key: "activities", label: "Import Aktivitetesh",     icon: Activity,   color: "blue" },
+  { key: "payments",   label: "Import Pagesash",         icon: CreditCard, color: "emerald" },
+  { key: "updates",    label: "Ndryshime të Pjesshme",   icon: Pencil,     color: "violet" },
+];
+
+const TAB_ACTIVE: Record<string, string> = {
+  brand:   "border-brand-600 text-brand-700",
+  blue:    "border-blue-600 text-blue-700",
+  emerald: "border-emerald-600 text-emerald-700",
+  violet:  "border-violet-600 text-violet-700",
+};
+
 export default function ImportPage() {
-  // Client import state (needs polling)
+  const [tab, setTab] = useState<Tab>("clients");
+
   const [file, setFile]           = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [result, setResult]       = useState<any>(null);
   const [error, setError]         = useState("");
 
-  // Shared data
   const [jobs, setJobs]               = useState<any[]>([]);
   const [loadingJobs, setLoadingJobs] = useState(true);
   const [refData, setRefData]         = useState<{ officers: any[]; institutions: any[]; cities: any[]; offices: any[] } | null>(null);
@@ -1497,59 +1511,79 @@ export default function ImportPage() {
 
   function reset() { setFile(null); setResult(null); setError(""); setUploading(false); }
 
+  const activeTab = TABS.find(t => t.key === tab)!;
+
   return (
     <div className="min-h-screen bg-gray-50">
       <Topbar title="Import Portofoli" subtitle="Menaxhoni importin e klientëve dhe ndryshimet në portofol" help={[
         { title: "Si funksionon importi?", body: "Importi ju lejon të ngarkoni dhjetëra ose qindra klientë, aktivitete ose pagesa njëherësh nga një skedar Excel. Shkarkoni shabllonin e gatshëm, plotësoni të dhënat në Excel, pastaj ngarkoni skedarin duke e tërhequr në zonën e ngarkimit ose duke klikuar 'Zgjidhni Skedarin'." },
         { title: "Si të shkarkoni shabllonet", body: "Çdo seksion (Klientë, Aktivitete, Pagesa) ka butonin e vet 'Shkarko Shabllon'. Hapeni në Excel — rreshti i parë është titulli i kolonave dhe nuk duhet ndryshuar. Rreshti i dytë është shembull — fshijeni përpara ngarkimit. Plotësoni të dhënat nga rreshti 2 e tutje." },
-        { title: "Gabime gjatë importit — çfarë bëj?", body: "Pasi të ngarkoni skedarin, sistemi kontrollon çdo rresht. Nëse ka gabime (p.sh. referencë e pavlefshme, datë e formatit të gabuar), shfaqet lista e gabimeve me numrin e rreshtit dhe problemin. Hapeni skedarin tuaj Excel, korrigjoni ato rreshta dhe ringarkoini skedarin." },
-        { title: "Si të anuloni një import të bërë gabimisht", body: "Importet e klientëve mund të anulohen nëse janë bërë gabimisht — klikoni ikonën e anulimit (⟲) pranë importit në historik. Kjo fshin të gjithë klientët e importuar nga ai skedar. Vini re: aktivitetet dhe pagesat e importuara nuk mund të rikthehen automatikisht." },
-        { title: "Sa rreshta mund të importoj njëherësh?", body: "Nuk ka kufizim të fiks, por rekomandojmë maksimum 5,000 rreshta për skedar për performancë optimale. Për portofole të mëdha, ndajeni skedarin në disa pjesë. Sistemi tregon progresin gjatë importit." },
+        { title: "Gabime gjatë importit — çfarë bëj?", body: "Pasi të ngarkoni skedarin, sistemi kontrollon çdo rresht. Nëse ka gabime, shfaqet lista e gabimeve me numrin e rreshtit dhe problemin. Hapeni skedarin tuaj Excel, korrigjoni ato rreshta dhe ringarkoini skedarin." },
+        { title: "Si të anuloni një import të bërë gabimisht", body: "Importet e klientëve mund të anulohen nëse janë bërë gabimisht — klikoni ikonën e anulimit (⟲) pranë importit në historik." },
+        { title: "Sa rreshta mund të importoj njëherësh?", body: "Rekomandojmë maksimum 5,000 rreshta për skedar. Për portofole të mëdha, ndajeni skedarin në disa pjesë." },
       ]} />
 
-      <div className="p-4 md:p-6 space-y-5">
-        {/* 4 import cards */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <ClientsCard
-            file={file}
-            setFile={setFile}
-            uploading={uploading}
-            result={result}
-            error={error}
-            onSubmit={submit}
-            onReset={reset}
-            jobs={clientJobs}
-            loadingJobs={loadingJobs}
-            onRollback={refreshJobs}
+      {/* Tab bar */}
+      <div className="bg-white border-b border-gray-200 px-4 md:px-6">
+        <nav className="flex gap-0 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+          {TABS.map(({ key, label, icon: Icon, color }) => (
+            <button key={key} onClick={() => setTab(key)}
+              className={`flex items-center gap-2 px-5 py-4 text-[13px] font-medium border-b-2 -mb-px transition-all whitespace-nowrap ${
+                tab === key
+                  ? TAB_ACTIVE[color]
+                  : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+              }`}>
+              <Icon size={14} />
+              {label}
+              {key === "clients" && clientJobs.length > 0 && (
+                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${tab === key ? "bg-brand-100 text-brand-700" : "bg-gray-100 text-gray-500"}`}>{clientJobs.length}</span>
+              )}
+              {key === "activities" && activityJobs.length > 0 && (
+                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${tab === key ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-500"}`}>{activityJobs.length}</span>
+              )}
+              {key === "payments" && paymentJobs.length > 0 && (
+                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${tab === key ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>{paymentJobs.length}</span>
+              )}
+              {key === "updates" && bulkJobs.length > 0 && (
+                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${tab === key ? "bg-violet-100 text-violet-700" : "bg-gray-100 text-gray-500"}`}>{bulkJobs.length}</span>
+              )}
+            </button>
+          ))}
+        </nav>
+      </div>
+
+      <div className="p-4 md:p-6">
+        {tab === "clients" && (
+          <ClientsTab
+            file={file} setFile={setFile} uploading={uploading}
+            result={result} error={error} onSubmit={submit} onReset={reset}
+            jobs={clientJobs} loadingJobs={loadingJobs} onRollback={refreshJobs}
+            refData={refData}
           />
-          <ActivitiesCard
-            jobs={activityJobs}
-            loadingJobs={loadingJobs}
-            onRollback={refreshJobs}
-            onRefresh={refreshJobs}
+        )}
+        {tab === "activities" && (
+          <ActivitiesTab
+            jobs={activityJobs} loadingJobs={loadingJobs}
+            onRollback={refreshJobs} onRefresh={refreshJobs}
+            refData={refData}
           />
-          <PaymentsCard
-            jobs={paymentJobs}
-            loadingJobs={loadingJobs}
-            onRollback={refreshJobs}
-            onRefresh={refreshJobs}
+        )}
+        {tab === "payments" && (
+          <PaymentsTab
+            jobs={paymentJobs} loadingJobs={loadingJobs}
+            onRollback={refreshJobs} onRefresh={refreshJobs}
+            refData={refData}
           />
-          <UpdatesCard
+        )}
+        {tab === "updates" && (
+          <UpdatesTab
             officers={refData?.officers ?? []}
             institutions={refData?.institutions ?? []}
             cities={refData?.cities ?? []}
             offices={refData?.offices ?? []}
-            jobs={bulkJobs}
-            loadingJobs={loadingJobs}
-            onRollback={refreshJobs}
+            jobs={bulkJobs} loadingJobs={loadingJobs} onRollback={refreshJobs}
           />
-        </div>
-
-        {/* Reference codes */}
-        <ReferenceCodesPanel data={refData} />
-
-        {/* Unified history */}
-        <HistorySection jobs={jobs} loadingJobs={loadingJobs} onRollback={refreshJobs} />
+        )}
       </div>
     </div>
   );
