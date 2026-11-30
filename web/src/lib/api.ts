@@ -101,6 +101,18 @@ export const auth = {
     req('/auth/change-password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) }),
 };
 
+// Audit log
+export const auditApi = {
+  list: (params: { userId?: string; action?: string; from?: string; to?: string; take?: number; skip?: number } = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params)
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => [k, String(v)])
+    ).toString();
+    return req<{ data: any[]; meta: { total: number; take: number; skip: number } }>(`/audit${qs ? `?${qs}` : ''}`);
+  },
+};
+
 // Cases
 export const cases = {
   list: (params: Record<string, string | number | undefined> = {}) => {

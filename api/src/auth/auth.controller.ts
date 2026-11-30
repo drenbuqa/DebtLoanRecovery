@@ -3,6 +3,7 @@ import { AuthGuard } from '@nestjs/passport';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { AuthService } from './auth.service';
+import { AuditService } from '../audit/audit.service';
 import { Public } from './public.decorator';
 
 const COOKIE_NAME = 'dlr_token';
@@ -19,7 +20,7 @@ function cookieOpts() {
 
 @Controller('auth')
 export class AuthController {
-  constructor(private auth: AuthService) {}
+  constructor(private auth: AuthService, private audit: AuditService) {}
 
   @Public()
   @Post('login')
@@ -35,7 +36,11 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(200)
-  logout(@Res({ passthrough: true }) res: Response) {
+  async logout(@Request() req: any, @Res({ passthrough: true }) res: Response) {
+    const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() ?? req.socket?.remoteAddress;
+    if (req.user?.id) {
+      await this.audit.log({ userId: req.user.id, username: req.user.username, action: 'LOGOUT', ipAddress: ip });
+    }
     res.clearCookie(COOKIE_NAME, { path: '/' });
     return { message: 'Logged out' };
   }

@@ -7,9 +7,10 @@ import MobileNav from "@/components/layout/MobileNav";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { ToastProvider } from "@/components/ui/Toast";
 import { useKeyboardShortcuts } from "@/lib/useKeyboardShortcuts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { confidentiality as confApi } from "@/lib/api";
-import { ShieldCheck, ChevronDown } from "lucide-react";
+import { useInactivityLogout } from "@/lib/useInactivityLogout";
+import { ShieldCheck, ChevronDown, Clock } from "lucide-react";
 
 // ── Confidentiality declaration text ─────────────────────────────────────────
 
@@ -181,10 +182,33 @@ function PageWrapper({ children }: { children: React.ReactNode }) {
   );
 }
 
+// ── Inactivity warning banner ─────────────────────────────────────────────────
+
+function InactivityWarning({ onDismiss }: { onDismiss: () => void }) {
+  return (
+    <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[9998] flex items-center gap-3 px-5 py-3.5 bg-amber-600 text-white rounded-2xl shadow-xl"
+      style={{ boxShadow: "0 8px 32px rgba(0,0,0,0.25)" }}>
+      <Clock size={16} className="shrink-0" />
+      <p className="text-[13px] font-semibold">Sesioni skadon në 5 minuta për mosaktivitet.</p>
+      <button onClick={onDismiss}
+        className="ml-2 px-3 py-1 bg-white/20 hover:bg-white/30 rounded-lg text-[12px] font-semibold transition-colors">
+        Vazhdoni
+      </button>
+    </div>
+  );
+}
+
 function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const [confChecked, setConfChecked]   = useState(false);
   const [confAccepted, setConfAccepted] = useState(true); // optimistic — hide until we know
+  const [showInactivityWarning, setShowInactivityWarning] = useState(false);
+
+  const handleWarning  = useCallback(() => setShowInactivityWarning(true),  []);
+  const handleLogout   = useCallback(() => setShowInactivityWarning(false),  []);
+  const cancelWarning  = useCallback(() => setShowInactivityWarning(false),  []);
+
+  useInactivityLogout({ onWarning: handleWarning, onLogout: handleLogout, cancelWarning });
 
   useEffect(() => {
     if (!user) return;
@@ -224,6 +248,9 @@ function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
           user={user}
           onAccepted={() => setConfAccepted(true)}
         />
+      )}
+      {showInactivityWarning && (
+        <InactivityWarning onDismiss={() => setShowInactivityWarning(false)} />
       )}
     </>
   );

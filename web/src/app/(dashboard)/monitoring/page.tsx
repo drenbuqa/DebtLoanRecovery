@@ -7,11 +7,13 @@ import { useRouter } from "next/navigation";
 import Topbar from "@/components/layout/Topbar";
 import { AccessGuard } from "@/components/AccessGuard";
 import { formatCurrency } from "@/lib/utils";
-import { monitoring as monitoringApi, offices as officesApi } from "@/lib/api";
+import { monitoring as monitoringApi, offices as officesApi, auditApi } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { Select } from "@/components/ui/Select";
 import {
   Eye, AlertTriangle, RefreshCw, ChevronRight,
-  Users, TrendingUp, Search,
+  Users, TrendingUp, Search, Shield, LogIn, LogOut,
+  Key, Upload, CreditCard, FileEdit, UserCog, ChevronLeft,
 } from "lucide-react";
 
 // ── Helpers ──────────────────────────────────────────────────
@@ -102,10 +104,171 @@ function OfficerCard({ o, onClick }: { o: any; onClick: () => void }) {
   );
 }
 
+// ── Action icon helper ────────────────────────────────────────
+
+function ActionIcon({ action }: { action: string }) {
+  const a = action.toUpperCase();
+  if (a === "LOGIN")            return <LogIn size={13} className="text-emerald-500" />;
+  if (a === "LOGOUT")           return <LogOut size={13} className="text-gray-400" />;
+  if (a.includes("LOGIN_FAIL") || a.includes("LOGIN_BLOCK")) return <Shield size={13} className="text-red-500" />;
+  if (a.includes("PASSWORD"))   return <Key size={13} className="text-amber-500" />;
+  if (a.includes("IMPORT") || a.includes("LOAN_IMPORT")) return <Upload size={13} className="text-brand-500" />;
+  if (a.includes("PAYMENT"))    return <CreditCard size={13} className="text-emerald-600" />;
+  if (a.includes("USER"))       return <UserCog size={13} className="text-violet-500" />;
+  return <FileEdit size={13} className="text-gray-400" />;
+}
+
+function actionColor(action: string) {
+  const a = action.toUpperCase();
+  if (a === "LOGIN")            return "bg-emerald-50 text-emerald-700 border-emerald-200";
+  if (a === "LOGOUT")           return "bg-gray-100 text-gray-600 border-gray-200";
+  if (a.includes("LOGIN_FAIL") || a.includes("LOGIN_BLOCK")) return "bg-red-50 text-red-700 border-red-200";
+  if (a.includes("PASSWORD"))   return "bg-amber-50 text-amber-700 border-amber-200";
+  if (a.includes("IMPORT") || a.includes("LOAN_IMPORT")) return "bg-brand-50 text-brand-700 border-brand-200";
+  if (a.includes("PAYMENT"))    return "bg-emerald-50 text-emerald-700 border-emerald-200";
+  if (a.includes("USER"))       return "bg-violet-50 text-violet-700 border-violet-200";
+  return "bg-gray-100 text-gray-600 border-gray-200";
+}
+
+function fmtDateTime(d: string) {
+  return new Date(d).toLocaleString("sq-AL", {
+    day: "2-digit", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+  });
+}
+
+// ── Audit log tab ─────────────────────────────────────────────
+
+const AUDIT_PAGE_SIZE = 50;
+
+function AuditLogTab() {
+  const [action, setAction]     = useState("");
+  const [from, setFrom]         = useState("");
+  const [to, setTo]             = useState("");
+  const [skip, setSkip]         = useState(0);
+
+  const params = {
+    ...(action && { action }),
+    ...(from && { from }),
+    ...(to && { to }),
+    take: AUDIT_PAGE_SIZE,
+    skip,
+  };
+
+  const { data, isLoading } = useSWR(
+    ["audit-log", action, from, to, skip],
+    () => auditApi.list(params),
+    { revalidateOnFocus: false },
+  );
+
+  const logs   = data?.data ?? [];
+  const total  = data?.meta.total ?? 0;
+  const pages  = Math.ceil(total / AUDIT_PAGE_SIZE);
+  const page   = Math.floor(skip / AUDIT_PAGE_SIZE) + 1;
+
+  function resetFilters() { setAction(""); setFrom(""); setTo(""); setSkip(0); }
+
+  return (
+    <div className="space-y-4">
+      {/* Filters */}
+      <div className="bg-white rounded-xl border border-gray-200 p-4 flex flex-wrap gap-3 items-end"
+        style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div className="flex flex-col gap-1 min-w-48">
+          <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">Veprimi</label>
+          <input value={action} onChange={e => { setAction(e.target.value); setSkip(0); }}
+            placeholder="p.sh. LOGIN, PAYMENT…"
+            className="px-3 py-2 text-[13px] border border-gray-200 rounded-lg focus:outline-none focus:border-brand-400" />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">Nga data</label>
+          <input type="date" value={from} onChange={e => { setFrom(e.target.value); setSkip(0); }}
+            className="px-3 py-2 text-[13px] border border-gray-200 rounded-lg focus:outline-none focus:border-brand-400" />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">Deri në datë</label>
+          <input type="date" value={to} onChange={e => { setTo(e.target.value); setSkip(0); }}
+            className="px-3 py-2 text-[13px] border border-gray-200 rounded-lg focus:outline-none focus:border-brand-400" />
+        </div>
+        {(action || from || to) && (
+          <button onClick={resetFilters}
+            className="px-3 py-2 text-[12px] text-gray-500 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
+            Pastro filtrat
+          </button>
+        )}
+        <div className="ml-auto text-[12px] text-gray-400 self-center">
+          {!isLoading && `${total.toLocaleString("sq-AL")} regjistrime gjithsej`}
+        </div>
+      </div>
+
+      {/* Table */}
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden"
+        style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        {isLoading ? (
+          <div className="divide-y divide-gray-50">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-4 px-5 py-3 animate-pulse">
+                <div className="w-32 h-3 bg-gray-100 rounded" />
+                <div className="w-24 h-5 bg-gray-100 rounded-full" />
+                <div className="w-28 h-3 bg-gray-100 rounded" />
+                <div className="flex-1 h-3 bg-gray-100 rounded" />
+                <div className="w-24 h-3 bg-gray-100 rounded" />
+              </div>
+            ))}
+          </div>
+        ) : logs.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16">
+            <Shield size={28} className="text-gray-200 mb-3" />
+            <p className="text-[13px] text-gray-400">Nuk u gjetën regjistrime</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-gray-50">
+            {/* Header */}
+            <div className="grid grid-cols-[180px_160px_140px_1fr_120px] gap-4 px-5 py-2.5 bg-gray-50 border-b border-gray-100">
+              {["Data & ora", "Veprimi", "Përdoruesi", "Detaje", "IP"].map(h => (
+                <span key={h} className="text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide">{h}</span>
+              ))}
+            </div>
+            {logs.map((log: any) => (
+              <div key={log.id} className="grid grid-cols-[180px_160px_140px_1fr_120px] gap-4 px-5 py-3 items-center hover:bg-gray-50/60 transition-colors">
+                <span className="text-[11.5px] text-gray-500 font-mono tabular-nums">{fmtDateTime(log.occurredAt)}</span>
+                <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border w-fit ${actionColor(log.action)}`}>
+                  <ActionIcon action={log.action} />
+                  {log.action}
+                </span>
+                <span className="text-[12px] text-gray-700 font-medium truncate">{log.username ?? "—"}</span>
+                <span className="text-[12px] text-gray-500 truncate">{log.details ?? log.entity ?? "—"}</span>
+                <span className="text-[11px] text-gray-400 font-mono">{log.ipAddress ?? "—"}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Pagination */}
+      {pages > 1 && (
+        <div className="flex items-center justify-between">
+          <button onClick={() => setSkip(Math.max(0, skip - AUDIT_PAGE_SIZE))} disabled={page === 1}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] text-gray-500 border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+            <ChevronLeft size={13} /> Faqja e mëparshme
+          </button>
+          <span className="text-[12px] text-gray-500">Faqja {page} nga {pages}</span>
+          <button onClick={() => setSkip(skip + AUDIT_PAGE_SIZE)} disabled={page >= pages}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] text-gray-500 border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+            Faqja tjetër <ChevronRight size={13} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Page ─────────────────────────────────────────────────────
 
 export default function MonitoringPage() {
   const router = useRouter();
+  const { can } = useAuth();
+  const isAdmin = can("page:admin:users");
+  const [tab, setTab]           = useState<"officers" | "audit">("officers");
   const [officeId, setOfficeId] = useState("");
   const [search, setSearch]     = useState("");
   const [sortBy, setSortBy]     = useState<"cases" | "portfolio" | "activity" | "">("");
@@ -152,6 +315,30 @@ export default function MonitoringPage() {
         />
 
         <div className="p-4 md:p-6">
+          {/* Tab selector — only admins see Audit Log */}
+          {isAdmin && (
+            <div className="flex gap-1 mb-5 bg-white rounded-xl border border-gray-200 p-1 w-fit"
+              style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+              {([
+                { key: "officers", label: "Oficerët" },
+                { key: "audit",    label: "Regjistri i Auditimit" },
+              ] as const).map(t => (
+                <button key={t.key} onClick={() => setTab(t.key)}
+                  className={`px-4 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
+                    tab === t.key
+                      ? "bg-brand-600 text-white shadow-sm"
+                      : "text-gray-500 hover:text-gray-700 hover:bg-gray-50"
+                  }`}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {tab === "audit" ? (
+            <AuditLogTab />
+          ) : (<>
+
           {/* KPI summary */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
             {isLoading ? (
@@ -255,6 +442,7 @@ export default function MonitoringPage() {
               ))}
             </div>
           )}
+          </>)}
         </div>
       </div>
     </AccessGuard>
