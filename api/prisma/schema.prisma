@@ -553,6 +553,7 @@ model ImportJob {
   payments    Payment[]
 
   @@index([uploadedById])
+  @@index([importType, createdAt(sort: Desc)])
   @@map("import_jobs")
 }
 
@@ -822,7 +823,7 @@ model Notification {
 
   user User @relation(fields: [userId], references: [id])
 
-  @@index([userId])
+  @@index([userId, createdAt(sort: Desc)])
   @@map("notifications")
 }
 
