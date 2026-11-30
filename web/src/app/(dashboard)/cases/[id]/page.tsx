@@ -117,7 +117,7 @@ const FAZA_DOT: Record<string, string> = {
 };
 
 // ── Tabs ────────────────────────────────────────────────────
-const TABS = ["Pasqyrë", "Historia", "Financiar", "Pagesa", "Marrëveshjet", "Juridike", "Dokumenta"];
+const TABS = ["Pasqyrë", "Aktivitete", "Pagesa", "Marrëveshjet", "Dokumenta"];
 
 // ── Activity type options ─────────────────────────────────────
 const ACT_TYPE_OPTIONS = [
@@ -796,7 +796,7 @@ export default function CaseDetailPage() {
   }, [activeTab, caseId]);
 
   useEffect(() => {
-    if (activeTab === "Historia" && allActivities.length === 0 && !allActivitiesLoading) {
+    if (activeTab === "Aktivitete" && allActivities.length === 0 && !allActivitiesLoading) {
       setAllActivitiesLoading(true);
       Promise.all([
         activitiesApi.list(caseId),
@@ -1339,6 +1339,26 @@ export default function CaseDetailPage() {
                 </div>
               </div>
 
+              {/* Loan details */}
+              <div className="bg-white rounded-xl border border-gray-200 px-5 py-4">
+                <h3 className="text-[12px] font-semibold text-gray-900 mb-3">Detajet e Kredisë</h3>
+                <div className="space-y-2.5">
+                  {[
+                    { label: "Numër Kredie", val: loanNumber },
+                    { label: "Institucioni", val: institution },
+                    { label: "Lloji i Produktit", val: caseData?.loan?.productType ?? "—" },
+                    { label: "Norma e Interesit", val: caseData?.loan?.interestRate != null ? `${caseData.loan.interestRate}%` : "—" },
+                    { label: "Data e Disbursimit", val: caseData?.loan?.disbursementDate ? new Date(caseData.loan.disbursementDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—" },
+                    { label: "Pagesa e Fundit", val: caseData?.loan?.lastPaymentDate ? new Date(caseData.loan.lastPaymentDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—" },
+                  ].map((r) => (
+                    <div key={r.label} className="flex justify-between items-baseline gap-2">
+                      <span className="text-[11px] text-gray-400 shrink-0">{r.label}</span>
+                      <span className="text-[12px] font-medium text-gray-800 tabular text-right">{r.val}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
               {/* Contacts */}
               {parties.length > 0 && (
                 <div className="bg-white rounded-xl border border-gray-200 px-5 py-4">
@@ -1370,11 +1390,11 @@ export default function CaseDetailPage() {
           </div>
         )}
 
-        {/* HISTORIA */}
-        {activeTab === "Historia" && (
+        {/* AKTIVITETE */}
+        {activeTab === "Aktivitete" && (
           <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
             <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
-              <h3 className="text-[13px] font-semibold text-gray-900">Historia e Aktiviteteve</h3>
+              <h3 className="text-[13px] font-semibold text-gray-900">Aktivitetet e Klientit</h3>
               <button
                 onClick={exportHistoriaToExcel}
                 disabled={allActivitiesLoading || allActivities.length === 0}
@@ -1415,51 +1435,54 @@ export default function CaseDetailPage() {
                         if (row._type === "payment") {
                           const p = row.data;
                           return (
-                            <tr key={`pay-${p.id ?? i}`} className="hover:bg-emerald-50/40 transition-colors">
-                              <td className="px-4 py-2.5 whitespace-nowrap text-gray-500">
+                            <tr key={`pay-${p.id ?? i}`} className="hover:bg-gray-50/60 transition-colors">
+                              <td className="px-4 py-2.5 whitespace-nowrap text-[12px] text-gray-500">
                                 {p.paymentDate ? new Date(p.paymentDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—"}
                               </td>
                               <td className="px-4 py-2.5 whitespace-nowrap">
-                                <span className="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700">Pagesë</span>
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gray-100 text-[10px] font-medium text-gray-600">
+                                  <CreditCard size={9} className="shrink-0" />
+                                  Pagesë
+                                </span>
                               </td>
-                              <td className="px-4 py-2.5 whitespace-nowrap text-gray-500">{p.officer?.fullName ?? "—"}</td>
-                              <td className="px-4 py-2.5 text-gray-500 max-w-[280px]">
+                              <td className="px-4 py-2.5 whitespace-nowrap text-[12px] text-gray-500">{p.officer?.fullName ?? "—"}</td>
+                              <td className="px-4 py-2.5 text-[12px] text-gray-500 max-w-[280px]">
                                 <span className="font-mono text-[11px]">{p.paymentReference ?? p.notes ?? "—"}</span>
                               </td>
                               <td className="px-4 py-2.5"><span className="text-gray-200">—</span></td>
                               <td className="px-4 py-2.5"><span className="text-gray-200">—</span></td>
                               <td className="px-4 py-2.5 whitespace-nowrap text-right">
-                                <span className="font-semibold text-emerald-700 tabular">{formatCurrency(Number(p.amount))}</span>
+                                <span className="font-semibold text-brand-600 tabular text-[12px]">{formatCurrency(Number(p.amount))}</span>
                               </td>
                             </tr>
                           );
                         }
                         const a = row.data;
                         const isPromise = a.activityType === "PROMISE_TO_PAY" || a.outcome === "PROMISE_RECEIVED";
+                        const Icon = ACT_ICON[a.activityType] ?? Clock;
                         return (
                           <tr key={`act-${a.id ?? i}`} className="hover:bg-gray-50/60 transition-colors">
-                            <td className="px-4 py-2.5 whitespace-nowrap text-gray-500">
+                            <td className="px-4 py-2.5 whitespace-nowrap text-[12px] text-gray-500">
                               {a.occurredAt ? new Date(a.occurredAt).toLocaleDateString("sq-AL", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—"}
                             </td>
                             <td className="px-4 py-2.5 whitespace-nowrap">
-                              <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-semibold ${
-                                isPromise ? "bg-amber-50 text-amber-700" : "bg-gray-100 text-gray-600"
-                              }`}>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gray-100 text-[10px] font-medium text-gray-600">
+                                <Icon size={9} className="shrink-0" />
                                 {ACT_LABEL[a.activityType] ?? a.activityType}
                               </span>
                             </td>
-                            <td className="px-4 py-2.5 whitespace-nowrap text-gray-500">{a.officer?.fullName ?? "—"}</td>
-                            <td className="px-4 py-2.5 text-gray-700 max-w-[280px]">
+                            <td className="px-4 py-2.5 whitespace-nowrap text-[12px] text-gray-500">{a.officer?.fullName ?? "—"}</td>
+                            <td className="px-4 py-2.5 text-[12px] text-gray-700 max-w-[280px]">
                               <span className="line-clamp-2">{a.notes ?? "—"}</span>
                             </td>
-                            <td className="px-4 py-2.5 whitespace-nowrap text-gray-500">
+                            <td className="px-4 py-2.5 whitespace-nowrap text-[12px] text-gray-500">
                               {isPromise && a.nextActionDate
                                 ? new Date(a.nextActionDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "2-digit", year: "numeric" })
                                 : <span className="text-gray-200">—</span>}
                             </td>
                             <td className="px-4 py-2.5 whitespace-nowrap text-right">
                               {isPromise && a.promiseAmount
-                                ? <span className="font-semibold text-amber-700 tabular">{formatCurrency(Number(a.promiseAmount))}</span>
+                                ? <span className="font-semibold text-brand-600 tabular text-[12px]">{formatCurrency(Number(a.promiseAmount))}</span>
                                 : <span className="text-gray-200">—</span>}
                             </td>
                             <td className="px-4 py-2.5"><span className="text-gray-200">—</span></td>
@@ -1471,63 +1494,6 @@ export default function CaseDetailPage() {
                 </div>
               );
             })()}
-          </div>
-        )}
-
-        {/* FINANCIAL */}
-        {activeTab === "Financiar" && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
-              {[
-                { label: "Kredia Origjinale", val: formatCurrency(Number(caseData?.loan?.originalLoanAmount ?? 0)) },
-                { label: "E Disbursuar", val: formatCurrency(disbursed) },
-                { label: "Borxhi Aktual", val: formatCurrency(outstanding) },
-                { label: "Totali i Arkëtuar", val: formatCurrency(totalCollected) },
-              ].map((s) => (
-                <div key={s.label} className="bg-white rounded-xl border border-gray-200 px-4 py-3">
-                  <div className="text-[11px] text-gray-400">{s.label}</div>
-                  <div className="text-[18px] font-bold text-gray-900 tabular mt-0.5">{s.val}</div>
-                </div>
-              ))}
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-white rounded-xl border border-gray-200 px-5 py-4">
-                <h3 className="text-[12px] font-semibold text-gray-900 mb-3">Detajet e Kredisë</h3>
-                <div className="space-y-2.5">
-                  {[
-                    { label: "Numër Kredie", val: loanNumber },
-                    { label: "Institucioni", val: institution },
-                    { label: "Lloji i Produktit", val: caseData?.loan?.productType ?? "—" },
-                    { label: "Norma e Interesit", val: caseData?.loan?.interestRate != null ? `${caseData.loan.interestRate}%` : "—" },
-                    { label: "Data e Disbursimit", val: caseData?.loan?.disbursementDate ? new Date(caseData.loan.disbursementDate).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—" },
-                    { label: "Data e Pagesës së Fundit", val: caseData?.loan?.lastPaymentDate ? new Date(caseData.loan.lastPaymentDate).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—" },
-                    { label: "Faza", val: caseData?.collectionStatus ? (FAZA_LABEL[caseData.collectionStatus] ?? caseData.collectionStatus) : "—" },
-                  ].map((r) => (
-                    <div key={r.label} className="flex justify-between items-baseline">
-                      <span className="text-[12px] text-gray-400">{r.label}</span>
-                      <span className="text-[12.5px] font-semibold text-gray-800 tabular">{r.val}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="bg-white rounded-xl border border-gray-200 px-5 py-4">
-                <h3 className="text-[12px] font-semibold text-gray-900 mb-3">Arkëtimi</h3>
-                <div className="space-y-2.5">
-                  {[
-                    { label: "Totali i Arkëtuar", val: formatCurrency(totalCollected) },
-                    { label: "Shkalla e Arkëtimit", val: `${recoveryRate}%` },
-                    { label: "Numri i Pagesave", val: `${payments.length}` },
-                    { label: "Shuma e Pagesës së Fundit", val: lastPayment ? formatCurrency(Number(lastPayment.amount)) : "—" },
-                    { label: "Ditë nga Pagesa e Fundit", val: daysSincePay != null ? `${daysSincePay} ditë` : "—" },
-                  ].map((r) => (
-                    <div key={r.label} className="flex justify-between items-baseline">
-                      <span className="text-[12px] text-gray-400">{r.label}</span>
-                      <span className="text-[12.5px] font-semibold text-gray-800 tabular">{r.val}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
           </div>
         )}
 
@@ -1557,12 +1523,6 @@ export default function CaseDetailPage() {
                         {(user?.role === "ADMIN" || user?.role === "MANAGER") && (
                           <Td className="pr-6">
                             <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity justify-end">
-                              <button onClick={() => setEditPaymentTarget(p)} className="p-1.5 text-gray-400 hover:text-brand-500 transition-colors rounded" title="Ndrysho pagesën">
-                                <Pencil size={13} />
-                              </button>
-                              <button onClick={() => setCaseVoidTarget(p)} className="p-1.5 text-gray-400 hover:text-amber-500 transition-colors rounded" title="Fshi pagesën">
-                                <Ban size={13} />
-                              </button>
                               <button onClick={() => setDeletePaymentTarget(p)} className="p-1.5 text-gray-400 hover:text-red-500 transition-colors rounded" title="Fshi pagesën">
                                 <Trash2 size={13} />
                               </button>
@@ -1578,9 +1538,18 @@ export default function CaseDetailPage() {
           </div>
         )}
 
-        {/* AGREEMENTS */}
-        {activeTab === "Marrëveshjet" && (
-          <div className="space-y-4">
+        {/* AGREEMENTS & LEGAL */}
+        {activeTab === "Marrëveshjet" && (() => {
+          const lp: any[] = caseData?.legalProceedings ?? [];
+          const LEGAL_STATUS_DOT: Record<string, string> = {
+            ACTIVE: "bg-emerald-400", PENDING: "bg-amber-400", CLOSED: "bg-gray-300",
+            JUDGMENT: "bg-red-400", APPEAL: "bg-amber-400", SETTLED: "bg-gray-300",
+          };
+          return (
+          <div className="space-y-6">
+            {/* Agreements section */}
+            <div className="space-y-4">
+              <h3 className="text-[13px] font-semibold text-gray-900">Marrëveshjet e Ripagimit</h3>
             {agreements.length === 0 ? (
               <div className="bg-white rounded-xl border border-gray-200">
                 <EmptyState icon={FileText} title="Nuk ka marrëveshje" description="Krijoni një marrëveshje ripagimi për të vendosur një plan këstesh për këtë debitor." action={{ label: "Krijo Marrëveshje", onClick: () => setShowAgreement(true) }} />
@@ -1642,18 +1611,11 @@ export default function CaseDetailPage() {
                 </div>
               );
             })}
-          </div>
-        )}
+            </div>
 
-        {/* LEGAL */}
-        {activeTab === "Juridike" && (() => {
-          const lp: any[] = caseData?.legalProceedings ?? [];
-          const LEGAL_STATUS_DOT: Record<string, string> = {
-            ACTIVE: "bg-emerald-400", PENDING: "bg-amber-400", CLOSED: "bg-gray-300",
-            JUDGMENT: "bg-red-400", APPEAL: "bg-amber-400", SETTLED: "bg-gray-300",
-          };
-          return (
+            {/* Legal proceedings section */}
             <div className="space-y-4">
+              <h3 className="text-[13px] font-semibold text-gray-900">Procedime Juridike</h3>
               {lp.length === 0 ? (
                 <div className="bg-white rounded-xl border border-gray-200">
                   <EmptyState icon={Scale} title="Nuk ka procedime juridike" description="Veprimet juridike të iniciuara për këtë klient do të shfaqen këtu." />
@@ -1694,6 +1656,7 @@ export default function CaseDetailPage() {
                 </div>
               ))}
             </div>
+          </div>
           );
         })()}
 
@@ -1769,11 +1732,13 @@ export default function CaseDetailPage() {
                       <Td><span className="text-[12px] text-gray-500">{d.uploadedBy?.fullName ?? "—"}</span></Td>
                       <Td><span className="text-[12px] tabular text-gray-500">{d.uploadedAt ? new Date(d.uploadedAt).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—"}</span></Td>
                       <Td className="pr-6">
-                        {can("document:delete") && (
-                          <button onClick={() => deleteDoc(d.id)} className="p-1 text-gray-400 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100" title="Fshi">
-                            <Trash2 size={13} />
-                          </button>
-                        )}
+                        <div className="flex items-center justify-end opacity-0 group-hover:opacity-100 transition-opacity">
+                          {can("document:delete") && (
+                            <button onClick={(e) => { e.stopPropagation(); deleteDoc(d.id); }} className="p-1.5 text-gray-400 hover:text-red-500 transition-colors rounded" title="Fshi">
+                              <Trash2 size={13} />
+                            </button>
+                          )}
+                        </div>
                       </Td>
                     </Tr>
                   ))}
