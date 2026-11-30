@@ -950,7 +950,7 @@ function ClientsTab({
         </div>
 
         {/* Right: upload panel */}
-        <div className="md:flex-1 bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           {result ? (
             <ResultPanel result={result} onReset={onReset} successLabel="klient" />
@@ -1070,7 +1070,7 @@ function ActivitiesTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         </div>
 
         {/* Right */}
-        <div className="md:flex-1 bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           <div className="flex flex-col">
             <UploadCard
@@ -1157,7 +1157,7 @@ function PaymentsTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         </div>
 
         {/* Right */}
-        <div className="md:flex-1 bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           <div className="flex flex-col">
             <UploadCard
@@ -1375,7 +1375,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
         </div>
 
         {/* Right: upload */}
-        <div className="md:flex-1 bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni & Aplikoni</p>
           <div className="flex flex-col">
           {result ? (
