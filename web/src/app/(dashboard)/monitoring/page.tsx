@@ -169,7 +169,7 @@ function AuditLogTab() {
 
   const skip = (page - 1) * AUDIT_PAGE_SIZE;
 
-  const { data, isLoading } = useSWR(
+  const { data, isLoading, mutate: mutateAudit } = useSWR(
     ["audit-log", action, username, from, to, page],
     () => auditApi.list({
       ...(action   && { action }),
@@ -230,9 +230,15 @@ function AuditLogTab() {
             Pastro filtrat
           </button>
         )}
-        <span className="ml-auto text-[12px] text-gray-400">
-          {!isLoading && total > 0 && `${total.toLocaleString("sq-AL")} regjistrime`}
-        </span>
+        <div className="ml-auto flex items-center gap-3">
+          <span className="text-[12px] text-gray-400">
+            {!isLoading && total > 0 && `${total.toLocaleString("sq-AL")} regjistrime`}
+          </span>
+          <button onClick={() => mutateAudit()}
+            className="p-1.5 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer shrink-0">
+            <RefreshCw size={14} className={isLoading ? "animate-spin" : ""} />
+          </button>
+        </div>
       </div>
 
       {/* Table */}
