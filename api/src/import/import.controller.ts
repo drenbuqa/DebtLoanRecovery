@@ -9,6 +9,7 @@ import type { Response } from 'express';
 import { ImportService, ALL_FIELDS } from './import.service';
 import { RolesGuard, RequireRoles } from '../auth/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
+import { scanBuffer } from './clamscan';
 
 const ALLOWED_MIME = new Set([
   'text/csv', 'application/csv', 'text/plain',
@@ -76,8 +77,9 @@ export class ImportController {
 
   @Post('preview')
   @UseInterceptors(fileInterceptor())
-  preview(@UploadedFile() file: Express.Multer.File) {
+  async preview(@UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('Asnjë dokument nuk u ngarkua');
+    await scanBuffer(file.buffer, file.originalname);
     return this.svc.previewColumns(file.buffer);
   }
 
@@ -91,6 +93,7 @@ export class ImportController {
     if (!file) throw new BadRequestException('Asnjë dokument nuk u ngarkua');
     const validTypes = ['officer', 'secondary_officer', 'npl', 'institution', 'city', 'category', 'balance', 'phone2', 'office', 'guarantor1', 'guarantor2', 'inactive'];
     if (!validTypes.includes(type)) throw new BadRequestException('Lloji i pavlefshëm');
+    await scanBuffer(file.buffer, file.originalname);
     try {
       return await this.svc.bulkUpdate(file.buffer, type as any, req.user.id, file.originalname);
     } catch (e: any) {
@@ -139,6 +142,7 @@ export class ImportController {
   @UseInterceptors(fileInterceptor())
   async importActivities(@UploadedFile() file: Express.Multer.File, @Request() req: any) {
     if (!file) throw new BadRequestException('Asnjë dokument nuk u ngarkua');
+    await scanBuffer(file.buffer, file.originalname);
     return this.svc.importActivities(file.buffer, req.user.id, file.originalname);
   }
 
@@ -146,6 +150,7 @@ export class ImportController {
   @UseInterceptors(fileInterceptor())
   async importPayments(@UploadedFile() file: Express.Multer.File, @Request() req: any) {
     if (!file) throw new BadRequestException('Asnjë dokument nuk u ngarkua');
+    await scanBuffer(file.buffer, file.originalname);
     return this.svc.importPayments(file.buffer, req.user.id, file.originalname);
   }
 
@@ -158,6 +163,7 @@ export class ImportController {
     @Body('institution') institution?: string,
   ) {
     if (!file) throw new BadRequestException('Asnjë dokument nuk u ngarkua');
+    await scanBuffer(file.buffer, file.originalname);
     let mapping: Record<string, string> | undefined;
     if (mappingRaw) {
       try { mapping = JSON.parse(mappingRaw); } catch { throw new BadRequestException('Mapping i pavlefshëm'); }
