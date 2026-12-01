@@ -4,15 +4,48 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { auth } from "@/lib/api";
 
-const inputStyle = {
+const inputBase: React.CSSProperties = {
   width: "100%",
-  padding: "10px 12px",
-  border: "1px solid #d1d5db",
-  borderRadius: 8,
+  padding: "11px 13px",
+  border: "1.5px solid #e5e7eb",
+  borderRadius: 10,
   fontSize: 14,
   outline: "none",
-  boxSizing: "border-box" as const,
+  boxSizing: "border-box",
+  background: "#fafafa",
+  color: "#111827",
+  transition: "border-color 0.15s, background 0.15s",
 };
+
+function ShieldIcon() {
+  return (
+    <svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect width="40" height="40" rx="12" fill="#f5f3ff" />
+      <path
+        d="M20 9L10 13v7c0 5.55 4.27 10.74 10 12 5.73-1.26 10-6.45 10-12v-7L20 9z"
+        fill="#7c3aed" fillOpacity="0.15" stroke="#7c3aed" strokeWidth="1.5" strokeLinejoin="round"
+      />
+      <path d="M16 20l2.5 2.5L24 17" stroke="#7c3aed" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function ErrorBox({ message }: { message: string }) {
+  return (
+    <div style={{
+      display: "flex", alignItems: "flex-start", gap: 8,
+      background: "#fef2f2", border: "1.5px solid #fecaca", borderRadius: 10,
+      padding: "11px 13px", fontSize: 13, color: "#dc2626", marginBottom: 16,
+    }}>
+      <svg width="15" height="15" viewBox="0 0 15 15" fill="none" style={{ marginTop: 1, flexShrink: 0 }}>
+        <circle cx="7.5" cy="7.5" r="6.5" stroke="#dc2626" strokeWidth="1.4" />
+        <path d="M7.5 4.5v3.5" stroke="#dc2626" strokeWidth="1.5" strokeLinecap="round" />
+        <circle cx="7.5" cy="10" r="0.75" fill="#dc2626" />
+      </svg>
+      {message}
+    </div>
+  );
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -20,8 +53,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-
-  // MFA step
   const [mfaPending, setMfaPending] = useState(false);
   const [pendingToken, setPendingToken] = useState("");
   const [totpToken, setTotpToken] = useState("");
@@ -37,12 +68,10 @@ export default function LoginPage() {
         setMfaPending(true);
         return;
       }
-      if (typeof window !== "undefined") {
-        localStorage.setItem("dlr_user", JSON.stringify(res.user));
-      }
+      if (typeof window !== "undefined") localStorage.setItem("dlr_user", JSON.stringify(res.user));
       router.push("/dashboard");
     } catch (err: any) {
-      setError(err.message ?? "Login dështoi");
+      setError(err.message ?? "Hyrja dështoi");
     } finally {
       setLoading(false);
     }
@@ -54,166 +83,146 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const res = await auth.mfaVerify(pendingToken, totpToken.replace(/\s/g, ""));
-      if (typeof window !== "undefined") {
-        localStorage.setItem("dlr_user", JSON.stringify(res.user));
-      }
+      if (typeof window !== "undefined") localStorage.setItem("dlr_user", JSON.stringify(res.user));
       router.push("/dashboard");
     } catch (err: any) {
       setError(err.message ?? "Kodi MFA është i pasaktë");
+      setTotpToken("");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        background: "#F4F5F7",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontFamily: "system-ui, sans-serif",
-      }}
-    >
-      <div
-        style={{
-          background: "#fff",
-          borderRadius: 16,
-          boxShadow: "0 4px 24px rgba(0,0,0,0.10)",
-          padding: "48px 40px",
-          width: 400,
-          maxWidth: "90vw",
-        }}
-      >
+    <div style={{
+      minHeight: "100vh",
+      background: "linear-gradient(135deg, #f5f3ff 0%, #eff6ff 50%, #f0fdf4 100%)",
+      display: "flex", alignItems: "center", justifyContent: "center",
+      fontFamily: "system-ui, -apple-system, sans-serif",
+      padding: "24px 16px",
+    }}>
+      <div style={{
+        background: "#ffffff",
+        borderRadius: 20,
+        boxShadow: "0 8px 40px rgba(0,0,0,0.08), 0 1px 3px rgba(0,0,0,0.04)",
+        padding: "48px 44px",
+        width: 420,
+        maxWidth: "100%",
+      }}>
         {/* Logo */}
-        <div style={{ textAlign: "center", marginBottom: 32 }}>
-          <img src="/logo.png" alt="DLR" style={{ height: 64, width: "auto", margin: "0 auto" }} />
+        <div style={{ textAlign: "center", marginBottom: 36 }}>
+          <img src="/logo.png" alt="DLR" style={{ height: 60, width: "auto", margin: "0 auto" }} />
         </div>
 
         {!mfaPending ? (
-          <form onSubmit={handleSubmit}>
-            <div style={{ marginBottom: 16 }}>
-              <label style={{ display: "block", fontSize: 13, fontWeight: 500, color: "#374151", marginBottom: 6 }}>
-                Emri i Përdoruesit
-              </label>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-                autoFocus
-                style={inputStyle}
-                onFocus={(e) => (e.target.style.borderColor = "#7c3aed")}
-                onBlur={(e) => (e.target.style.borderColor = "#d1d5db")}
-                placeholder="Shkruani emrin tuaj të përdoruesit"
-              />
+          <>
+            <div style={{ marginBottom: 28 }}>
+              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: "#111827" }}>Mirë se vini</h1>
+              <p style={{ margin: "4px 0 0", fontSize: 13, color: "#6b7280" }}>Hyni në llogarinë tuaj</p>
             </div>
-
-            <div style={{ marginBottom: 24 }}>
-              <label style={{ display: "block", fontSize: 13, fontWeight: 500, color: "#374151", marginBottom: 6 }}>
-                Fjalëkalimi
-              </label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                style={inputStyle}
-                onFocus={(e) => (e.target.style.borderColor = "#7c3aed")}
-                onBlur={(e) => (e.target.style.borderColor = "#d1d5db")}
-                placeholder="Shkruani fjalëkalimin tuaj"
-              />
-            </div>
-
-            {error && <ErrorBox message={error} />}
-
-            <button
-              type="submit"
-              disabled={loading}
-              style={submitBtn(loading)}
-            >
-              {loading ? "Duke hyrë…" : "Hyni"}
-            </button>
-          </form>
+            <form onSubmit={handleSubmit}>
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6, letterSpacing: "0.02em" }}>
+                  EMRI I PËRDORUESIT
+                </label>
+                <input
+                  type="text" value={username} onChange={(e) => setUsername(e.target.value)}
+                  required autoFocus style={inputBase}
+                  onFocus={(e) => { e.target.style.borderColor = "#7c3aed"; e.target.style.background = "#fff"; }}
+                  onBlur={(e) => { e.target.style.borderColor = "#e5e7eb"; e.target.style.background = "#fafafa"; }}
+                  placeholder="Shkruani emrin tuaj"
+                />
+              </div>
+              <div style={{ marginBottom: 24 }}>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6, letterSpacing: "0.02em" }}>
+                  FJALËKALIMI
+                </label>
+                <input
+                  type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+                  required style={inputBase}
+                  onFocus={(e) => { e.target.style.borderColor = "#7c3aed"; e.target.style.background = "#fff"; }}
+                  onBlur={(e) => { e.target.style.borderColor = "#e5e7eb"; e.target.style.background = "#fafafa"; }}
+                  placeholder="Shkruani fjalëkalimin tuaj"
+                />
+              </div>
+              {error && <ErrorBox message={error} />}
+              <button type="submit" disabled={loading} style={{
+                width: "100%", padding: "13px 0",
+                background: loading ? "#a78bfa" : "linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%)",
+                color: "#fff", border: "none", borderRadius: 10,
+                fontSize: 14, fontWeight: 600, cursor: loading ? "not-allowed" : "pointer",
+                boxShadow: loading ? "none" : "0 4px 14px rgba(124,58,237,0.35)",
+                transition: "all 0.15s",
+              }}>
+                {loading ? "Duke hyrë…" : "Hyr"}
+              </button>
+            </form>
+            <p style={{ marginTop: 20, fontSize: 12, color: "#9ca3af", textAlign: "center", lineHeight: 1.5 }}>
+              Nëse keni harruar fjalëkalimin, kontaktoni administratorin.
+            </p>
+          </>
         ) : (
-          <form onSubmit={handleMfaSubmit}>
-            <div style={{ textAlign: "center", marginBottom: 24 }}>
-              <div style={{ fontSize: 32, marginBottom: 8 }}>🔐</div>
-              <p style={{ fontSize: 14, color: "#374151", fontWeight: 600, marginBottom: 4 }}>
-                Verifikimi me dy hapa
-              </p>
-              <p style={{ fontSize: 13, color: "#6b7280", margin: 0 }}>
-                Shkruani kodin 6-shifror nga aplikacioni tuaj authenticator.
+          <>
+            <div style={{ textAlign: "center", marginBottom: 28 }}>
+              <div style={{ display: "inline-flex", marginBottom: 16 }}>
+                <ShieldIcon />
+              </div>
+              <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: "#111827" }}>Verifikimi me dy hapa</h1>
+              <p style={{ margin: "8px 0 0", fontSize: 13, color: "#6b7280", lineHeight: 1.6 }}>
+                Hapni aplikacionin <strong style={{ color: "#374151" }}>Google Authenticator</strong> dhe<br />
+                shkruani kodin 6-shifror të gjeneruar.
               </p>
             </div>
 
-            <div style={{ marginBottom: 24 }}>
-              <label style={{ display: "block", fontSize: 13, fontWeight: 500, color: "#374151", marginBottom: 6 }}>
-                Kodi MFA
-              </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9 ]*"
-                maxLength={7}
-                value={totpToken}
-                onChange={(e) => setTotpToken(e.target.value)}
-                required
-                autoFocus
-                autoComplete="one-time-code"
-                style={{ ...inputStyle, letterSpacing: "0.2em", textAlign: "center", fontSize: 20 }}
-                onFocus={(e) => (e.target.style.borderColor = "#7c3aed")}
-                onBlur={(e) => (e.target.style.borderColor = "#d1d5db")}
-                placeholder="000000"
-              />
-            </div>
+            <form onSubmit={handleMfaSubmit}>
+              <div style={{ marginBottom: 24 }}>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6, letterSpacing: "0.02em" }}>
+                  KODI I VERIFIKIMIT
+                </label>
+                <input
+                  type="text" inputMode="numeric" pattern="[0-9 ]*" maxLength={7}
+                  value={totpToken} onChange={(e) => setTotpToken(e.target.value)}
+                  required autoFocus autoComplete="one-time-code"
+                  style={{ ...inputBase, letterSpacing: "0.35em", textAlign: "center", fontSize: 22, fontWeight: 700, padding: "14px 13px" }}
+                  onFocus={(e) => { e.target.style.borderColor = "#7c3aed"; e.target.style.background = "#fff"; }}
+                  onBlur={(e) => { e.target.style.borderColor = "#e5e7eb"; e.target.style.background = "#fafafa"; }}
+                  placeholder="000000"
+                />
+                <p style={{ margin: "8px 0 0", fontSize: 12, color: "#9ca3af", textAlign: "center" }}>
+                  Kodi ndryshon çdo 30 sekonda
+                </p>
+              </div>
 
-            {error && <ErrorBox message={error} />}
+              {error && <ErrorBox message={error} />}
 
-            <button type="submit" disabled={loading} style={submitBtn(loading)}>
-              {loading ? "Duke verifikuar…" : "Verifikoni"}
-            </button>
+              <button type="submit" disabled={loading} style={{
+                width: "100%", padding: "13px 0",
+                background: loading ? "#a78bfa" : "linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%)",
+                color: "#fff", border: "none", borderRadius: 10,
+                fontSize: 14, fontWeight: 600, cursor: loading ? "not-allowed" : "pointer",
+                boxShadow: loading ? "none" : "0 4px 14px rgba(124,58,237,0.35)",
+                transition: "all 0.15s", marginBottom: 10,
+              }}>
+                {loading ? "Duke verifikuar…" : "Konfirmo"}
+              </button>
 
-            <button
-              type="button"
-              onClick={() => { setMfaPending(false); setPendingToken(""); setTotpToken(""); setError(""); }}
-              style={{ width: "100%", marginTop: 10, padding: "10px 0", background: "transparent", color: "#7c3aed", border: "1px solid #7c3aed", borderRadius: 8, fontSize: 14, cursor: "pointer" }}
-            >
-              Kthehu mbrapa
-            </button>
-          </form>
-        )}
-
-        {!mfaPending && (
-          <div style={{ marginTop: 24, padding: "12px 16px", background: "#f9fafb", borderRadius: 8, fontSize: 12, color: "#6b7280", textAlign: "center" }}>
-            Nëse keni harruar fjalëkalimin, kontaktoni menaxherin ose administratorin tuaj.
-          </div>
+              <button type="button"
+                onClick={() => { setMfaPending(false); setPendingToken(""); setTotpToken(""); setError(""); }}
+                style={{
+                  width: "100%", padding: "12px 0",
+                  background: "transparent", border: "1.5px solid #e5e7eb",
+                  borderRadius: 10, fontSize: 13, fontWeight: 500,
+                  color: "#6b7280", cursor: "pointer", transition: "all 0.15s",
+                }}
+                onMouseOver={(e) => { (e.target as HTMLButtonElement).style.borderColor = "#7c3aed"; (e.target as HTMLButtonElement).style.color = "#7c3aed"; }}
+                onMouseOut={(e) => { (e.target as HTMLButtonElement).style.borderColor = "#e5e7eb"; (e.target as HTMLButtonElement).style.color = "#6b7280"; }}
+              >
+                Kthehu mbrapa
+              </button>
+            </form>
+          </>
         )}
       </div>
     </div>
   );
-}
-
-function ErrorBox({ message }: { message: string }) {
-  return (
-    <div style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, padding: "10px 12px", fontSize: 13, color: "#dc2626", marginBottom: 16 }}>
-      {message}
-    </div>
-  );
-}
-
-function submitBtn(loading: boolean) {
-  return {
-    width: "100%",
-    padding: "11px 0",
-    background: loading ? "#a78bfa" : "#7c3aed",
-    color: "#fff",
-    border: "none",
-    borderRadius: 8,
-    fontSize: 14,
-    fontWeight: 600,
-    cursor: loading ? "not-allowed" : "pointer",
-    transition: "background 0.15s",
-  } as const;
 }
