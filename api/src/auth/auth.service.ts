@@ -6,8 +6,8 @@ import { UsersService } from '../users/users.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 
-const MAX_FAILED_ATTEMPTS = 10;
-const LOCKOUT_MINUTES = 15;
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_MINUTES = 30;
 
 function validatePasswordStrength(password: string): void {
   if (password.length < 8) throw new BadRequestException('Fjalëkalimi duhet të ketë të paktën 8 karaktere');
