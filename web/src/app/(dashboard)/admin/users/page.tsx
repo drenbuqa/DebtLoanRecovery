@@ -402,6 +402,12 @@ function UsersAdminPageInner() {
                     {!u.isActive && (
                       <span className="text-[11px] font-semibold bg-gray-100 text-gray-400 px-2 py-0.5 rounded tracking-wide">Joaktiv</span>
                     )}
+                    {u.isActive && (
+                      <span className={`text-[11px] font-semibold px-2 py-0.5 rounded tracking-wide ${u.totpEnabled ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-600"}`}
+                        title={u.totpEnabled ? "MFA aktiv" : "MFA joaktiv"}>
+                        {u.totpEnabled ? "MFA ✓" : "MFA ✗"}
+                      </span>
+                    )}
                   </div>
                   <div className="text-[12px] text-gray-400 mt-0.5">
                     @{u.username}{u.office ? ` · ${u.office.name}` : ""}

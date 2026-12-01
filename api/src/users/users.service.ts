@@ -4,7 +4,7 @@ import * as bcrypt from 'bcryptjs';
 
 const USER_PUBLIC = {
   id: true, username: true, fullName: true,
-  role: true, isActive: true, officeId: true, createdAt: true,
+  role: true, isActive: true, officeId: true, createdAt: true, totpEnabled: true,
   office: { select: { id: true, name: true } },
 };
 
