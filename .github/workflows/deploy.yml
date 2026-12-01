@@ -19,6 +19,7 @@ jobs:
 
             # Pull latest code
             cd /var/www/dlr
+            git checkout -- .
             git pull origin main
 
             # Rebuild and restart API
