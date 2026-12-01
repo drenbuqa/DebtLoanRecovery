@@ -48,11 +48,13 @@ async function req<T>(path: string, opts: RequestInit = {}, _retry = true): Prom
     },
   });
 
+  // For login, pass the server's exact message through for both wrong credentials (401) and lockout (403)
+  if ((res.status === 401 || res.status === 403) && path === '/auth/login') {
+    const err = await res.json().catch(() => ({ message: 'Kredencialet janë të pasakta' }));
+    throw new Error(err.message ?? 'Kredencialet janë të pasakta');
+  }
+
   if (res.status === 401) {
-    if (path === '/auth/login') {
-      const err = await res.json().catch(() => ({ message: 'Kredencialet janë të pasakta' }));
-      throw new Error(err.message ?? 'Kredencialet janë të pasakta');
-    }
     if (_retry && path !== '/auth/refresh') {
       await tryRefresh();
       return req<T>(path, opts, false);
