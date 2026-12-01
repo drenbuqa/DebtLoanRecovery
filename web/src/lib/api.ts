@@ -91,10 +91,19 @@ export async function fetchAllPages<T>(
 // Auth
 export const auth = {
   login: (username: string, password: string) =>
-    req<{ user: any }>('/auth/login', {
+    req<{ user?: any; mfaRequired?: boolean; pendingToken?: string }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     }),
+  mfaVerify: (pendingToken: string, totpToken: string) =>
+    req<{ user: any }>('/auth/mfa-verify', {
+      method: 'POST',
+      body: JSON.stringify({ pendingToken, totpToken }),
+    }),
+  mfaSetup: () => req<{ otpauthUrl: string; qrCode: string }>('/auth/mfa/setup', { method: 'POST' }),
+  mfaEnable: (token: string) => req('/auth/mfa/enable', { method: 'POST', body: JSON.stringify({ token }) }),
+  mfaDisable: (token: string) => req('/auth/mfa/disable', { method: 'POST', body: JSON.stringify({ token }) }),
+  mfaStatus: () => req<{ totpEnabled: boolean }>('/auth/mfa/status'),
   logout: () => req('/auth/logout', { method: 'POST' }),
   me: () => req<any>('/auth/me'),
   changePassword: (currentPassword: string, newPassword: string) =>

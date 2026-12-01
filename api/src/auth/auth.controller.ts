@@ -3,6 +3,7 @@ import { AuthGuard } from '@nestjs/passport';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { AuthService } from './auth.service';
+import { MfaService } from './mfa.service';
 import { AuditService } from '../audit/audit.service';
 import { Public } from './public.decorator';
 
@@ -20,7 +21,7 @@ function cookieOpts() {
 
 @Controller('auth')
 export class AuthController {
-  constructor(private auth: AuthService, private audit: AuditService) {}
+  constructor(private auth: AuthService, private mfa: MfaService, private audit: AuditService) {}
 
   @Public()
   @Post('login')
@@ -29,9 +30,54 @@ export class AuthController {
   async login(@Request() req: any, @Res({ passthrough: true }) res: Response) {
     const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() ?? req.socket?.remoteAddress;
     const result = await this.auth.login(req.user, ip);
-    res.cookie(COOKIE_NAME, result.accessToken, cookieOpts());
-    // Return only user profile — token never reaches JavaScript
+    if (result.mfaRequired) {
+      return { mfaRequired: true, pendingToken: result.pendingToken };
+    }
+    res.cookie(COOKIE_NAME, result.accessToken!, cookieOpts());
     return { user: result.user };
+  }
+
+  @Public()
+  @Post('mfa-verify')
+  @HttpCode(200)
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
+  async mfaVerify(
+    @Body() body: { pendingToken: string; totpToken: string },
+    @Res({ passthrough: true }) res: Response,
+    @Request() req: any,
+  ) {
+    const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() ?? req.socket?.remoteAddress;
+    const result = await this.auth.completeMfaLogin(body.pendingToken, body.totpToken, ip);
+    res.cookie(COOKIE_NAME, result.accessToken, cookieOpts());
+    return { user: result.user };
+  }
+
+  // MFA setup endpoints (authenticated)
+  @Post('mfa/setup')
+  @HttpCode(200)
+  async mfaSetup(@Request() req: any) {
+    return this.mfa.generateSecret(req.user.id);
+  }
+
+  @Post('mfa/enable')
+  @HttpCode(200)
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  async mfaEnable(@Request() req: any, @Body() body: { token: string }) {
+    await this.mfa.enableMfa(req.user.id, body.token);
+    return { message: 'MFA u aktivizua me sukses' };
+  }
+
+  @Post('mfa/disable')
+  @HttpCode(200)
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  async mfaDisable(@Request() req: any, @Body() body: { token: string }) {
+    await this.mfa.disableMfa(req.user.id, body.token);
+    return { message: 'MFA u çaktivizua' };
+  }
+
+  @Get('mfa/status')
+  async mfaStatus(@Request() req: any) {
+    return this.mfa.getMfaStatus(req.user.id);
   }
 
   @Post('logout')

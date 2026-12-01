@@ -25,6 +25,8 @@ model User {
   tokenVersion        Int                 @default(0) @map("token_version")
   failedLoginAttempts Int                 @default(0) @map("failed_login_attempts")
   lockedUntil         DateTime?           @map("locked_until") @db.Timestamptz(6)
+  totpSecret          String?             @map("totp_secret") @db.VarChar(255)
+  totpEnabled         Boolean             @default(false) @map("totp_enabled")
   createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 

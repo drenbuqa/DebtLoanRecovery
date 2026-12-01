@@ -1,6 +1,7 @@
 import { Injectable, UnauthorizedException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
+import * as speakeasy from 'speakeasy';
 import { UsersService } from '../users/users.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -31,6 +32,7 @@ export class AuthService {
         id: true, username: true, passwordHash: true, fullName: true,
         role: true, officeId: true, isActive: true,
         tokenVersion: true, failedLoginAttempts: true, lockedUntil: true,
+        totpEnabled: true, totpSecret: true,
       },
     });
 
@@ -78,14 +80,55 @@ export class AuthService {
       });
     }
 
-    return user;
+    // Return MFA fields so the controller can decide the next step
+    return { ...user, totpEnabled: user.totpEnabled ?? false, totpSecret: user.totpSecret ?? null };
   }
 
-  async login(user: { id: string; username: string; role: string; fullName: string; officeId: string | null; tokenVersion: number }, ipAddress?: string) {
+  async login(user: { id: string; username: string; role: string; fullName: string; officeId: string | null; tokenVersion: number; totpEnabled?: boolean }, ipAddress?: string) {
+    if (user.totpEnabled) {
+      // MFA required — issue short-lived pending token; real login happens at /auth/mfa-verify
+      const pendingToken = this.jwt.sign(
+        { sub: user.id, mfa_pending: true },
+        { expiresIn: '5m' },
+      );
+      return { mfaRequired: true, pendingToken };
+    }
+
     const payload = { sub: user.id, username: user.username, role: user.role, officeId: user.officeId, tv: user.tokenVersion };
     await this.audit.log({ userId: user.id, username: user.username, action: 'LOGIN', ipAddress });
     return {
+      mfaRequired: false,
       accessToken: this.jwt.sign(payload),
+      user: { id: user.id, username: user.username, fullName: user.fullName, role: user.role, officeId: user.officeId },
+    };
+  }
+
+  async completeMfaLogin(pendingToken: string, totpToken: string, ipAddress?: string) {
+    let payload: any;
+    try {
+      payload = this.jwt.verify(pendingToken);
+    } catch {
+      throw new UnauthorizedException('Sesioni MFA ka skaduar ose është i pavlefshëm');
+    }
+    if (!payload?.sub || !payload?.mfa_pending) {
+      throw new UnauthorizedException('Token i pavlefshëm');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: { id: true, username: true, fullName: true, role: true, officeId: true, tokenVersion: true, totpSecret: true, totpEnabled: true, isActive: true },
+    });
+    if (!user || !user.isActive || !user.totpEnabled || !user.totpSecret) {
+      throw new UnauthorizedException('Llogaria nuk u gjet ose MFA nuk është aktiv');
+    }
+
+    const valid = speakeasy.totp.verify({ secret: user.totpSecret, encoding: 'base32', token: totpToken, window: 1 });
+    if (!valid) throw new UnauthorizedException('Kodi MFA është i pasaktë');
+
+    const jwtPayload = { sub: user.id, username: user.username, role: user.role, officeId: user.officeId, tv: user.tokenVersion };
+    await this.audit.log({ userId: user.id, username: user.username, action: 'LOGIN', ipAddress });
+    return {
+      accessToken: this.jwt.sign(jwtPayload),
       user: { id: user.id, username: user.username, fullName: user.fullName, role: user.role, officeId: user.officeId },
     };
   }

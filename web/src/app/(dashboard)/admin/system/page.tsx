@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Topbar from "@/components/layout/Topbar";
-import { Lock, User, Mail, Shield, Building2, CheckCircle } from "lucide-react";
+import { Lock, User, Mail, Shield, Building2, CheckCircle, Smartphone } from "lucide-react";
 import { useFormErrors } from "@/lib/form";
 import { AccessGuard } from "@/components/AccessGuard";
 import { useAuth } from "@/lib/auth";
@@ -153,6 +153,124 @@ function SettingsInner() {
           </div>
 
         </div>
+
+        {/* MFA card */}
+        <MfaCard />
+      </div>
+    </div>
+  );
+}
+
+function MfaCard() {
+  const [status, setStatus] = useState<boolean | null>(null);
+  const [qrCode, setQrCode] = useState<string | null>(null);
+  const [token, setToken] = useState("");
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    authApi.mfaStatus().then((r) => setStatus(r.totpEnabled)).catch(() => setStatus(false));
+  }, []);
+
+  const inp = "w-full px-3 py-2 text-[13px] border border-gray-200 rounded-lg focus:outline-none focus:border-brand-400 transition-colors";
+
+  async function startSetup() {
+    setLoading(true); setErr(""); setMsg("");
+    try {
+      const r = await authApi.mfaSetup();
+      setQrCode(r.qrCode);
+    } catch (e: any) { setErr(e.message); }
+    finally { setLoading(false); }
+  }
+
+  async function confirmEnable() {
+    setLoading(true); setErr(""); setMsg("");
+    try {
+      await authApi.mfaEnable(token.replace(/\s/g, ""));
+      setStatus(true); setQrCode(null); setToken("");
+      setMsg("MFA u aktivizua me sukses.");
+    } catch (e: any) { setErr(e.message); }
+    finally { setLoading(false); }
+  }
+
+  async function disable() {
+    setLoading(true); setErr(""); setMsg("");
+    try {
+      await authApi.mfaDisable(token.replace(/\s/g, ""));
+      setStatus(false); setToken("");
+      setMsg("MFA u çaktivizua.");
+    } catch (e: any) { setErr(e.message); }
+    finally { setLoading(false); }
+  }
+
+  return (
+    <div className="mt-5 bg-white rounded-xl border border-gray-200 overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.06)" }}>
+      <div className="px-5 py-3.5 border-b border-gray-100 flex items-center gap-2">
+        <Smartphone size={13} className="text-gray-400" />
+        <h3 className="text-[13px] font-semibold text-gray-900">Autentifikimi me Dy Hapa (MFA)</h3>
+        {status !== null && (
+          <span className={`ml-auto text-[11px] font-semibold px-2 py-0.5 rounded-full ${status ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>
+            {status ? "Aktiv" : "Joaktiv"}
+          </span>
+        )}
+      </div>
+      <div className="px-5 py-5 max-w-lg space-y-4">
+        <p className="text-[13px] text-gray-500">
+          Mbroni llogarinë tuaj me Google Authenticator ose çdo aplikacion tjetër TOTP.
+          Pas aktivizimit, do t'ju kërkohet një kod 6-shifror çdo herë që hyni.
+        </p>
+
+        {msg && <div className="p-3 rounded-lg text-[13px] bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center gap-2"><CheckCircle size={14} className="shrink-0" />{msg}</div>}
+        {err && <div className="p-3 rounded-lg text-[13px] bg-red-50 border border-red-200 text-red-700">{err}</div>}
+
+        {status === false && !qrCode && (
+          <button onClick={startSetup} disabled={loading} className="px-5 py-2 bg-brand-600 text-white rounded-xl text-[13px] font-medium hover:bg-brand-700 disabled:opacity-50 transition-colors">
+            {loading ? "Duke ngarkuar…" : "Aktivizo MFA"}
+          </button>
+        )}
+
+        {qrCode && (
+          <div className="space-y-4">
+            <p className="text-[13px] text-gray-600">
+              1. Hapni <strong>Google Authenticator</strong> (ose Authy) dhe skanoni kodin QR.<br />
+              2. Shkruani kodin 6-shifror të gjeneruar për të konfirmuar.
+            </p>
+            <img src={qrCode} alt="QR Code MFA" className="rounded-lg border border-gray-200" style={{ width: 180 }} />
+            <div>
+              <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Kodi i Konfirmimit</label>
+              <input type="text" inputMode="numeric" maxLength={7} value={token}
+                onChange={(e) => setToken(e.target.value)} className={inp}
+                placeholder="000000" autoComplete="one-time-code" />
+            </div>
+            <div className="flex gap-2">
+              <button onClick={confirmEnable} disabled={loading || !token}
+                className="px-5 py-2 bg-brand-600 text-white rounded-xl text-[13px] font-medium hover:bg-brand-700 disabled:opacity-50 transition-colors">
+                {loading ? "Duke verifikuar…" : "Konfirmo & Aktivizo"}
+              </button>
+              <button onClick={() => { setQrCode(null); setToken(""); setErr(""); }}
+                className="px-4 py-2 border border-gray-200 text-gray-600 rounded-xl text-[13px] hover:bg-gray-50 transition-colors">
+                Anulo
+              </button>
+            </div>
+          </div>
+        )}
+
+        {status === true && (
+          <div className="space-y-3">
+            <p className="text-[13px] text-gray-500">Për të çaktivizuar MFA, shkruani kodin aktual nga aplikacioni tuaj authenticator.</p>
+            <div>
+              <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Kodi MFA</label>
+              <input type="text" inputMode="numeric" maxLength={7} value={token}
+                onChange={(e) => setToken(e.target.value)} className={inp}
+                placeholder="000000" autoComplete="one-time-code" />
+            </div>
+            <button onClick={disable} disabled={loading || !token}
+              className="px-5 py-2 bg-red-600 text-white rounded-xl text-[13px] font-medium hover:bg-red-700 disabled:opacity-50 transition-colors">
+              {loading ? "Duke çaktivizuar…" : "Çaktivizo MFA"}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
