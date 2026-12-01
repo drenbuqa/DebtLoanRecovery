@@ -9,6 +9,7 @@ export type Permission =
   | "page:legal"
   | "page:institutions"
   | "page:reports"
+  | "page:analytics"
   | "page:performance"
   | "page:admin:users"
   | "page:admin:offices"
@@ -59,7 +60,7 @@ export type Permission =
 const ADMIN_PERMS: Permission[] = [
   "page:dashboard", "page:cases", "page:activities",
   "page:payments", "page:agreements", "page:legal",
-  "page:institutions", "page:reports", "page:performance",
+  "page:institutions", "page:reports", "page:analytics", "page:performance",
   "page:admin:users", "page:admin:offices", "page:settings", "page:import",
   "page:monitoring",
   "page:leave", "leave:admin",
@@ -81,7 +82,7 @@ const ADMIN_PERMS: Permission[] = [
 const MANAGER_PERMS: Permission[] = [
   "page:dashboard", "page:cases", "page:activities",
   "page:payments", "page:agreements", "page:legal",
-  "page:institutions", "page:reports", "page:performance",
+  "page:institutions", "page:reports", "page:analytics", "page:performance",
   "page:admin:users", "page:admin:offices", "page:settings",
   "page:monitoring",
   "page:leave",

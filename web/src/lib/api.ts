@@ -290,6 +290,14 @@ export const performance = {
     const qs = params ? new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined) as any).toString() : '';
     return req<{ mode: 'day' | 'week' | 'month'; buckets: { label: string; key: string; calls: number; visits: number; other: number }[] }>(`/performance/activity-trend${qs ? `?${qs}` : ''}`);
   },
+  activityBreakdown: (params?: { from?: string; to?: string; officeId?: string; officerId?: string }) => {
+    const qs = params ? new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined) as any).toString() : '';
+    return req<{ id: string; fullName: string; office: any; calls: number; visits: number; meetings: number; sms: number; letters: number; legal: number; total: number }[]>(`/performance/activity-breakdown${qs ? `?${qs}` : ''}`);
+  },
+  promiseFulfillment: (params?: { from?: string; to?: string; officeId?: string; officerId?: string }) => {
+    const qs = params ? new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined) as any).toString() : '';
+    return req<{ id: string; fullName: string; office: any; made: number; kept: number; missed: number; due: number; rate: number | null }[]>(`/performance/promise-fulfillment${qs ? `?${qs}` : ''}`);
+  },
 };
 
 export const monitoring = {

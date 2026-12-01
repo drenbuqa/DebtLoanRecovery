@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState } from "react";
 import useSWR from "swr";
 import { useRouter } from "next/navigation";
 import Topbar from "@/components/layout/Topbar";
@@ -12,15 +12,10 @@ import { formatEnum } from "@/lib/utils";
 import { downloadExcel } from "@/lib/exportExcel";
 import {
   ArrowUpRight, FolderOpen, ChevronRight,
-  BarChart3, CheckSquare, AlertCircle, FileCheck,
+  BarChart3, AlertCircle, FileCheck,
   Phone, Calendar, Banknote, AlertTriangle,
-  TrendingUp, Scale, FileSpreadsheet, Download, Users, Clock,
-  TrendingDown, Award, Target,
+  Scale, FileSpreadsheet, Download, Clock,
 } from "lucide-react";
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  LineChart, Line, Area, AreaChart, Cell, PieChart, Pie,
-} from "recharts";
 
 const MONTHS = ["Janar","Shkurt","Mars","Prill","Maj","Qershor","Korrik","Gusht","Shtator","Tetor","Nëntor","Dhjetor"];
 
@@ -454,86 +449,13 @@ function OfficerDashboard({ user }: { user: any }) {
   );
 }
 
-// ── Chart tooltip formatters ──────────────────────────────────────────────────
-
-function ChartTooltipBar({ active, payload, label }: any) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="bg-white border border-gray-200 rounded-lg px-3 py-2 shadow-lg text-[12px]">
-      <p className="font-semibold text-gray-700 mb-1">{label}</p>
-      <p className="text-emerald-600 font-bold">{fmtShort(payload[0]?.value ?? 0)}</p>
-    </div>
-  );
-}
-
-function ChartTooltipLine({ active, payload, label }: any) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="bg-white border border-gray-200 rounded-lg px-3 py-2 shadow-lg text-[12px]">
-      <p className="font-semibold text-gray-700 mb-1">{label}</p>
-      {payload.map((p: any) => (
-        <p key={p.name} style={{ color: p.color }} className="font-semibold">{fmtShort(p.value)}</p>
-      ))}
-    </div>
-  );
-}
-
-// ── Animated counter ──────────────────────────────────────────────────────────
-
-function AnimatedValue({ value, format }: { value: number; format?: (v: number) => string }) {
-  const [displayed, setDisplayed] = useState(0);
-  const rafRef = useRef<number | null>(null);
-  const startRef = useRef<number | null>(null);
-  const duration = 900;
-
-  useEffect(() => {
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    startRef.current = null;
-    const target = value;
-    function step(ts: number) {
-      if (!startRef.current) startRef.current = ts;
-      const progress = Math.min((ts - startRef.current) / duration, 1);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplayed(Math.round(eased * target));
-      if (progress < 1) rafRef.current = requestAnimationFrame(step);
-    }
-    rafRef.current = requestAnimationFrame(step);
-    return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
-  }, [value]);
-
-  return <>{format ? format(displayed) : displayed.toLocaleString()}</>;
-}
-
 // ── MANAGER / ADMIN dashboard ─────────────────────────────────────────────────
-
-const PHASE_COLORS: Record<string, string> = {
-  KLIENT_I_RI:              "#6366f1",
-  PAKONTAKTUAR:             "#f59e0b",
-  ZOTIM_PAGESE:             "#10b981",
-  ME_MARREVESHJE:           "#3b82f6",
-  KONTESTIM_BORGJI:         "#ef4444",
-  NUK_PRANON_MARREVESHJE:   "#f97316",
-  JURIDIKE:                 "#7c3aed",
-  TJERA:                    "#9ca3af",
-};
-
-const PHASE_LABEL_SHORT: Record<string, string> = {
-  KLIENT_I_RI:              "I Ri",
-  PAKONTAKTUAR:             "Pakontakt.",
-  ZOTIM_PAGESE:             "Zotim",
-  ME_MARREVESHJE:           "Marr.",
-  KONTESTIM_BORGJI:         "Kontestim",
-  NUK_PRANON_MARREVESHJE:   "Nuk Pranon",
-  JURIDIKE:                 "Juridike",
-  TJERA:                    "Tjera",
-};
 
 function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
   const router = useRouter();
   const now    = new Date();
   const yr = now.getFullYear(); const mo = now.getMonth();
   const monthFrom = new Date(yr, mo, 1).toISOString().slice(0, 10);
-  const monthTo   = new Date(yr, mo + 1, 0).toISOString().slice(0, 10);
   const officeId  = isAdmin ? undefined : user?.officeId;
 
   const { data: dashData, error, isLoading: loading, mutate } = useSWR(
@@ -558,56 +480,10 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
     () => casesApi.list({ view: "vonesa", limit: 5, ...(officeId ? { officeId } : {}), page: 1 }),
   );
 
-  const { data: officerPerfData, isLoading: perfLoading } = useSWR(
-    user ? ["dash-officer-perf", officeId, monthFrom] : null,
-    () => perfApi.officers({ from: monthFrom, to: monthTo, ...(officeId ? { officeId } : {}) }),
-  );
-
   const stats          = dashData?.stats ?? null;
   const recentPayments = dashData?.recentPayments ?? [];
   const activities     = recentActs?.data ?? [];
   const overdueCases   = overdueRes?.data ?? [];
-  const officerPerf    = (officerPerfData ?? []).slice(0, 6);
-
-  // Build monthly chart data — fill in missing months
-  const chartData = React.useMemo(() => {
-    const monthly: { month: string; total: number }[] = stats?.monthlyCollections ?? [];
-    const map: Record<string, number> = {};
-    for (const m of monthly) map[m.month] = m.total;
-    const result = [];
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(yr, mo - i, 1);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      result.push({ label: MONTHS[d.getMonth()].slice(0, 3), total: map[key] ?? 0 });
-    }
-    return result;
-  }, [stats?.monthlyCollections, yr, mo]);
-
-  // Build phase distribution for donut chart
-  const phaseData = React.useMemo(() => {
-    const raw: { status: string; count: number }[] = stats?.casesByStatus ?? [];
-    return raw
-      .filter((r) => r.count > 0)
-      .sort((a, b) => b.count - a.count)
-      .map((r) => ({
-        name: FAZA_LABEL_FULL[r.status] ?? r.status,
-        shortName: PHASE_LABEL_SHORT[r.status] ?? r.status,
-        value: r.count,
-        color: PHASE_COLORS[r.status] ?? "#9ca3af",
-      }));
-  }, [stats?.casesByStatus]);
-
-  const totalCases = phaseData.reduce((s, r) => s + r.value, 0) || stats?.activeCases || 0;
-
-  // Collection rate = this month collected / total outstanding * 100
-  const collectionRate = stats?.totalOutstanding
-    ? Math.min(((stats.collectionsThisMonth ?? 0) / stats.totalOutstanding) * 100, 100)
-    : 0;
-
-  // Month-over-month trend (last vs second-to-last in chart)
-  const prevMonth = chartData[chartData.length - 2]?.total ?? 0;
-  const thisMonth = chartData[chartData.length - 1]?.total ?? 0;
-  const trend = prevMonth > 0 ? ((thisMonth - prevMonth) / prevMonth) * 100 : 0;
 
   const subtitle = `Pasqyrë ${isAdmin ? "Administrator" : "Menaxher"} · ${MONTHS[mo]} ${yr}`;
 
@@ -624,244 +500,26 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
   return (
     <div className="flex flex-col">
       <Topbar title="Ballina" subtitle={subtitle} help={[
-        { title: "Çfarë shfaq ballina?", body: `Pasqyrë e gjendjes së portofolit${isAdmin ? "" : " të ekipit tuaj"} — arkëtimet e muajit, klientët aktiv, premtimet dhe marrëveshjet. Statistikat përditësohen në kohë reale.` },
-        { title: "Grafikët e arkëtimeve", body: "Grafiku me shtylla tregon arkëtimet mujore 6 muajt e fundit. Grafikut me shumë ngjyra tregon shpërndarjen e klientëve sipas fazave të arkëtimit." },
-        { title: "Performanca e oficerëve", body: "Lista tregon oficerët me më shumë arkëtime këtë muaj, numrin e klientëve dhe kontakteve të bëra." },
+        { title: "Çfarë shfaq ballina?", body: `Pasqyrë operative${isAdmin ? "" : " e ekipit tuaj"} — arkëtimet, klientët aktiv, premtimet dhe aktivitetet e fundit. Statistikat përditësohen në kohë reale.` },
+        { title: "Analitikë e thellë", body: "Për grafikë të arkëtimeve mujore, shkallën e rikuperimit dhe shpërndarjen e portofolit, shkoni te faqja 'Analitikë'. Për performancën e ekipit dhe oficerëve, shkoni te 'Performanca'." },
         ...( isAdmin ? [{ title: "Menaxhimi i sistemit", body: "Si administrator keni akses te 'Import Portofoli' për ngarkimin e klientëve me shumicë, 'Raporte' për eksportin e të dhënave, dhe 'Admin' për menaxhimin e stafit dhe zyrave." }] : [] ),
       ]} />
       <div className="p-4 md:p-6 space-y-5">
 
         {/* ── KPI Cards ── */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {/* Total outstanding */}
-          <div className="bg-white rounded-xl border border-gray-200 p-4 flex flex-col gap-2"
-            style={{ boxShadow: "0 1px 4px rgba(0,0,0,0.06)" }}>
-            <div className="flex items-center justify-between">
-              <span className="text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide">Portofoli Total</span>
-              <div className="w-7 h-7 rounded-lg bg-violet-50 flex items-center justify-center">
-                <Target size={13} className="text-violet-500" />
-              </div>
-            </div>
-            <div className="text-[22px] font-bold text-gray-900 leading-none tabular">
-              {loading ? <div className="h-6 w-20 bg-gray-100 animate-pulse rounded" /> :
-                <AnimatedValue value={stats?.totalOutstanding ?? 0} format={fmtShort} />}
-            </div>
-            <div className="text-[11px] text-gray-400">
-              {loading ? <div className="h-3 w-24 bg-gray-100 animate-pulse rounded" /> :
-                <span>{(stats?.activeCases ?? 0).toLocaleString()} klientë aktiv</span>}
-            </div>
-          </div>
-
-          {/* Collections this month */}
-          <a href="/payments" className="bg-white rounded-xl border border-gray-200 p-4 flex flex-col gap-2 hover:border-gray-300 transition-colors"
-            style={{ boxShadow: "0 1px 4px rgba(0,0,0,0.06)" }}>
-            <div className="flex items-center justify-between">
-              <span className="text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide">Arkëtuar Këtë Muaj</span>
-              <div className="w-7 h-7 rounded-lg bg-emerald-50 flex items-center justify-center">
-                <Banknote size={13} className="text-emerald-500" />
-              </div>
-            </div>
-            <div className="text-[22px] font-bold text-emerald-700 leading-none tabular">
-              {loading ? <div className="h-6 w-20 bg-gray-100 animate-pulse rounded" /> :
-                <AnimatedValue value={stats?.collectionsThisMonth ?? 0} format={fmtShort} />}
-            </div>
-            <div className="flex items-center gap-1 text-[11px]">
-              {loading ? <div className="h-3 w-28 bg-gray-100 animate-pulse rounded" /> : (
-                trend !== 0 ? (
-                  <>
-                    {trend > 0
-                      ? <TrendingUp size={11} className="text-emerald-500" />
-                      : <TrendingDown size={11} className="text-red-400" />}
-                    <span className={trend > 0 ? "text-emerald-600 font-medium" : "text-red-500 font-medium"}>
-                      {trend > 0 ? "+" : ""}{trend.toFixed(1)}%
-                    </span>
-                    <span className="text-gray-400">nga muaji i kaluar</span>
-                  </>
-                ) : <span className="text-gray-400">Muaji i parë i të dhënave</span>
-              )}
-            </div>
-          </a>
-
-          {/* Collection rate */}
-          <div className="bg-white rounded-xl border border-gray-200 p-4 flex flex-col gap-2"
-            style={{ boxShadow: "0 1px 4px rgba(0,0,0,0.06)" }}>
-            <div className="flex items-center justify-between">
-              <span className="text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide">Shkalla e Arkëtimit</span>
-              <div className="w-7 h-7 rounded-lg bg-blue-50 flex items-center justify-center">
-                <BarChart3 size={13} className="text-blue-500" />
-              </div>
-            </div>
-            <div className="text-[22px] font-bold text-gray-900 leading-none tabular">
-              {loading ? <div className="h-6 w-16 bg-gray-100 animate-pulse rounded" /> :
-                <>{collectionRate.toFixed(2)}%</>}
-            </div>
-            <div className="mt-1">
-              <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                <div className="h-full bg-blue-500 rounded-full transition-all duration-1000"
-                  style={{ width: `${loading ? 0 : Math.min(collectionRate * 10, 100)}%` }} />
-              </div>
-            </div>
-          </div>
-
-          {/* Urgent items */}
-          <a href="/agreements" className={`bg-white rounded-xl border p-4 flex flex-col gap-2 hover:border-gray-300 transition-colors ${(stats?.overdueInstallments ?? 0) > 0 ? "border-red-200" : "border-gray-200"}`}
-            style={{ boxShadow: "0 1px 4px rgba(0,0,0,0.06)" }}>
-            <div className="flex items-center justify-between">
-              <span className="text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide">Këste me Vonesë</span>
-              <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${(stats?.overdueInstallments ?? 0) > 0 ? "bg-red-50" : "bg-gray-100"}`}>
-                <AlertTriangle size={13} className={(stats?.overdueInstallments ?? 0) > 0 ? "text-red-500" : "text-gray-400"} />
-              </div>
-            </div>
-            <div className={`text-[22px] font-bold leading-none tabular ${(stats?.overdueInstallments ?? 0) > 0 ? "text-red-600" : "text-gray-900"}`}>
-              {loading ? <div className="h-6 w-12 bg-gray-100 animate-pulse rounded" /> :
-                <AnimatedValue value={stats?.overdueInstallments ?? 0} />}
-            </div>
-            <div className="text-[11px] text-gray-400">
-              {loading ? <div className="h-3 w-24 bg-gray-100 animate-pulse rounded" /> : (
-                <span>{(stats?.promisesToday ?? 0).toLocaleString()} premtime sot</span>
-              )}
-            </div>
-          </a>
+          <KpiCard label="Portofoli Total"      value={loading ? "—" : fmtShort(stats?.totalOutstanding ?? 0)}      icon={BarChart3}     loading={loading} />
+          <KpiCard label="Arkëtuar Këtë Muaj"   value={loading ? "—" : fmtShort(stats?.collectionsThisMonth ?? 0)} icon={Banknote}       href="/payments"  loading={loading} />
+          <KpiCard label="Klientë Aktive"        value={loading ? "—" : (stats?.activeCases ?? 0).toLocaleString()} icon={FolderOpen}     href="/cases"     loading={loading} />
+          <KpiCard label="Këste me Vonesë"      value={loading ? "—" : (stats?.overdueInstallments ?? 0).toLocaleString()} icon={AlertTriangle} urgent={(stats?.overdueInstallments ?? 0) > 0} href="/agreements" loading={loading} />
         </div>
 
-        {/* ── Charts row ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-
-          {/* Monthly collections bar chart */}
-          <div className="lg:col-span-2 bg-white rounded-xl border border-gray-200 p-5"
-            style={{ boxShadow: "0 1px 4px rgba(0,0,0,0.06)" }}>
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-[13px] font-semibold text-gray-900">Arkëtimet Mujore</h3>
-                <p className="text-[11.5px] text-gray-400 mt-0.5">6 muajt e fundit</p>
-              </div>
-              <div className="flex items-center gap-1.5 text-[11px] text-emerald-600 font-medium bg-emerald-50 px-2.5 py-1 rounded-full">
-                <TrendingUp size={11} />
-                {fmtShort(thisMonth)} {MONTHS[mo]}
-              </div>
-            </div>
-            {loading ? (
-              <div className="h-48 bg-gray-50 animate-pulse rounded-lg" />
-            ) : (
-              <ResponsiveContainer width="100%" height={192}>
-                <BarChart data={chartData} barSize={28} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#9ca3af" }} axisLine={false} tickLine={false} />
-                  <YAxis tickFormatter={(v) => fmtShort(v)} tick={{ fontSize: 11, fill: "#9ca3af" }} axisLine={false} tickLine={false} width={48} />
-                  <Tooltip content={<ChartTooltipBar />} cursor={{ fill: "#f9fafb" }} />
-                  <Bar dataKey="total" radius={[4, 4, 0, 0]}>
-                    {chartData.map((entry, index) => (
-                      <Cell key={index}
-                        fill={index === chartData.length - 1 ? "#10b981" : "#d1fae5"}
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-
-          {/* Phase distribution donut */}
-          <div className="bg-white rounded-xl border border-gray-200 p-5"
-            style={{ boxShadow: "0 1px 4px rgba(0,0,0,0.06)" }}>
-            <div className="mb-4">
-              <h3 className="text-[13px] font-semibold text-gray-900">Sipas Fazës</h3>
-              <p className="text-[11.5px] text-gray-400 mt-0.5">{totalCases.toLocaleString()} klientë aktiv</p>
-            </div>
-            {loading ? (
-              <div className="h-36 bg-gray-50 animate-pulse rounded-lg mb-3" />
-            ) : phaseData.length === 0 ? (
-              <div className="h-36 flex items-center justify-center text-[12px] text-gray-400">Nuk ka të dhëna</div>
-            ) : (
-              <ResponsiveContainer width="100%" height={144}>
-                <PieChart>
-                  <Pie
-                    data={phaseData} dataKey="value" nameKey="name"
-                    cx="50%" cy="50%" innerRadius={42} outerRadius={64}
-                    paddingAngle={2} strokeWidth={0}
-                  >
-                    {phaseData.map((entry, i) => (
-                      <Cell key={i} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(v: any) => [`${v} klientë`]} contentStyle={{ fontSize: 11, borderRadius: 8, border: "1px solid #e5e7eb" }} />
-                </PieChart>
-              </ResponsiveContainer>
-            )}
-            {!loading && (
-              <div className="space-y-1.5 mt-2">
-                {phaseData.slice(0, 5).map((d) => (
-                  <div key={d.name} className="flex items-center gap-2">
-                    <div className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: d.color }} />
-                    <span className="text-[11px] text-gray-600 flex-1 truncate">{d.shortName}</span>
-                    <span className="text-[11px] font-semibold text-gray-700 tabular">{d.value}</span>
-                    <span className="text-[10px] text-gray-400 w-9 text-right tabular">
-                      {totalCases > 0 ? `${((d.value / totalCases) * 100).toFixed(0)}%` : ""}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+        {/* ── Second row KPIs ── */}
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+          <KpiCard label="Premtime Sot"       value={loading ? "—" : (stats?.promisesToday ?? 0).toLocaleString()}    icon={Calendar}  loading={loading} />
+          <KpiCard label="Marrëveshje Aktive" value={loading ? "—" : (stats?.activeAgreements ?? 0).toLocaleString()} icon={FileCheck} href="/agreements" loading={loading} />
+          <KpiCard label="Raste Juridike"     value={loading ? "—" : (stats?.legalCases ?? 0).toLocaleString()}        icon={Scale}     href="/legal"     loading={loading} />
         </div>
-
-        {/* ── Officer performance ── */}
-        {(isAdmin || !officeId) && (
-          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden"
-            style={{ boxShadow: "0 1px 4px rgba(0,0,0,0.06)" }}>
-            <div className="px-5 pt-4 pb-3 border-b border-gray-100 flex items-center justify-between">
-              <div>
-                <h3 className="text-[13px] font-semibold text-gray-900">Performanca e Oficerëve</h3>
-                <p className="text-[11.5px] text-gray-400 mt-0.5">{MONTHS[mo]} {yr} — arkëtimet dhe aktiviteti</p>
-              </div>
-              <button onClick={() => router.push("/performance")} className="text-[12px] text-brand-600 font-medium hover:underline flex items-center gap-1">
-                Shiko të gjitha <ArrowUpRight size={12} />
-              </button>
-            </div>
-            {perfLoading ? <RowSkeleton n={5} /> : officerPerf.length === 0 ? (
-              <EmptyRow message="Nuk ka të dhëna për këtë muaj" />
-            ) : (
-              <div className="divide-y divide-gray-50">
-                {officerPerf.map((o: any, idx: number) => {
-                  const collected = (o.primary?.collectedAmount ?? 0) + (o.secondary?.collectedAmount ?? 0);
-                  const calls = (o.primary?.calls ?? 0) + (o.secondary?.calls ?? 0);
-                  const cases = (o.primary?.activeCases ?? 0) + (o.secondary?.activeCases ?? 0);
-                  const maxCollected = officerPerf.reduce((m: number, x: any) =>
-                    Math.max(m, (x.primary?.collectedAmount ?? 0) + (x.secondary?.collectedAmount ?? 0)), 1);
-                  const pct = maxCollected > 0 ? (collected / maxCollected) * 100 : 0;
-                  return (
-                    <div key={o.officer?.id ?? idx} className="flex items-center gap-4 px-5 py-3">
-                      <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold ${
-                        idx === 0 ? "bg-amber-100 text-amber-700" :
-                        idx === 1 ? "bg-gray-200 text-gray-600" :
-                        idx === 2 ? "bg-orange-100 text-orange-600" :
-                        "bg-gray-100 text-gray-500"
-                      }`}>{idx + 1}</div>
-                      <div className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
-                        <span className="text-gray-500 text-[9px] font-bold">
-                          {(o.officer?.fullName ?? "?").split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase()}
-                        </span>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="text-[13px] font-medium text-gray-900 truncate">{o.officer?.fullName ?? "—"}</div>
-                        <div className="flex items-center gap-2 mt-1">
-                          <div className="flex-1 h-1 bg-gray-100 rounded-full overflow-hidden">
-                            <div className="h-full bg-emerald-400 rounded-full transition-all duration-700"
-                              style={{ width: `${pct}%` }} />
-                          </div>
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className="text-[13px] font-bold text-emerald-700 tabular">{fmtShort(collected)}</div>
-                        <div className="text-[10.5px] text-gray-400">{cases} klientë · {calls} kontakte</div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
 
         {/* ── Admin: office breakdown ── */}
         {isAdmin && (stats?.officeStats?.length ?? 0) > 0 && (() => {

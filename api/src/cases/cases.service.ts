@@ -880,9 +880,14 @@ export class CasesService {
       const key = `${p.paymentDate.getFullYear()}-${String(p.paymentDate.getMonth() + 1).padStart(2, '0')}`;
       monthlyMap[key] = (monthlyMap[key] ?? 0) + Number(p.amount);
     }
+    const totalOutstandingNum = Number(totalOutstanding._sum.currentOutstandingBalance ?? 0);
     const monthlyCollections = Object.entries(monthlyMap)
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([month, total]) => ({ month, total }));
+      .map(([month, total]) => ({
+        month,
+        total,
+        rate: totalOutstandingNum > 0 ? parseFloat(((total / totalOutstandingNum) * 100).toFixed(3)) : 0,
+      }));
 
     const casesByStatus = casesByStatusRaw.map((r) => ({
       status: r.collectionStatus,

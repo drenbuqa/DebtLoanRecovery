@@ -47,6 +47,7 @@ const nav: NavGroup[] = [
     label: "Raportim",
     items: [
       { href: "/reports",      label: "Raporte",       icon: BarChart3,    permission: "page:reports" },
+      { href: "/analytics",    label: "Analitikë",     icon: BarChart3,    permission: "page:analytics" },
       { href: "/performance",  label: "Performanca",   icon: TrendingUp,   permission: "page:performance" },
       { href: "/monitoring",   label: "Monitorimi",    icon: Eye,          permission: "page:monitoring" },
     ],

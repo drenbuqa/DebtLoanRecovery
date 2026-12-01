@@ -513,4 +513,99 @@ export class PerformanceService {
 
     return { mode, buckets };
   }
+
+  async activityBreakdown(query: { from?: string; to?: string; officeId?: string; officerId?: string }) {
+    const from = query.from ? new Date(query.from) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    const to   = query.to   ? new Date(query.to)   : new Date();
+    to.setHours(23, 59, 59, 999);
+
+    const CALL_TYPES    = ['CALL', 'CALL_BORROWER', 'CALL_GUARANTOR'];
+    const VISIT_TYPES   = ['VISIT', 'FIELD_VISIT', 'VISIT_BORROWER', 'VISIT_GUARANTOR'];
+    const MEETING_TYPES = ['MEETING_BORROWER', 'MEETING_GUARANTOR'];
+    const SMS_TYPES     = ['SMS'];
+    const LETTER_TYPES  = ['WARNING_LETTER'];
+    const LEGAL_TYPES   = ['LEGAL_ACTION'];
+
+    const officerWhere: any = { isActive: true, role: { in: ['OFFICER', 'MANAGER'] as any[] } };
+    if (query.officeId)  officerWhere.officeId = query.officeId;
+    if (query.officerId) officerWhere.id = query.officerId;
+
+    const officers = await this.prisma.user.findMany({
+      where: officerWhere,
+      select: { id: true, fullName: true, office: { select: { name: true } } },
+    });
+    const officerIds = officers.map((o) => o.id);
+    if (officerIds.length === 0) return [];
+
+    const actRows = await this.prisma.activity.groupBy({
+      by: ['officerId', 'activityType'],
+      where: { officerId: { in: officerIds }, occurredAt: { gte: from, lte: to } },
+      _count: { id: true },
+    });
+
+    const typeMap = new Map<string, Map<string, number>>();
+    for (const r of actRows) {
+      if (!r.officerId) continue;
+      if (!typeMap.has(r.officerId)) typeMap.set(r.officerId, new Map());
+      const m = typeMap.get(r.officerId)!;
+      m.set(r.activityType, (m.get(r.activityType) ?? 0) + r._count.id);
+    }
+
+    const sumTypes = (m: Map<string, number>, types: string[]) =>
+      types.reduce((s, t) => s + (m.get(t) ?? 0), 0);
+
+    return officers.map((o) => {
+      const m = typeMap.get(o.id) ?? new Map<string, number>();
+      const calls    = sumTypes(m, CALL_TYPES);
+      const visits   = sumTypes(m, VISIT_TYPES);
+      const meetings = sumTypes(m, MEETING_TYPES);
+      const sms      = sumTypes(m, SMS_TYPES);
+      const letters  = sumTypes(m, LETTER_TYPES);
+      const legal    = sumTypes(m, LEGAL_TYPES);
+      const total    = calls + visits + meetings + sms + letters + legal;
+      return { id: o.id, fullName: o.fullName, office: o.office, calls, visits, meetings, sms, letters, legal, total };
+    }).filter((o) => o.total > 0).sort((a, b) => b.total - a.total);
+  }
+
+  async promiseFulfillment(query: { from?: string; to?: string; officeId?: string; officerId?: string }) {
+    const from = query.from ? new Date(query.from) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    const to   = query.to   ? new Date(query.to)   : new Date();
+    // promise_date is a Date (no time), so compare as date strings
+    const fromDate = from.toISOString().slice(0, 10);
+    const toDate   = to.toISOString().slice(0, 10);
+    const today    = new Date().toISOString().slice(0, 10);
+
+    const officerWhere: any = { isActive: true, role: { in: ['OFFICER', 'MANAGER'] as any[] } };
+    if (query.officeId)  officerWhere.officeId = query.officeId;
+    if (query.officerId) officerWhere.id = query.officerId;
+
+    const officers = await this.prisma.user.findMany({
+      where: officerWhere,
+      select: { id: true, fullName: true, office: { select: { name: true } } },
+    });
+    const officerIds = officers.map((o) => o.id);
+    if (officerIds.length === 0) return [];
+
+    const promRows = await this.prisma.$queryRaw<{ officer_id: string; made: string; kept: string; missed: string }[]>`
+      SELECT
+        c.assigned_officer_id AS officer_id,
+        COUNT(pt.id)::text AS made,
+        COUNT(CASE WHEN pt.status = 'FULFILLED' THEN 1 END)::text AS kept,
+        COUNT(CASE WHEN pt.status = 'BROKEN' OR (pt.status = 'PENDING' AND pt.promise_date::text < ${today}) THEN 1 END)::text AS missed
+      FROM promises_to_pay pt
+      JOIN cases c ON c.id = pt.case_id
+      WHERE pt.promise_date::text >= ${fromDate} AND pt.promise_date::text <= ${toDate}
+        AND c.assigned_officer_id = ANY(${officerIds}::uuid[])
+      GROUP BY c.assigned_officer_id
+    `;
+
+    const promMap = new Map(promRows.map((r) => [r.officer_id, { made: Number(r.made), kept: Number(r.kept), missed: Number(r.missed) }]));
+
+    return officers.map((o) => {
+      const p = promMap.get(o.id) ?? { made: 0, kept: 0, missed: 0 };
+      const due = p.kept + p.missed;
+      const rate = due > 0 ? Math.round((p.kept / due) * 100) : null;
+      return { id: o.id, fullName: o.fullName, office: o.office, made: p.made, kept: p.kept, missed: p.missed, due, rate };
+    }).filter((o) => o.made > 0 || o.kept > 0).sort((a, b) => (b.rate ?? 0) - (a.rate ?? 0));
+  }
 }

@@ -40,4 +40,22 @@ export class PerformanceController {
     else if (user?.role === 'MANAGER' && !officeId) { officeId = user.officeId; }
     return this.svc.activityTrend({ from: q.from, to: q.to, officeId, officerId });
   }
+
+  @Get('activity-breakdown')
+  activityBreakdown(@Query() q: any, @Req() req: any) {
+    const user = req.user;
+    let { officerId, officeId } = q;
+    if (user?.role === 'OFFICER') { officerId = user.id; officeId = undefined; }
+    else if (user?.role === 'MANAGER' && !officeId) { officeId = user.officeId; }
+    return this.svc.activityBreakdown({ from: q.from, to: q.to, officeId, officerId });
+  }
+
+  @Get('promise-fulfillment')
+  promiseFulfillment(@Query() q: any, @Req() req: any) {
+    const user = req.user;
+    let { officerId, officeId } = q;
+    if (user?.role === 'OFFICER') { officerId = user.id; officeId = undefined; }
+    else if (user?.role === 'MANAGER' && !officeId) { officeId = user.officeId; }
+    return this.svc.promiseFulfillment({ from: q.from, to: q.to, officeId, officerId });
+  }
 }
