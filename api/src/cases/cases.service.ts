@@ -858,14 +858,21 @@ export class CasesService {
 
     // Monthly collections for last 6 months
     const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
-    const rawPayments = await this.prisma.payment.findMany({
-      where: {
-        paymentDate: { gte: sixMonthsAgo },
-        voidedAt: null,
-        ...(Object.keys(caseScope).length ? { case: caseScope } : {}),
-      },
-      select: { paymentDate: true, amount: true },
-    });
+    const [rawPayments, casesByStatusRaw] = await Promise.all([
+      this.prisma.payment.findMany({
+        where: {
+          paymentDate: { gte: sixMonthsAgo },
+          voidedAt: null,
+          ...(Object.keys(caseScope).length ? { case: caseScope } : {}),
+        },
+        select: { paymentDate: true, amount: true },
+      }),
+      this.prisma.case.groupBy({
+        by: ['collectionStatus'],
+        where: { status: 'ACTIVE', ...caseScope },
+        _count: { id: true },
+      }),
+    ]);
 
     // Group by month
     const monthlyMap: Record<string, number> = {};
@@ -877,6 +884,11 @@ export class CasesService {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([month, total]) => ({ month, total }));
 
+    const casesByStatus = casesByStatusRaw.map((r) => ({
+      status: r.collectionStatus,
+      count: r._count.id,
+    }));
+
     return {
       activeCases,
       totalOutstanding: Number(totalOutstanding._sum.currentOutstandingBalance ?? 0),
@@ -887,6 +899,7 @@ export class CasesService {
       legalCases,
       officeStats: officeStats.map((o) => ({ ...o, activeCases: o._count.cases })),
       monthlyCollections,
+      casesByStatus,
     };
   }
 }
