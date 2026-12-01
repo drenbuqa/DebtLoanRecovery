@@ -5,16 +5,302 @@ import useSWR from "swr";
 import Topbar from "@/components/layout/Topbar";
 import { Table, Thead, Tbody, Th, Td, Tr } from "@/components/ui/Table";
 import { formatCurrency } from "@/lib/utils";
-import { performance as perfApi, offices as officesApi, cases as casesApi } from "@/lib/api";
+import { performance as perfApi, offices as officesApi } from "@/lib/api";
 import { RefreshCw } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { AccessGuard } from "@/components/AccessGuard";
 import { Select } from "@/components/ui/Select";
 import { DatePresetPicker, DatePreset, presetToRange, PERFORMANCE_PRESETS } from "@/components/ui/DatePresetPicker";
-import { CollectionsChart } from "@/components/charts/CollectionsChart";
 import { ActivityTrendChart } from "@/components/charts/ActivityTrendChart";
 
-// ── Officer table ────────────────────────────────────────────────────────────
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function fmtShort(v: number) {
+  if (v >= 1_000_000) return `€${(v / 1_000_000).toFixed(1)}M`;
+  if (v >= 10_000)    return `€${(v / 1_000).toFixed(0)}k`;
+  if (v >= 1_000)     return `€${(v / 1_000).toFixed(1)}k`;
+  return `€${v}`;
+}
+
+function initials(name: string) {
+  return name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase();
+}
+
+// ── KPI card ──────────────────────────────────────────────────────────────────
+
+function KpiCard({ label, value, sub, loading }: { label: string; value: string; sub?: string; loading?: boolean }) {
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 px-4 py-3.5"
+      style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+      {loading ? (
+        <>
+          <div className="h-2 bg-gray-100 animate-pulse rounded w-24 mb-2.5" />
+          <div className="h-6 bg-gray-100 animate-pulse rounded w-16 mb-1.5" />
+          <div className="h-2 bg-gray-100 animate-pulse rounded w-20" />
+        </>
+      ) : (
+        <>
+          <div className="text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide mb-1.5">{label}</div>
+          <div className="text-[19px] font-bold text-gray-900 tabular leading-none">{value}</div>
+          {sub && <div className="text-[11px] text-gray-400 mt-1.5">{sub}</div>}
+        </>
+      )}
+    </div>
+  );
+}
+
+// ── Officer Leaderboard ───────────────────────────────────────────────────────
+
+function Leaderboard({ officers, role, loading }: {
+  officers: any[]; role: "primary" | "secondary"; loading: boolean;
+}) {
+  const rows = [...officers]
+    .map((o) => ({
+      id: o.id ?? o.officer?.id,
+      name: o.fullName ?? o.officer?.fullName ?? "—",
+      office: o.office?.name ?? o.officer?.office?.name ?? "—",
+      collected: (o[role]?.collectedAmount ?? 0),
+      cases: (o[role]?.activeCases ?? 0),
+      calls: (o[role]?.calls ?? 0),
+    }))
+    .sort((a, b) => b.collected - a.collected)
+    .slice(0, 10);
+
+  const maxCollected = rows[0]?.collected ?? 1;
+
+  if (loading) {
+    return (
+      <div className="divide-y divide-gray-50">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div key={i} className="flex items-center gap-3 px-5 py-3">
+            <div className="w-6 h-6 rounded-full bg-gray-100 animate-pulse shrink-0" />
+            <div className="w-7 h-7 rounded-full bg-gray-100 animate-pulse shrink-0" />
+            <div className="flex-1 space-y-1.5">
+              <div className="h-2.5 bg-gray-100 animate-pulse rounded" style={{ width: `${50 + i * 10}%` }} />
+              <div className="h-1.5 bg-gray-100 animate-pulse rounded-full" style={{ width: `${80 - i * 10}%` }} />
+            </div>
+            <div className="w-16 h-4 bg-gray-100 animate-pulse rounded" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (rows.length === 0) {
+    return <div className="py-8 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna për periudhën e zgjedhur</div>;
+  }
+
+  return (
+    <div className="divide-y divide-gray-50">
+      {rows.map((o, idx) => {
+        const pct = maxCollected > 0 ? (o.collected / maxCollected) * 100 : 0;
+        const medal = idx === 0 ? "bg-amber-100 text-amber-700"
+          : idx === 1 ? "bg-gray-200 text-gray-600"
+          : idx === 2 ? "bg-orange-100 text-orange-600"
+          : "bg-gray-100 text-gray-500";
+        return (
+          <div key={o.id ?? idx} className="flex items-center gap-3 px-5 py-2.5 hover:bg-gray-50 transition-colors">
+            <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold ${medal}`}>
+              {idx + 1}
+            </div>
+            <div className="w-8 h-8 rounded-full bg-indigo-50 flex items-center justify-center shrink-0">
+              <span className="text-indigo-600 text-[10px] font-semibold">{initials(o.name)}</span>
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-[13px] font-medium text-gray-900 truncate">{o.name}</div>
+              <div className="mt-1 flex items-center gap-2">
+                <div className="flex-1 h-1 bg-gray-100 rounded-full overflow-hidden" style={{ maxWidth: 120 }}>
+                  <div className="h-full bg-emerald-400 rounded-full transition-all duration-700"
+                    style={{ width: `${pct}%` }} />
+                </div>
+                <span className="text-[10.5px] text-gray-400">{o.calls} kontakte · {o.cases} klientë</span>
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="text-[13px] font-bold text-emerald-700 tabular">{fmtShort(o.collected)}</div>
+              <div className="text-[10px] text-gray-400">{o.office}</div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── Activity by officer (stacked horizontal bars) ─────────────────────────────
+
+const ACT_TYPES = [
+  { key: "calls",    label: "Telefonata",  color: "#6366f1" },
+  { key: "visits",   label: "Vizita",      color: "#10b981" },
+  { key: "meetings", label: "Takime",      color: "#3b82f6" },
+  { key: "sms",      label: "SMS",         color: "#f59e0b" },
+  { key: "letters",  label: "Letra",       color: "#f97316" },
+  { key: "legal",    label: "Juridike",    color: "#7c3aed" },
+] as const;
+
+function ActivityBreakdownChart({ data, loading }: {
+  data: { id: string; fullName: string; calls: number; visits: number; meetings: number; sms: number; letters: number; legal: number; total: number }[];
+  loading: boolean;
+}) {
+  const rows = [...data].sort((a, b) => b.total - a.total).slice(0, 10);
+  const maxTotal = rows[0]?.total ?? 1;
+
+  if (loading) {
+    return (
+      <div className="space-y-3 px-5 py-3">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div key={i} className="flex items-center gap-3">
+            <div className="h-3 bg-gray-100 animate-pulse rounded w-28 shrink-0" />
+            <div className="flex-1 h-5 bg-gray-100 animate-pulse rounded" style={{ width: `${80 - i * 10}%` }} />
+            <div className="w-8 h-3 bg-gray-100 animate-pulse rounded" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (rows.length === 0) {
+    return <div className="py-8 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>;
+  }
+
+  return (
+    <div className="px-5 py-3 space-y-2.5">
+      {rows.map((o) => {
+        const totalW = maxTotal > 0 ? (o.total / maxTotal) * 100 : 0;
+        let offset = 0;
+        const segments = ACT_TYPES.map(({ key, color }) => {
+          const val = o[key] ?? 0;
+          const pct = o.total > 0 ? (val / o.total) * 100 : 0;
+          const seg = { key, color, pct, offset, val };
+          offset += pct;
+          return seg;
+        }).filter((s) => s.val > 0);
+
+        return (
+          <div key={o.id} className="flex items-center gap-3">
+            <div className="text-[12px] font-medium text-gray-700 truncate shrink-0" style={{ width: 110 }}>
+              {o.fullName.split(" ")[0]}
+            </div>
+            <div className="flex-1 relative h-5 group" style={{ maxWidth: 300 }}>
+              {/* Background bar (shows full range) */}
+              <div className="absolute inset-0 h-5 bg-gray-100 rounded-full overflow-hidden">
+                <div className="relative h-full rounded-full overflow-hidden"
+                  style={{ width: `${totalW}%`, transition: "width 0.6s ease" }}>
+                  {segments.map((s) => (
+                    <div key={s.key} className="absolute top-0 bottom-0"
+                      style={{ left: `${s.offset}%`, width: `${s.pct}%`, backgroundColor: s.color }} />
+                  ))}
+                </div>
+              </div>
+              {/* Tooltip on hover */}
+              <div className="absolute left-0 top-7 z-10 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                <div className="bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-white text-[11px] whitespace-nowrap"
+                  style={{ boxShadow: "0 4px 12px rgba(0,0,0,0.3)" }}>
+                  {segments.map((s) => (
+                    <div key={s.key} className="flex items-center gap-1.5">
+                      <div className="w-2 h-2 rounded-sm shrink-0" style={{ backgroundColor: s.color }} />
+                      <span className="text-gray-300">{ACT_TYPES.find((t) => t.key === s.key)?.label}:</span>
+                      <span className="font-semibold">{s.val}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <span className="text-[12px] font-semibold text-gray-700 tabular w-8 text-right shrink-0">{o.total}</span>
+          </div>
+        );
+      })}
+      {/* Legend */}
+      <div className="flex flex-wrap gap-x-4 gap-y-1 pt-2 border-t border-gray-100">
+        {ACT_TYPES.map(({ key, label, color }) => (
+          <div key={key} className="flex items-center gap-1.5">
+            <div className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: color }} />
+            <span className="text-[11px] text-gray-500">{label}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Promise fulfillment table ─────────────────────────────────────────────────
+
+function PromiseFulfillmentTable({ data, loading }: {
+  data: { id: string; fullName: string; office: any; made: number; kept: number; missed: number; due: number; rate: number | null }[];
+  loading: boolean;
+}) {
+  const rows = [...data].sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1));
+
+  if (loading) {
+    return (
+      <div className="divide-y divide-gray-50">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div key={i} className="flex items-center gap-4 px-5 py-3">
+            <div className="w-28 h-3 bg-gray-100 animate-pulse rounded shrink-0" />
+            <div className="w-8 h-3 bg-gray-100 animate-pulse rounded" />
+            <div className="flex-1 h-3 bg-gray-100 animate-pulse rounded" />
+            <div className="w-12 h-3 bg-gray-100 animate-pulse rounded" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (rows.length === 0) {
+    return <div className="py-8 text-center text-[12.5px] text-gray-400">Nuk ka premtime për periudhën e zgjedhur</div>;
+  }
+
+  return (
+    <div>
+      {/* Header */}
+      <div className="grid px-5 pb-2 border-b border-gray-100 text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide"
+        style={{ gridTemplateColumns: "1fr 56px 1fr 72px" }}>
+        <span>Oficer</span>
+        <span className="text-right">Të bëra</span>
+        <span className="pl-3">Realizimi</span>
+        <span className="text-right">Shkalla</span>
+      </div>
+      {rows.map((o) => {
+        const rate = o.rate ?? 0;
+        const keptPct = o.made > 0 ? Math.min((o.kept / o.made) * 100, 100) : 0;
+        const missedPct = o.made > 0 ? Math.min((o.missed / o.made) * 100, 100) : 0;
+        const color = rate >= 70 ? "#10b981" : rate >= 40 ? "#f59e0b" : "#ef4444";
+        return (
+          <div key={o.id} className="grid items-center px-5 py-2.5 hover:bg-gray-50 transition-colors border-b border-gray-50 last:border-0"
+            style={{ gridTemplateColumns: "1fr 56px 1fr 72px" }}>
+            <div className="min-w-0 pr-2">
+              <div className="text-[12.5px] font-medium text-gray-900 truncate">{o.fullName}</div>
+              <div className="text-[10.5px] text-gray-400 truncate">{o.office?.name ?? "—"}</div>
+            </div>
+            <div className="text-right">
+              <span className="text-[13px] font-semibold text-gray-700 tabular">{o.made}</span>
+              <div className="text-[10px] text-gray-400">{o.kept} mbaj.</div>
+            </div>
+            <div className="pl-3 relative">
+              <div className="h-2 bg-gray-100 rounded-full overflow-hidden flex">
+                <div className="h-full bg-emerald-400 rounded-l-full transition-all duration-700"
+                  style={{ width: `${keptPct}%` }} />
+                <div className="h-full bg-red-300 transition-all duration-700"
+                  style={{ width: `${missedPct}%` }} />
+              </div>
+              <div className="flex justify-between mt-0.5">
+                <span className="text-[9.5px] text-emerald-500">{o.kept} ✓</span>
+                <span className="text-[9.5px] text-red-400">{o.missed} ✗</span>
+              </div>
+            </div>
+            <div className="text-right">
+              <span className="text-[13px] font-bold tabular" style={{ color }}>
+                {o.rate !== null ? `${o.rate.toFixed(0)}%` : "—"}
+              </span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── Full officer table ─────────────────────────────────────────────────────────
 
 function OfficerTable({ officers, role }: { officers: any[]; role: "primary" | "secondary" }) {
   const rows = [...officers]
@@ -80,9 +366,7 @@ function OfficerTable({ officers, role }: { officers: any[]; role: "primary" | "
                     </div>
                   ) : s.activeCases > 0 && s.collectedAmount === 0 ? (
                     <div className="flex items-center gap-2">
-                      <div className="w-16 h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                        <div className="h-full bg-brand-400 rounded-full" style={{ width: "0%" }} />
-                      </div>
+                      <div className="w-16 h-1.5 bg-gray-100 rounded-full overflow-hidden" />
                       <span className="text-[12px] text-gray-400 tabular">0%</span>
                     </div>
                   ) : <span className="text-gray-300">—</span>}
@@ -96,7 +380,7 @@ function OfficerTable({ officers, role }: { officers: any[]; role: "primary" | "
   );
 }
 
-// ── Table skeleton ────────────────────────────────────────────────────────────
+// ── Table skeleton ─────────────────────────────────────────────────────────────
 
 function TableSkeleton() {
   return (
@@ -115,103 +399,6 @@ function TableSkeleton() {
   );
 }
 
-// ── Chart skeletons — shaped to match the real charts ────────────────────────
-
-// Matches CollectionsChart: 12 vertical bars + Y-axis labels + X-axis month labels
-function BarChartSkeleton() {
-  // Use the same proportions as CollectionsChart (W=600, PL=46, PR=16, PT=24, PB=28)
-  const bars = 12;
-  // Heights that look like a realistic monthly collection curve
-  const heights = [30, 42, 55, 48, 38, 62, 70, 58, 44, 35, 50, 40];
-  return (
-    <div className="w-full animate-pulse" style={{ minHeight: 200 }}>
-      <svg viewBox="0 0 600 340" className="w-full" style={{ display: "block", overflow: "visible" }}>
-        {/* Y-axis tick labels */}
-        {[85, 170, 255, 340 - 28].map((y, i) => (
-          <rect key={i} x={0} y={y - 5} width={34} height={9} rx={3} fill="#f1f5f9" />
-        ))}
-        {/* Baseline */}
-        <line x1={46} y1={312} x2={584} y2={312} stroke="#e5e7eb" strokeWidth={1} />
-        {/* Grid lines */}
-        {[85, 170, 255].map((y) => (
-          <line key={y} x1={46} y1={y} x2={584} y2={y} stroke="#f3f4f6" strokeWidth={1} />
-        ))}
-        {/* Bars */}
-        {Array.from({ length: bars }).map((_, i) => {
-          const colW = 538 / bars;
-          const barW = Math.max(Math.floor(colW * 0.52), 8);
-          const chartH = 288 - 24; // H-PT-PB
-          const barH = (heights[i] / 100) * chartH;
-          const cx = 46 + colW * i + colW / 2;
-          const x = cx - barW / 2;
-          const y = 24 + chartH - barH;
-          return (
-            <g key={i}>
-              <rect x={x} y={y} width={barW} height={barH} rx={3} fill="#ede9fe" />
-              {/* X-axis month label placeholder */}
-              <rect x={cx - 10} y={317} width={20} height={8} rx={3} fill="#f1f5f9" />
-            </g>
-          );
-        })}
-      </svg>
-    </div>
-  );
-}
-
-// Matches ActivityTrendChart: smooth area+line chart with Y-axis numbers + X-axis labels
-function LineChartSkeleton({ points = 8 }: { points?: number }) {
-  // Same viewport as ActivityTrendChart (W=560, H=260, PL=26, PR=22, PT=8, PB=18)
-  const W = 560; const H = 260;
-  const PL = 26; const PR = 22; const PT = 8; const PB = 18;
-  const chartW = W - PL - PR;
-  const chartH = H - PT - PB;
-  const baseY = PT + chartH;
-
-  // Plausible activity heights (0–1 scale)
-  const rawHeights = [0.3, 0.55, 0.45, 0.72, 0.6, 0.8, 0.5, 0.65].slice(0, points);
-  const xPos = (i: number) => PL + (points === 1 ? chartW / 2 : (i / (points - 1)) * chartW);
-  const yPos = (v: number) => PT + chartH - v * chartH;
-
-  const pts: [number, number][] = rawHeights.map((v, i) => [xPos(i), yPos(v)]);
-
-  // Simple polyline path
-  const linePath = "M " + pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" L ");
-  const areaPath = `M ${pts[0][0].toFixed(1)},${baseY} L ${linePath.slice(2)} L ${pts[pts.length - 1][0].toFixed(1)},${baseY} Z`;
-
-  return (
-    <div className="w-full animate-pulse" style={{ minHeight: 240 }}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ display: "block", overflow: "visible" }}>
-        <defs>
-          <linearGradient id="skelFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#ede9fe" stopOpacity="0.7" />
-            <stop offset="100%" stopColor="#ede9fe" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        {/* Grid lines */}
-        {[0.25, 0.5, 0.75, 1].map((t) => {
-          const y = PT + chartH - t * chartH;
-          return (
-            <g key={t}>
-              <line x1={PL} y1={y} x2={W - PR} y2={y} stroke="#f1f5f9" strokeWidth={1} />
-              <rect x={0} y={y - 4} width={18} height={8} rx={3} fill="#f1f5f9" />
-            </g>
-          );
-        })}
-        {/* Baseline */}
-        <line x1={PL} y1={baseY} x2={W - PR} y2={baseY} stroke="#e2e8f0" strokeWidth={1} />
-        {/* Area fill */}
-        <path d={areaPath} fill="url(#skelFill)" />
-        {/* Line */}
-        <path d={linePath} fill="none" stroke="#ddd6fe" strokeWidth={2.2} strokeLinejoin="round" strokeLinecap="round" />
-        {/* X-axis label placeholders */}
-        {pts.map(([cx], i) => (
-          <rect key={i} x={cx - 12} y={baseY + 6} width={24} height={8} rx={3} fill="#f1f5f9" />
-        ))}
-      </svg>
-    </div>
-  );
-}
-
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 function PerformancePageInner() {
@@ -221,69 +408,55 @@ function PerformancePageInner() {
   const isAdmin   = user?.role === "ADMIN";
 
   const now = new Date();
-  const yr  = now.getFullYear();
   const mo  = now.getMonth();
-  const currentMonth = `${yr}-${String(mo + 1).padStart(2, "0")}`;
+  const yr  = now.getFullYear();
 
   const [datePreset, setDatePreset] = useState<DatePreset>("month");
   const [dateFrom,   setDateFrom]   = useState(() => presetToRange("month").from);
   const [dateTo,     setDateTo]     = useState(() => presetToRange("month").to);
   const [officeFilter, setOfficeFilter] = useState("");
   const [roleTab, setRoleTab] = useState<"primary" | "secondary">("primary");
+  const [showFullTable, setShowFullTable] = useState(false);
 
-  // ── Officers + offices ──
-  const swrKey = useMemo(
-    () => ["performance", dateFrom, dateTo, officeFilter, isAdmin, isManager, isOfficer],
-    [dateFrom, dateTo, officeFilter, isAdmin, isManager, isOfficer],
-  );
+  const params = useMemo(() => {
+    const p: any = { from: dateFrom, to: dateTo };
+    if (!isOfficer && officeFilter) p.officeId = officeFilter;
+    return p;
+  }, [dateFrom, dateTo, officeFilter, isOfficer]);
 
+  // Officers (leaderboard + full table)
   const { data: perfData, error, isLoading: loading, isValidating: refreshing, mutate } = useSWR(
-    swrKey,
+    ["perf-officers", params],
     async () => {
-      const params: any = { from: dateFrom, to: dateTo };
-      if (!isOfficer && officeFilter) params.officeId = officeFilter;
-      const [o, off] = await Promise.all([
+      const [officers, offices] = await Promise.all([
         perfApi.officers(params),
         (isAdmin || isManager) ? officesApi.list() : Promise.resolve([]),
       ]);
-      return { officers: o, offices: off };
+      return { officers, offices };
     },
     { keepPreviousData: true },
   );
 
-
-  // ── Activity trend ──
-  const trendKey = useMemo(
-    () => ["perf-trend", dateFrom, dateTo, officeFilter, isOfficer ? user?.id : null],
-    [dateFrom, dateTo, officeFilter, isOfficer, user?.id],
-  );
-
+  // Activity trend
   const { data: trendData, isLoading: trendLoading } = useSWR(
-    trendKey,
-    () => {
-      const params: any = { from: dateFrom, to: dateTo };
-      if (!isOfficer && officeFilter) params.officeId = officeFilter;
-      return perfApi.activityTrend(params);
-    },
+    ["perf-trend", params],
+    () => perfApi.activityTrend(params),
     { keepPreviousData: true },
   );
 
-  // ── Monthly chart (all roles, scoped appropriately) ──
-  const { data: chartStats, isLoading: chartLoading } = useSWR(
-    ["perf-monthly-chart", isOfficer ? user?.id : isAdmin ? undefined : user?.officeId],
-    () => isOfficer
-      ? casesApi.dashboardStats(undefined, user?.id)
-      : casesApi.dashboardStats(isAdmin ? undefined : user?.officeId),
+  // Activity breakdown by officer
+  const { data: breakdownData, isLoading: breakdownLoading } = useSWR(
+    !isOfficer ? ["perf-breakdown", params] : null,
+    () => perfApi.activityBreakdown(params),
+    { keepPreviousData: true },
   );
 
-  const allMonths = useMemo(() =>
-    Array.from({ length: 12 }, (_, i) => `${yr}-${String(i + 1).padStart(2, "0")}`), [yr]);
-
-  const monthlyData = useMemo(() => {
-    const m: Record<string, number> = {};
-    for (const x of (chartStats?.monthlyCollections ?? [])) m[x.month] = x.total;
-    return allMonths.map((month) => ({ month, total: m[month] ?? 0 }));
-  }, [chartStats?.monthlyCollections, allMonths]);
+  // Promise fulfillment
+  const { data: promiseData, isLoading: promiseLoading } = useSWR(
+    !isOfficer ? ["perf-promises", params] : null,
+    () => perfApi.promiseFulfillment(params),
+    { keepPreviousData: true },
+  );
 
   const officers = perfData?.officers ?? [];
   const offices  = perfData?.offices  ?? [];
@@ -292,30 +465,36 @@ function PerformancePageInner() {
   const totalCollected  = activeStats.reduce((s: number, o: any) => s + (o.collectedAmount ?? 0), 0);
   const totalActivities = activeStats.reduce((s: number, o: any) => s + (o.totalActivities ?? 0), 0);
   const totalCalls      = activeStats.reduce((s: number, o: any) => s + (o.calls ?? 0), 0);
-  const totalVisits     = activeStats.reduce((s: number, o: any) => s + (o.visits ?? 0), 0);
 
-  const fmtShort = (v: number) => {
-    if (v >= 1_000_000) return `€${(v / 1_000_000).toFixed(1)}M`;
-    if (v >= 10_000) return `€${(v / 1_000).toFixed(0)}k`;
-    if (v >= 1_000) return `€${(v / 1_000).toFixed(1)}k`;
-    return `€${v}`;
-  };
+  // Officers who collected > 0
+  const officersWithCollections = activeStats.filter((o: any) => (o.collectedAmount ?? 0) > 0).length;
+
+  // Avg promise rate
+  const promiseRows = promiseData ?? [];
+  const withRate = promiseRows.filter((r: any) => r.rate !== null);
+  const avgRate = withRate.length > 0
+    ? withRate.reduce((s: number, r: any) => s + (r.rate ?? 0), 0) / withRate.length
+    : null;
 
   const trendBuckets = trendData?.buckets ?? [];
   const trendMode    = trendData?.mode ?? "month";
   const trendLabel   = trendMode === "day" ? "Ditore" : trendMode === "week" ? "Javore" : "Mujore";
+  const breakdownRows = breakdownData ?? [];
 
   return (
     <div className="flex flex-col">
-      <Topbar title="Performanca" subtitle="KPI-të e oficerëve dhe zyrave" help={[
-        { title: "Çfarë tregon kjo faqe?", body: isOfficer ? "Statistikat tuaja personale — aktivitetet e bëra, pagesat e arkëtuara, premtimet dhe marrëveshjet. Kjo është pasqyra e punës suaj për periudhën e zgjedhur." : "Pasqyrë e performancës së çdo ofceri dhe zyre — aktivitetet, arkëtimet, premtimet dhe marrëveshjet. Krahasoni oficerët ose zyrat për të identifikuar trendët." },
-        { title: "Çfarë janë KPI-të?", body: "Kontakte = numri i debitorëve të kontaktuar. Premtime = premtime pagese të marra. Arkëtime = shuma totale e arkëtuar. Marrëveshje = plane pagese të lidhura. Vizita = vizita fizike në terren." },
-        { title: "Si të ndryshoni periudhën kohore", body: "Përdorni butonat e shpejtë (Sot, Kjo Javë, Ky Muaj) ose zgjedhësin e datave në krye. Krahasimi muaj me muaj ndihmon të identifikoni nëse performanca është duke u përmirësuar ose ulur." },
-        ...(!isOfficer ? [{ title: "Skedat Oficerë dhe Zyra", body: "Skeda 'Oficerë' tregon secilin anëtar të ekipit veç e veç. Skeda 'Zyra' tregon performancën të grupuar sipas degës. Klikoni mbi emrin e një ofceri për të parë detajet e tij." }] : []),
-      ]} />
+      <Topbar
+        title="Performanca"
+        subtitle="Statistikat e ekipit dhe oficerëve"
+        help={[
+          { title: "Çfarë tregon kjo faqe?", body: isOfficer ? "Statistikat tuaja personale — aktivitetet, arkëtimet dhe premtimet e bëra në periudhën e zgjedhur." : "Pasqyrë e plotë e performancës së ekipit — kush po arrin targetin, cili tip aktiviteti dominon dhe si po realizohen premtimet." },
+          { title: "Kualiteti i premtimeve", body: "Shkalla e realizimit tregon % e premtimeve të mbajtura nga totali i premtimeve të bëra. Mbi 70% konsiderohet e mirë; nën 40% kërkon vëmendje." },
+          { title: "Aktivitetet sipas tipit", body: "Grafiku horizontal tregon shpërndarjen e aktiviteteve: telefonata, vizita, takime, SMS, letra paralajmëruese dhe veprime juridike — me ngjyra për çdo tip." },
+        ]}
+      />
       <div className="p-4 md:p-6 space-y-4">
 
-        {/* 1. Filters */}
+        {/* Filters */}
         <div className="flex items-center gap-2 flex-wrap">
           <DatePresetPicker
             label="Periudha"
@@ -340,77 +519,32 @@ function PerformancePageInner() {
           </button>
         </div>
 
-        {/* 2. KPI cards */}
+        {/* KPI cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-          {[
-            { label: isOfficer ? "Klientë Aktive" : "Oficerë Aktive", value: loading ? "—" : isOfficer ? (officers[0]?.[roleTab]?.activeCases ?? 0) : officers.length },
-            { label: "Telefonata",  value: loading ? "—" : totalCalls.toLocaleString() },
-            { label: "Vizita",      value: loading ? "—" : totalVisits.toLocaleString() },
-            { label: "I Mbledhur",  value: loading ? "—" : fmtShort(totalCollected) },
-          ].map((s) => (
-            <div key={s.label} className="bg-white rounded-xl border border-gray-200 px-4 py-3.5"
-              style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-              {loading ? (
-                <>
-                  <div className="h-2 bg-gray-100 animate-pulse rounded w-24 mb-2" />
-                  <div className="h-6 bg-gray-100 animate-pulse rounded w-16" />
-                </>
-              ) : (
-                <>
-                  <div className="text-[10.5px] font-medium text-gray-400 uppercase tracking-wide">{s.label}</div>
-                  <div className="text-[19px] font-bold text-gray-900 tabular leading-tight mt-1">{s.value}</div>
-                </>
-              )}
-            </div>
-          ))}
-        </div>
-
-        {/* 3. Charts */}
-        <div className="grid gap-4 grid-cols-1 md:grid-cols-2">
-
-          {/* Activity trend line (all roles) */}
-          <div className="bg-white rounded-xl border border-gray-200 flex flex-col"
-            style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-            <div className="flex items-center justify-between px-5 pt-4 pb-2">
-              <div>
-                <h3 className="text-[13px] font-semibold text-gray-900">Aktivitet — {trendLabel}</h3>
-                <p className="text-[11.5px] text-gray-400 mt-0.5">Gjithsej aktivitete sipas periudhës</p>
-              </div>
-              <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
-                <span className="w-2.5 h-2.5 rounded-full bg-brand-500 inline-block" />
-                <span>Aktivitete totale</span>
-              </div>
-            </div>
-            <div className="px-3 pb-3 flex-1" style={{ minHeight: 240 }}>
-              {trendLoading
-                ? <LineChartSkeleton points={trendBuckets.length || 8} />
-                : <ActivityTrendChart buckets={trendBuckets} mode={trendMode} />}
-            </div>
-          </div>
-
-          {/* Monthly collections — all roles, scoped to own data for officers */}
-          <div className="bg-white rounded-xl border border-gray-200 flex flex-col"
-              style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-              <div className="flex items-start justify-between px-5 pt-4 pb-2">
-                <div>
-                  <h3 className="text-[13px] font-semibold text-gray-900">Arkëtime Mujore {yr}</h3>
-                  <p className="text-[11.5px] text-gray-400 mt-0.5">{isOfficer ? "Portofoli juaj — EUR" : "Para të arkëtuara — EUR"}</p>
-                </div>
-                {chartStats && (
-                  <div className="text-right">
-                    <div className="text-[10.5px] text-gray-400 uppercase tracking-wide">Këtë muaj</div>
-                    <div className="text-[17px] font-bold text-gray-900 tabular leading-none mt-0.5">
-                      {fmtShort(monthlyData[mo]?.total ?? 0)}
-                    </div>
-                  </div>
-                )}
-              </div>
-              <div className="px-3 pb-3 flex-1" style={{ minHeight: 200 }}>
-                {chartLoading
-                  ? <BarChartSkeleton />
-                  : <CollectionsChart data={monthlyData} currentMonth={currentMonth} />}
-              </div>
-          </div>
+          <KpiCard
+            label="I Mbledhur"
+            value={loading ? "—" : fmtShort(totalCollected)}
+            sub={`${officersWithCollections} oficerë aktiv`}
+            loading={loading}
+          />
+          <KpiCard
+            label="Aktivitete Totale"
+            value={loading ? "—" : totalActivities.toLocaleString()}
+            sub={`${totalCalls.toLocaleString()} telefonata`}
+            loading={loading}
+          />
+          <KpiCard
+            label="Premtime Realizuar"
+            value={promiseLoading ? "—" : avgRate !== null ? `${avgRate.toFixed(0)}%` : "—"}
+            sub={`${withRate.length} oficerë me premtime`}
+            loading={promiseLoading}
+          />
+          <KpiCard
+            label={isOfficer ? "Klientë Aktive" : "Oficerë"}
+            value={loading ? "—" : isOfficer ? (officers[0]?.[roleTab]?.activeCases ?? 0).toString() : officers.length.toString()}
+            sub={isOfficer ? "portofoli juaj" : "në periudhën e zgjedhur"}
+            loading={loading}
+          />
         </div>
 
         {error && (
@@ -419,23 +553,96 @@ function PerformancePageInner() {
           </div>
         )}
 
-        {/* 4. Role tabs + officer table — hidden for officers */}
+        {/* Primary/Secondary role tabs (manager/admin only) */}
         {!isOfficer && (
-          <>
-            <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1 w-fit">
-              {(["primary", "secondary"] as const).map((r) => (
-                <button key={r} onClick={() => setRoleTab(r)}
-                  className={`px-3 py-1.5 rounded-md text-[12px] font-medium transition-all ${
-                    roleTab === r ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"
-                  }`}>
-                  {r === "primary" ? "Primar" : "Sekondar"}
-                </button>
-              ))}
-            </div>
-            {loading ? <TableSkeleton /> : <OfficerTable officers={officers} role={roleTab} />}
-          </>
+          <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1 w-fit">
+            {(["primary", "secondary"] as const).map((r) => (
+              <button key={r} onClick={() => setRoleTab(r)}
+                className={`px-3 py-1.5 rounded-md text-[12px] font-medium transition-all ${
+                  roleTab === r ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"
+                }`}>
+                {r === "primary" ? "Primar" : "Sekondar"}
+              </button>
+            ))}
+          </div>
         )}
 
+        {/* Main grid: leaderboard + activity trend */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+          {/* Officer leaderboard */}
+          {!isOfficer && (
+            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden"
+              style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+              <div className="px-5 pt-4 pb-3 border-b border-gray-100">
+                <h3 className="text-[13px] font-semibold text-gray-900">Klasifikimi i Oficerëve</h3>
+                <p className="text-[11.5px] text-gray-400 mt-0.5">Sipas shumës së arkëtuar — {dateFrom} deri {dateTo}</p>
+              </div>
+              <Leaderboard officers={officers} role={roleTab} loading={loading} />
+            </div>
+          )}
+
+          {/* Activity trend */}
+          <div className={`bg-white rounded-xl border border-gray-200 flex flex-col ${isOfficer ? "" : ""}`}
+            style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+            <div className="px-5 pt-4 pb-2 border-b border-gray-100 flex items-center justify-between">
+              <div>
+                <h3 className="text-[13px] font-semibold text-gray-900">Trendi i Aktiviteteve — {trendLabel}</h3>
+                <p className="text-[11.5px] text-gray-400 mt-0.5">Gjithsej aktivitete sipas periudhës</p>
+              </div>
+              <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
+                <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 inline-block" />
+                <span>Aktivitete totale</span>
+              </div>
+            </div>
+            <div className="px-3 pb-3 flex-1" style={{ minHeight: 240 }}>
+              {trendLoading ? (
+                <div className="h-52 bg-gray-50 animate-pulse rounded-lg mt-2" />
+              ) : (
+                <ActivityTrendChart buckets={trendBuckets} mode={trendMode} />
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Activity breakdown by officer */}
+        {!isOfficer && (
+          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden"
+            style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+            <div className="px-5 pt-4 pb-3 border-b border-gray-100">
+              <h3 className="text-[13px] font-semibold text-gray-900">Aktivitete Sipas Oficerit dhe Tipit</h3>
+              <p className="text-[11.5px] text-gray-400 mt-0.5">Shpërndarje e llojeve të aktiviteteve për çdo oficer</p>
+            </div>
+            <ActivityBreakdownChart data={breakdownRows} loading={breakdownLoading} />
+          </div>
+        )}
+
+        {/* Promise fulfillment */}
+        {!isOfficer && (
+          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden"
+            style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+            <div className="px-5 pt-4 pb-3 border-b border-gray-100">
+              <h3 className="text-[13px] font-semibold text-gray-900">Realizimi i Premtimeve</h3>
+              <p className="text-[11.5px] text-gray-400 mt-0.5">Premtime të mbajtura kundrejt të bërave — sipas oficerit</p>
+            </div>
+            <PromiseFulfillmentTable data={promiseRows} loading={promiseLoading} />
+          </div>
+        )}
+
+        {/* Full officer table (collapsible) */}
+        {!isOfficer && (
+          <div>
+            <button
+              onClick={() => setShowFullTable((v) => !v)}
+              className="flex items-center gap-2 text-[12.5px] font-medium text-gray-500 hover:text-gray-800 transition-colors mb-3">
+              <span className={`transition-transform duration-200 ${showFullTable ? "rotate-90" : ""}`}>▶</span>
+              {showFullTable ? "Fshih tabelën e plotë" : "Tabela e plotë e të dhënave"}
+            </button>
+            {showFullTable && (
+              loading ? <TableSkeleton /> : <OfficerTable officers={officers} role={roleTab} />
+            )}
+          </div>
+        )}
 
       </div>
     </div>
