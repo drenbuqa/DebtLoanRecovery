@@ -236,8 +236,8 @@ export default function LoginPage() {
                       letterSpacing: "0.35em", textAlign: "center",
                       fontSize: 22, fontWeight: 700, padding: "14px 13px",
                     }}
-                    onFocus={(e) => { e.target.style.borderColor = "#7c3aed"; e.target.style.boxShadow = "0 0 0 3px rgba(124,58,237,0.08)"; e.target.placeholder = ""; }}
-                    onBlur={(e) => { e.target.style.borderColor = "#e5e7eb"; e.target.style.boxShadow = "none"; e.target.placeholder = "000000"; }}
+                    onFocus={(e) => { e.target.style.borderColor = "#7c3aed"; e.target.style.boxShadow = "0 0 0 3px rgba(124,58,237,0.08)"; }}
+                    onBlur={(e) => { e.target.style.borderColor = "#e5e7eb"; e.target.style.boxShadow = "none"; }}
                     placeholder="000000"
                   />
                   <p style={{ margin: "8px 0 0", fontSize: 12, color: "#9ca3af", textAlign: "center" }}>
