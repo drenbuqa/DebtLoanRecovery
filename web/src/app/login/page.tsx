@@ -156,7 +156,7 @@ export default function LoginPage() {
                   </label>
                   <input
                     type="text" value={username} onChange={(e) => setUsername(e.target.value)}
-                    required autoFocus style={inputBase}
+                    required style={inputBase}
                     onFocus={(e) => { e.target.style.borderColor = "#7c3aed"; e.target.style.boxShadow = "0 0 0 3px rgba(124,58,237,0.08)"; }}
                     onBlur={(e) => { e.target.style.borderColor = "#e5e7eb"; e.target.style.boxShadow = "none"; }}
                     placeholder="Shkruani emrin tuaj"
@@ -259,7 +259,7 @@ export default function LoginPage() {
                 </button>
 
                 <button type="button"
-                  onClick={() => { setMfaPending(false); setPendingToken(""); setTotpToken(""); setError(""); }}
+                  onClick={() => { setMfaPending(false); setPendingToken(""); setTotpToken(""); setError(""); setPassword(""); }}
                   style={{
                     width: "100%", padding: "12px 0",
                     background: "transparent", border: "1.5px solid #e5e7eb",
