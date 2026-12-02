@@ -59,6 +59,8 @@ export class SchedulerService {
       }
 
       const notifs: { userId: string; title: string; body?: string; link: string }[] = [];
+
+      // Per-officer notifications
       for (const [officerId, promises] of byOfficer) {
         if (promises.length === 1) {
           const p = promises[0];
@@ -79,6 +81,41 @@ export class SchedulerService {
         }
       }
 
+      // Manager/admin notifications — one summary per manager's office, all to admins
+      const officerIds = Array.from(byOfficer.keys());
+      const officers = await this.prisma.user.findMany({
+        where: { id: { in: officerIds } },
+        select: { id: true, officeId: true },
+      });
+      const officerOfficeMap = new Map(officers.map(o => [o.id, o.officeId]));
+      const affectedOfficeIds = [...new Set(officers.map(o => o.officeId).filter((id): id is string => !!id))];
+
+      const supervisors = await this.prisma.user.findMany({
+        where: {
+          isActive: true,
+          OR: [
+            { role: 'MANAGER' as any, officeId: { in: affectedOfficeIds } },
+            { role: 'ADMIN' as any },
+          ],
+        },
+        select: { id: true, officeId: true, role: true },
+      });
+
+      for (const sup of supervisors) {
+        const isAdmin = (sup.role as string) === 'ADMIN';
+        const relevantOfficerIds = isAdmin
+          ? officerIds
+          : officerIds.filter(oid => officerOfficeMap.get(oid) === sup.officeId);
+        const count = relevantOfficerIds.reduce((n, oid) => n + (byOfficer.get(oid)?.length ?? 0), 0);
+        if (count === 0) continue;
+        notifs.push({
+          userId: sup.id,
+          title: `${count} premtime pagese të thyera sot`,
+          body: `Nga portofoli ${isAdmin ? 'i gjithë kompanisë' : 'i zyrës'}`,
+          link: `/cases`,
+        });
+      }
+
       if (notifs.length > 0) {
         await this.prisma.notification.createMany({ data: notifs });
       }
@@ -87,18 +124,22 @@ export class SchedulerService {
     this.log.log(`Broken promises sweep complete — ${newlyBroken.length} promises marked BROKEN`);
   }
 
-  // Runs every night at 01:40 — notify officers when their agreements break
+  // Runs every night at 01:40 — notify officers (and managers) when agreements break
   @Cron('40 1 * * *')
   async notifyBrokenAgreements() {
     this.log.log('Broken agreements notification sweep started');
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
 
-    // Agreements that are still ACTIVE but have an overdue installment that became overdue today
+    // Find installments that JUST became overdue last night (dueDate = yesterday, now OVERDUE).
+    // The markOverdueInstallments cron at 01:30 already updated status PENDING→OVERDUE,
+    // so we query status OVERDUE with dueDate in [yesterday, today) to get only the new ones.
     const newlyOverdue = await this.prisma.agreementInstallment.findMany({
       where: {
-        status: 'PENDING',
-        dueDate: { lt: today },
+        status: 'OVERDUE',
+        dueDate: { gte: yesterday, lt: today },
         agreement: { status: 'ACTIVE' },
       },
       select: {
@@ -130,6 +171,8 @@ export class SchedulerService {
     }
 
     const notifs: { userId: string; title: string; body?: string; link: string }[] = [];
+
+    // Per-officer notifications
     for (const [officerId, agreements] of byOfficer) {
       if (agreements.length === 1) {
         const a = agreements[0];
@@ -145,6 +188,43 @@ export class SchedulerService {
           userId: officerId,
           title: `${agreements.length} marrëveshje të thyera sot`,
           body: agreements.map(a => a.case.loan?.borrower?.fullName ?? a.case.caseReference).slice(0, 5).join(', ') + (agreements.length > 5 ? ` +${agreements.length - 5} të tjera` : ''),
+          link: `/cases`,
+        });
+      }
+    }
+
+    // Manager/admin notifications — summary per office
+    if (byOfficer.size > 0) {
+      const officerIds = Array.from(byOfficer.keys());
+      const officers = await this.prisma.user.findMany({
+        where: { id: { in: officerIds } },
+        select: { id: true, officeId: true },
+      });
+      const officerOfficeMap = new Map(officers.map(o => [o.id, o.officeId]));
+      const affectedOfficeIds = [...new Set(officers.map(o => o.officeId).filter((id): id is string => !!id))];
+
+      const supervisors = await this.prisma.user.findMany({
+        where: {
+          isActive: true,
+          OR: [
+            { role: 'MANAGER' as any, officeId: { in: affectedOfficeIds } },
+            { role: 'ADMIN' as any },
+          ],
+        },
+        select: { id: true, officeId: true, role: true },
+      });
+
+      for (const sup of supervisors) {
+        const isAdmin = (sup.role as string) === 'ADMIN';
+        const relevantOfficerIds = isAdmin
+          ? officerIds
+          : officerIds.filter(oid => officerOfficeMap.get(oid) === sup.officeId);
+        const count = relevantOfficerIds.reduce((n, oid) => n + (byOfficer.get(oid)?.length ?? 0), 0);
+        if (count === 0) continue;
+        notifs.push({
+          userId: sup.id,
+          title: `${count} marrëveshje të thyera sot`,
+          body: `Këste të papaguara nga portofoli ${isAdmin ? 'i gjithë kompanisë' : 'i zyrës'}`,
           link: `/cases`,
         });
       }

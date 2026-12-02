@@ -451,7 +451,7 @@ export default function PaymentsPage() {
                 placeholder="Kërko debitor ose klient…"
                 className="w-full pl-9 pr-3 py-1.5 text-[13px] border border-gray-200 rounded-lg bg-white focus:outline-none focus:border-brand-400" />
             </div>
-            <DatePresetPicker label="Periudha" value={datePreset} onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); }} />
+            <DatePresetPicker label="Periudha" value={datePreset} customRange={datePreset === "custom" ? { from: dateFrom, to: dateTo } : undefined} onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); }} />
           </div>
         )}
       </div>

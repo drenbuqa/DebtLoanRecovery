@@ -9,6 +9,8 @@ import { AccessGuard } from "@/components/AccessGuard";
 import { Select } from "@/components/ui/Select";
 import { DatePresetPicker, DatePreset, ANALYTICS_PRESETS } from "@/components/ui/DatePresetPicker";
 
+type CustomRange = { from: string; to: string };
+
 const MONTHS = ["Janar","Shkurt","Mars","Prill","Maj","Qershor","Korrik","Gusht","Shtator","Tetor","Nëntor","Dhjetor"];
 const MONTHS_SHORT = ["Jan","Shk","Mar","Pri","Maj","Qer","Kor","Gus","Sht","Tet","Nën","Dhj"];
 
@@ -544,6 +546,7 @@ function AnalyticsPageInner() {
   const mo  = now.getMonth();
 
   const [datePreset, setDatePreset] = useState<DatePreset>("6months");
+  const [customRange, setCustomRange] = useState<CustomRange | undefined>();
   const [officeFilter, setOfficeFilter] = useState("");
 
   const officeId = isAdmin ? (officeFilter || undefined) : user?.officeId ?? undefined;
@@ -560,28 +563,45 @@ function AnalyticsPageInner() {
     { revalidateOnFocus: false },
   );
 
-  const nMonths = presetToNMonths(datePreset);
-  const rangeStart = new Date(yr, mo - (nMonths - 1), 1);
-  const rangeLabel = `${MONTHS[rangeStart.getMonth()]} ${rangeStart.getFullYear()} – ${MONTHS[mo]} ${yr}`;
+  // Build the list of months to show based on preset or custom range
+  const chartMonths = useMemo(() => {
+    const months: Date[] = [];
+    if (datePreset === "custom" && customRange?.from && customRange?.to) {
+      const start = new Date(customRange.from);
+      const end = new Date(customRange.to);
+      const d = new Date(start.getFullYear(), start.getMonth(), 1);
+      while (d.getFullYear() < end.getFullYear() || (d.getFullYear() === end.getFullYear() && d.getMonth() <= end.getMonth())) {
+        months.push(new Date(d));
+        d.setMonth(d.getMonth() + 1);
+      }
+    } else {
+      const n = presetToNMonths(datePreset);
+      for (let i = n - 1; i >= 0; i--) {
+        months.push(new Date(yr, mo - i, 1));
+      }
+    }
+    return months;
+  }, [datePreset, customRange, yr, mo]);
+
+  const rangeStart = chartMonths[0] ?? new Date(yr, mo, 1);
+  const rangeEnd   = chartMonths[chartMonths.length - 1] ?? new Date(yr, mo, 1);
+  const rangeLabel = `${MONTHS[rangeStart.getMonth()]} ${rangeStart.getFullYear()} – ${MONTHS[rangeEnd.getMonth()]} ${rangeEnd.getFullYear()}`;
 
   const chartData = useMemo(() => {
     const monthly: { month: string; total: number; rate?: number }[] = stats?.monthlyCollections ?? [];
     const map: Record<string, { total: number; rate: number }> = {};
     for (const m of monthly) map[m.month] = { total: m.total, rate: m.rate ?? 0 };
-    const result = [];
-    for (let i = nMonths - 1; i >= 0; i--) {
-      const d = new Date(yr, mo - i, 1);
+    return chartMonths.map((d) => {
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       const isCurrent = key === `${yr}-${String(mo + 1).padStart(2, "0")}`;
-      result.push({
+      return {
         label: MONTHS_SHORT[d.getMonth()] + (d.getFullYear() !== yr ? ` '${String(d.getFullYear()).slice(2)}` : ""),
         total: map[key]?.total ?? 0,
         rate:  map[key]?.rate  ?? 0,
         isCurrent,
-      });
-    }
-    return result;
-  }, [stats?.monthlyCollections, nMonths, yr, mo]);
+      };
+    });
+  }, [stats?.monthlyCollections, chartMonths, yr, mo]);
 
   // Last completed month stats (for KPI headers)
   const prevMonthKey = `${yr}-${String(mo).padStart(2, "0")}`;
@@ -624,7 +644,12 @@ function AnalyticsPageInner() {
             label="Periudha"
             value={datePreset}
             presets={ANALYTICS_PRESETS}
-            onChange={(p) => setDatePreset(p)}
+            customRange={datePreset === "custom" ? customRange : undefined}
+            onChange={(p, r) => {
+              setDatePreset(p);
+              if (p === "custom") setCustomRange(r);
+              else setCustomRange(undefined);
+            }}
           />
           {isAdmin && (
             <div className="w-44">

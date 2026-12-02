@@ -556,6 +556,7 @@ function PerformancePageInner() {
             label="Periudha"
             value={datePreset}
             presets={PERFORMANCE_PRESETS}
+            customRange={datePreset === "custom" ? { from: dateFrom, to: dateTo } : undefined}
             onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); }}
           />
           {(isAdmin || isManager) && (

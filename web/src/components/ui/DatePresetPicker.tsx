@@ -8,9 +8,9 @@ function useMounted() {
   useEffect(() => setMounted(true), []);
   return mounted;
 }
-import { ChevronDown, Check, Calendar } from "lucide-react";
+import { ChevronDown, Check, Calendar, ChevronLeft } from "lucide-react";
 
-export type DatePreset = "" | "today" | "yesterday" | "week" | "last_week" | "month" | "last_month" | "3months" | "6months" | "12months" | "24months" | "year" | "last_year";
+export type DatePreset = "" | "today" | "yesterday" | "week" | "last_week" | "month" | "last_month" | "3months" | "6months" | "12months" | "24months" | "year" | "last_year" | "custom";
 
 interface DateRange { from: string; to: string; }
 
@@ -107,24 +107,42 @@ export const REPORT_PRESETS: { key: DatePreset; label: string }[] = [
   { key: "last_year",  label: "Viti i kaluar" },
 ];
 
+const MONTHS_SHORT = ["Jan","Shk","Mar","Pri","Maj","Qer","Kor","Gus","Sht","Tet","Nën","Dhj"];
+
+function fmtCustomDate(d: string) {
+  if (!d) return "";
+  const [y, m, day] = d.split("-");
+  const yr = y;
+  const thisYear = new Date().getFullYear().toString();
+  return `${parseInt(day)} ${MONTHS_SHORT[parseInt(m) - 1]}${yr !== thisYear ? ` '${yr.slice(2)}` : ""}`;
+}
+
 interface Props {
   value: DatePreset;
   onChange: (preset: DatePreset, range: DateRange) => void;
   presets?: { key: DatePreset; label: string }[];
   label?: string;
   className?: string;
+  customRange?: DateRange;
 }
 
-export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, label, className = "" }: Props) {
+export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, label, className = "", customRange }: Props) {
   const mounted = useMounted();
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"list" | "custom">("list");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
   const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
   const ref = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const selected = presets.find((p) => p.key === value) ?? presets[0];
 
-  function handleOpen() {
-    if (!open && ref.current) {
+  const selected = presets.find((p) => p.key === value) ?? presets[0];
+  const buttonLabel = value === "custom" && customRange?.from && customRange?.to
+    ? `${fmtCustomDate(customRange.from)} – ${fmtCustomDate(customRange.to)}`
+    : selected?.label ?? "";
+
+  function computePosition() {
+    if (ref.current) {
       const rect = ref.current.getBoundingClientRect();
       const navH = window.innerWidth < 768 ? 90 : 0;
       const spaceBelow = window.innerHeight - rect.bottom - navH - 8;
@@ -134,11 +152,31 @@ export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, l
         top: rect.bottom + 4,
         minWidth: rect.width,
         zIndex: 9999,
-        maxHeight: Math.min(spaceBelow, 320),
+        maxHeight: Math.min(spaceBelow, 360),
         overflowY: "auto",
       });
     }
+  }
+
+  function handleOpen() {
+    if (!open) {
+      computePosition();
+      setMode("list");
+    }
     setOpen((o) => !o);
+  }
+
+  function enterCustomMode() {
+    setCustomFrom(customRange?.from ?? "");
+    setCustomTo(customRange?.to ?? "");
+    setMode("custom");
+  }
+
+  function applyCustom() {
+    if (!customFrom || !customTo) return;
+    onChange("custom", { from: customFrom, to: customTo });
+    setOpen(false);
+    setMode("list");
   }
 
   useEffect(() => {
@@ -146,6 +184,7 @@ export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, l
       const target = e.target as Node;
       if (!ref.current?.contains(target) && !dropdownRef.current?.contains(target)) {
         setOpen(false);
+        setMode("list");
       }
     }
     if (open) {
@@ -161,17 +200,64 @@ export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, l
   const dropdown = open ? (
     <div ref={dropdownRef} style={dropdownStyle}
       className="bg-white border border-gray-200 rounded-xl shadow-xl overflow-hidden">
-      <div className="py-1">
-        {presets.map(({ key, label: optLabel }) => (
-          <button key={key} type="button"
-            onClick={() => { onChange(key, presetToRange(key)); setOpen(false); }}
-            className={`w-full flex items-center justify-between gap-2 px-3.5 py-2 text-[13px] text-left transition-colors cursor-pointer
-              ${key === value ? "bg-brand-50 text-brand-700 font-medium" : "text-gray-700 hover:bg-gray-50"}`}>
-            <span>{optLabel}</span>
-            {key === value && <Check size={13} className="text-brand-600 shrink-0" />}
+      {mode === "list" ? (
+        <div className="py-1">
+          {presets.map(({ key, label: optLabel }) => (
+            <button key={key} type="button"
+              onClick={() => { onChange(key, presetToRange(key)); setOpen(false); }}
+              className={`w-full flex items-center justify-between gap-2 px-3.5 py-2 text-[13px] text-left transition-colors cursor-pointer
+                ${key === value ? "bg-brand-50 text-brand-700 font-medium" : "text-gray-700 hover:bg-gray-50"}`}>
+              <span>{optLabel}</span>
+              {key === value && <Check size={13} className="text-brand-600 shrink-0" />}
+            </button>
+          ))}
+          <div className="border-t border-gray-100 mt-1 pt-1">
+            <button type="button"
+              onClick={enterCustomMode}
+              className={`w-full flex items-center justify-between gap-2 px-3.5 py-2 text-[13px] text-left transition-colors cursor-pointer
+                ${value === "custom" ? "bg-brand-50 text-brand-700 font-medium" : "text-gray-500 hover:bg-gray-50"}`}>
+              <span>Personalizuar…</span>
+              {value === "custom" && <Check size={13} className="text-brand-600 shrink-0" />}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="p-3 w-64">
+          <button type="button" onClick={() => setMode("list")}
+            className="flex items-center gap-1 text-[12px] text-gray-400 hover:text-gray-600 mb-3 transition-colors">
+            <ChevronLeft size={12} /> Mbrapa
           </button>
-        ))}
-      </div>
+          <div className="space-y-2.5">
+            <div>
+              <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide block mb-1">Nga</label>
+              <input
+                type="date"
+                value={customFrom}
+                max={customTo || undefined}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="w-full h-8 px-2.5 rounded-lg border border-gray-200 text-[13px] text-gray-700 focus:outline-none focus:ring-1 focus:ring-brand-400 focus:border-brand-400 transition"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide block mb-1">Deri</label>
+              <input
+                type="date"
+                value={customTo}
+                min={customFrom || undefined}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="w-full h-8 px-2.5 rounded-lg border border-gray-200 text-[13px] text-gray-700 focus:outline-none focus:ring-1 focus:ring-brand-400 focus:border-brand-400 transition"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={applyCustom}
+              disabled={!customFrom || !customTo || customFrom > customTo}
+              className="w-full h-8 rounded-lg bg-brand-600 text-white text-[13px] font-semibold disabled:opacity-40 hover:bg-brand-700 disabled:cursor-not-allowed transition-colors mt-1">
+              Apliko
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   ) : null;
 
@@ -190,7 +276,7 @@ export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, l
         <Calendar size={13} className="text-gray-400 shrink-0" />
         <span className="flex items-center gap-1">
           {label && <span style={{ color: "#9ca3af" }}>{label} ·</span>}
-          <span style={{ color: "#6b7280" }}>{selected.label}</span>
+          <span style={{ color: "#6b7280" }}>{buttonLabel}</span>
         </span>
         <ChevronDown size={13} className={`text-gray-400 shrink-0 transition-transform duration-150 ${open ? "rotate-180" : ""}`} />
       </button>

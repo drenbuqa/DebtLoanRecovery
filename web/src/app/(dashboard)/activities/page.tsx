@@ -608,7 +608,7 @@ export default function ActivitiesPage() {
                   className="w-full pl-9 pr-3 py-1.5 text-[13px] border border-gray-200 rounded-lg bg-white focus:outline-none focus:border-brand-400"
                 />
               </div>
-              <DatePresetPicker label="Periudha" value={actDatePreset} onChange={(p, r) => { setActDatePreset(p); setActDateFrom(r.from); setActDateTo(r.to); }} />
+              <DatePresetPicker label="Periudha" value={actDatePreset} customRange={actDatePreset === "custom" ? { from: actDateFrom, to: actDateTo } : undefined} onChange={(p, r) => { setActDatePreset(p); setActDateFrom(r.from); setActDateTo(r.to); }} />
               {!scopedToSelf && (
                 <Select
                   value={officerFilter}
