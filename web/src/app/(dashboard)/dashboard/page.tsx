@@ -472,7 +472,7 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
 
   const { data: recentActs, isLoading: actsLoading } = useSWR(
     user ? ["dash-activities", officeId] : null,
-    () => activitiesApi.listAll({ limit: 6, ...(officeId ? { officeId } : {}) }),
+    () => activitiesApi.listAll({ limit: 5, ...(officeId ? { officeId } : {}) }),
   );
 
   const { data: overdueRes, isLoading: overdueLoading } = useSWR(
