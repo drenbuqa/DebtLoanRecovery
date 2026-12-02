@@ -514,11 +514,25 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
           <KpiCard label="Këste me Vonesë"      value={loading ? "—" : (stats?.overdueInstallments ?? 0).toLocaleString()} icon={AlertTriangle} urgent={(stats?.overdueInstallments ?? 0) > 0} href="/agreements" loading={loading} />
         </div>
 
-        {/* ── Second row KPIs ── */}
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-          <KpiCard label="Premtime Sot"       value={loading ? "—" : (stats?.promisesToday ?? 0).toLocaleString()}    icon={Calendar}  loading={loading} />
-          <KpiCard label="Marrëveshje Aktive" value={loading ? "—" : (stats?.activeAgreements ?? 0).toLocaleString()} icon={FileCheck} href="/agreements" loading={loading} />
-          <KpiCard label="Raste Juridike"     value={loading ? "—" : (stats?.legalCases ?? 0).toLocaleString()}        icon={Scale}     href="/legal"     loading={loading} />
+        {/* ── Secondary stat strip ── */}
+        <div className="bg-white rounded-xl border border-gray-200 divide-x divide-gray-100 flex"
+          style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
+          {[
+            { icon: Calendar,  label: "Premtime Sot",       value: loading ? "—" : (stats?.promisesToday ?? 0).toLocaleString(),    href: undefined },
+            { icon: FileCheck, label: "Marrëveshje Aktive", value: loading ? "—" : (stats?.activeAgreements ?? 0).toLocaleString(), href: "/agreements" },
+            { icon: Scale,     label: "Raste Juridike",     value: loading ? "—" : (stats?.legalCases ?? 0).toLocaleString(),       href: "/legal",     urgent: (stats?.legalCases ?? 0) > 0 },
+          ].map(({ icon: Icon, label, value, href, urgent }) => {
+            const content = (
+              <div className={`flex-1 flex items-center gap-3 px-5 py-3 min-w-0 ${href ? "hover:bg-gray-50 transition-colors" : ""}`}>
+                <Icon size={14} className={urgent ? "text-amber-500 shrink-0" : "text-gray-400 shrink-0"} />
+                <span className="text-[12px] text-gray-500 truncate">{label}</span>
+                <span className={`ml-auto text-[15px] font-bold tabular shrink-0 ${loading ? "text-gray-200" : urgent ? "text-amber-600" : "text-gray-800"}`}>{value}</span>
+              </div>
+            );
+            return href
+              ? <a key={label} href={href} className="flex-1 min-w-0">{content}</a>
+              : <div key={label} className="flex-1 min-w-0">{content}</div>;
+          })}
         </div>
 
         {/* ── Admin: office breakdown ── */}
