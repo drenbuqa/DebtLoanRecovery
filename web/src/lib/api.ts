@@ -59,7 +59,10 @@ async function req<T>(path: string, opts: RequestInit = {}, _retry = true): Prom
       await tryRefresh();
       return req<T>(path, opts, false);
     }
-    if (typeof window !== 'undefined') window.location.href = '/login?reason=session';
+    if (typeof window !== 'undefined') {
+      const hadSession = !!localStorage.getItem('dlr_user');
+      window.location.href = hadSession ? '/login?reason=session' : '/login';
+    }
     throw new Error('Unauthorized');
   }
 
@@ -106,7 +109,7 @@ export const auth = {
   mfaEnable: (token: string) => req('/auth/mfa/enable', { method: 'POST', body: JSON.stringify({ token }) }),
   mfaDisable: (token: string) => req('/auth/mfa/disable', { method: 'POST', body: JSON.stringify({ token }) }),
   mfaStatus: () => req<{ totpEnabled: boolean }>('/auth/mfa/status'),
-  logout: () => req('/auth/logout', { method: 'POST' }),
+  logout: async () => { await req('/auth/logout', { method: 'POST' }); localStorage.removeItem('dlr_user'); },
   me: () => req<any>('/auth/me'),
   changePassword: (currentPassword: string, newPassword: string) =>
     req('/auth/change-password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) }),

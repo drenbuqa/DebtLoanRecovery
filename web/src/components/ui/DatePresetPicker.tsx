@@ -10,7 +10,7 @@ function useMounted() {
 }
 import { ChevronDown, Check, Calendar } from "lucide-react";
 
-export type DatePreset = "" | "today" | "yesterday" | "week" | "last_week" | "month" | "last_month" | "3months" | "6months" | "year" | "last_year";
+export type DatePreset = "" | "today" | "yesterday" | "week" | "last_week" | "month" | "last_month" | "3months" | "6months" | "12months" | "24months" | "year" | "last_year";
 
 interface DateRange { from: string; to: string; }
 
@@ -46,6 +46,12 @@ export function presetToRange(preset: DatePreset): DateRange {
   if (preset === "6months") {
     const s = new Date(now); s.setMonth(now.getMonth() - 6); return { from: fmt(s), to: today };
   }
+  if (preset === "12months") {
+    const s = new Date(now); s.setMonth(now.getMonth() - 12); return { from: fmt(s), to: today };
+  }
+  if (preset === "24months") {
+    const s = new Date(now); s.setMonth(now.getMonth() - 24); return { from: fmt(s), to: today };
+  }
   if (preset === "year")       return { from: fmt(new Date(now.getFullYear(), 0, 1)), to: today };
   if (preset === "last_year")  return { from: fmt(new Date(now.getFullYear() - 1, 0, 1)), to: fmt(new Date(now.getFullYear() - 1, 11, 31)) };
   return { from: "", to: "" };
@@ -79,6 +85,16 @@ export const PERFORMANCE_PRESETS: { key: DatePreset; label: string }[] = [
   { key: "3months",    label: "3 muajt e fundit" },
   { key: "6months",    label: "6 muajt e fundit" },
   { key: "year",       label: "Ky vit" },
+];
+
+// Analytics page: monthly collection trends
+export const ANALYTICS_PRESETS: { key: DatePreset; label: string }[] = [
+  { key: "last_month", label: "Muaji i kaluar" },
+  { key: "3months",    label: "3 muajt e fundit" },
+  { key: "6months",    label: "6 muajt e fundit" },
+  { key: "year",       label: "Ky vit" },
+  { key: "12months",   label: "12 muajt e fundit" },
+  { key: "24months",   label: "24 muajt e fundit" },
 ];
 
 // Report preset buttons (used inline in reports modal)
