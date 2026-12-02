@@ -91,7 +91,7 @@ function Leaderboard({ officers, role, loading }: {
   }
 
   return (
-    <div className="divide-y divide-gray-50">
+    <div className="divide-y divide-gray-50 overflow-y-auto" style={{ maxHeight: 480 }}>
       {rows.map((o, idx) => {
         const pct = maxCollected > 0 ? (o.collected / maxCollected) * 100 : 0;
         const medal = idx === 0 ? "bg-amber-100 text-amber-700"
@@ -411,9 +411,9 @@ function PerformancePageInner() {
   const mo  = now.getMonth();
   const yr  = now.getFullYear();
 
-  const [datePreset, setDatePreset] = useState<DatePreset>("month");
-  const [dateFrom,   setDateFrom]   = useState(() => presetToRange("month").from);
-  const [dateTo,     setDateTo]     = useState(() => presetToRange("month").to);
+  const [datePreset, setDatePreset] = useState<DatePreset>("last_month");
+  const [dateFrom,   setDateFrom]   = useState(() => presetToRange("last_month").from);
+  const [dateTo,     setDateTo]     = useState(() => presetToRange("last_month").to);
   const [officeFilter, setOfficeFilter] = useState("");
   const [roleTab, setRoleTab] = useState<"primary" | "secondary">("primary");
   const [showFullTable, setShowFullTable] = useState(false);
