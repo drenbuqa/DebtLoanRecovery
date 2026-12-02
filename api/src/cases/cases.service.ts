@@ -856,8 +856,8 @@ export class CasesService {
       }),
     ]);
 
-    // Monthly collections for last 6 months
-    const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+    // Monthly collections for last 24 months
+    const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 23, 1);
     const [rawPayments, casesByStatusRaw] = await Promise.all([
       this.prisma.payment.findMany({
         where: {

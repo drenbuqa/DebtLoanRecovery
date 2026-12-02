@@ -48,7 +48,7 @@ const PHASE_LABEL: Record<string, string> = {
 
 // ── Dual chart: bars (collections) + line (rate) ──────────────────────────────
 
-function DualChart({ data }: { data: { label: string; total: number; rate: number }[] }) {
+function DualChart({ data }: { data: { label: string; total: number; rate: number; isCurrent?: boolean }[] }) {
   const [hovered, setHovered] = useState<number | null>(null);
   const n = data.length;
   if (n === 0) return null;
@@ -62,17 +62,27 @@ function DualChart({ data }: { data: { label: string; total: number; rate: numbe
   const maxBar = Math.max(...data.map((d) => d.total), 1);
   const { max: barMax, ticks: barTicks } = computeNiceAxis(maxBar);
 
-  const maxRate = Math.max(...data.map((d) => d.rate), 0.01);
+  // Exclude current (incomplete) month from rate scale so axis isn't skewed
+  const completedRates = data.filter((d) => !d.isCurrent).map((d) => d.rate);
+  const maxRate = Math.max(...completedRates, 0.01);
   const rateMax = Math.max(Math.ceil(maxRate * 1.4 * 10) / 10, 0.1);
   const rateTicks = Array.from({ length: 4 }, (_, i) => parseFloat(((i + 1) * rateMax / 4).toFixed(2)));
 
-  const barY  = (v: number) => PT + chartH - (v / barMax) * chartH;
   const lineY = (r: number) => PT + chartH - (r / rateMax) * chartH;
   const lineX = (i: number) => PL + colW * i + colW / 2;
 
-  const linePath = data.map((d, i) => `${i === 0 ? "M" : "L"}${lineX(i).toFixed(1)},${lineY(d.rate).toFixed(1)}`).join(" ");
-
-  const nowMonth = new Date().toISOString().slice(0, 7);
+  // Build line path: skip current month and 0-rate points, break path across gaps
+  const lineSegments: string[] = [];
+  let seg: string[] = [];
+  data.forEach((d, i) => {
+    if (d.rate > 0 && !d.isCurrent) {
+      seg.push(`${seg.length === 0 ? "M" : "L"}${lineX(i).toFixed(1)},${lineY(d.rate).toFixed(1)}`);
+    } else {
+      if (seg.length > 0) { lineSegments.push(seg.join(" ")); seg = []; }
+    }
+  });
+  if (seg.length > 0) lineSegments.push(seg.join(" "));
+  const linePath = lineSegments.join(" ");
 
   return (
     <div className="relative w-full select-none" style={{ userSelect: "none" }}>
@@ -113,7 +123,7 @@ function DualChart({ data }: { data: { label: string; total: number; rate: numbe
 
         {/* Bars */}
         {data.map((d, i) => {
-          const isNow = d.label.includes("*");
+          const isNow = !!d.isCurrent;
           const hasData = d.total > 0;
           const isHov = hovered === i;
           const cx = lineX(i);
@@ -144,10 +154,10 @@ function DualChart({ data }: { data: { label: string; total: number; rate: numbe
         })}
 
         {/* Rate line */}
-        {data.some((d) => d.rate > 0) && (
+        {linePath && (
           <>
             <path d={linePath} fill="none" stroke="#818cf8" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-            {data.map((d, i) => d.rate > 0 ? (
+            {data.map((d, i) => d.rate > 0 && !d.isCurrent ? (
               <circle key={i} cx={lineX(i)} cy={lineY(d.rate)} r={hovered === i ? 4 : 2.5}
                 fill={hovered === i ? "#4f46e5" : "#818cf8"} stroke="white" strokeWidth={1.5}
                 style={{ transition: "r 0.1s" }} />
@@ -238,11 +248,12 @@ function KpiCard({ label, value, sub, loading }: { label: string; value: string;
 
 // ── Time range selector ───────────────────────────────────────────────────────
 
-type TimeRange = "6mo" | "12mo" | "ytd";
+type TimeRange = "6mo" | "12mo" | "24mo" | "ytd";
 
 const TIME_RANGES: { key: TimeRange; label: string }[] = [
   { key: "6mo",  label: "6 Muaj" },
   { key: "12mo", label: "12 Muaj" },
+  { key: "24mo", label: "24 Muaj" },
   { key: "ytd",  label: "Sivjet" },
 ];
 
@@ -250,7 +261,8 @@ function timeRangeMonths(range: TimeRange): number {
   const now = new Date();
   if (range === "6mo")  return 6;
   if (range === "12mo") return 12;
-  // ytd: months from Jan 1 to now
+  if (range === "24mo") return 24;
+  // ytd: months from Jan 1 to now (inclusive)
   return now.getMonth() + 1;
 }
 
