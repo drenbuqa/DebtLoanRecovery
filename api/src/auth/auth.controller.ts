@@ -26,7 +26,7 @@ export class AuthController {
   @Public()
   @Post('login')
   @UseGuards(AuthGuard('local'))
-  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  @Throttle({ default: { ttl: 900000, limit: 5 } })
   async login(@Request() req: any, @Res({ passthrough: true }) res: Response) {
     const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() ?? req.socket?.remoteAddress;
     const result = await this.auth.login(req.user, ip);

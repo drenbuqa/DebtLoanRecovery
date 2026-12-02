@@ -1,13 +1,10 @@
-import { Injectable, UnauthorizedException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import * as speakeasy from 'speakeasy';
 import { UsersService } from '../users/users.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-
-const MAX_FAILED_ATTEMPTS = 5;
-const LOCKOUT_MINUTES = 30;
 
 function validatePasswordStrength(password: string): void {
   if (password.length < 8) throw new BadRequestException('Fjalëkalimi duhet të ketë të paktën 8 karaktere');
@@ -31,21 +28,13 @@ export class AuthService {
       select: {
         id: true, username: true, passwordHash: true, fullName: true,
         role: true, officeId: true, isActive: true,
-        tokenVersion: true, failedLoginAttempts: true, lockedUntil: true,
-        totpEnabled: true, totpSecret: true,
+        tokenVersion: true, totpEnabled: true, totpSecret: true,
       },
     });
 
     if (!user) {
       await this.audit.log({ action: 'LOGIN_FAILED', details: `Unknown username: ${username}` });
       throw new UnauthorizedException('Kredencialet janë të pasakta');
-    }
-
-    // Check account lockout before anything else
-    if (user.lockedUntil && user.lockedUntil > new Date()) {
-      const remaining = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000);
-      await this.audit.log({ userId: user.id, username: user.username, action: 'LOGIN_BLOCKED', details: `Account locked for ${remaining} more minute(s)` });
-      throw new ForbiddenException(`Llogaria është bllokuar përkohësisht. Provoni përsëri pas ${remaining} minutash`);
     }
 
     if (!user.isActive) {
@@ -55,32 +44,10 @@ export class AuthService {
 
     const valid = await bcrypt.compare(password, user.passwordHash);
     if (!valid) {
-      const attempts = user.failedLoginAttempts + 1;
-      const lock = attempts >= MAX_FAILED_ATTEMPTS;
-      await this.prisma.user.update({
-        where: { id: user.id },
-        data: {
-          failedLoginAttempts: attempts,
-          lockedUntil: lock ? new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000) : undefined,
-        },
-      });
-      await this.audit.log({
-        userId: user.id, username: user.username, action: 'LOGIN_FAILED',
-        details: lock ? `Account locked after ${MAX_FAILED_ATTEMPTS} failed attempts` : `Failed attempt ${attempts}/${MAX_FAILED_ATTEMPTS}`,
-      });
-      if (lock) throw new ForbiddenException(`Shumë tentativa të dështuara. Llogaria është bllokuar për ${LOCKOUT_MINUTES} minuta`);
+      await this.audit.log({ userId: user.id, username: user.username, action: 'LOGIN_FAILED', details: 'Wrong password' });
       throw new UnauthorizedException('Kredencialet janë të pasakta');
     }
 
-    // Successful — reset lockout counters
-    if (user.failedLoginAttempts > 0 || user.lockedUntil) {
-      await this.prisma.user.update({
-        where: { id: user.id },
-        data: { failedLoginAttempts: 0, lockedUntil: null },
-      });
-    }
-
-    // Return MFA fields so the controller can decide the next step
     return { ...user, totpEnabled: user.totpEnabled ?? false, totpSecret: user.totpSecret ?? null };
   }
 
