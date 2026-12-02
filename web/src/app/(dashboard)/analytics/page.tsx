@@ -395,6 +395,111 @@ function AnalyticsPageInner() {
           />
         </div>
 
+        {/* Outstanding by institution + office comparison */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+          {/* Outstanding by institution */}
+          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+            <div className="px-5 pt-4 pb-3 border-b border-gray-100">
+              <h3 className="text-[13px] font-semibold text-gray-900">Borxhi sipas Institucionit</h3>
+              <p className="text-[11.5px] text-gray-400 mt-0.5">
+                {loading ? "—" : `${fmtShort(stats?.totalOutstanding ?? 0)} total · ${new Date().toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })}`}
+              </p>
+            </div>
+            <div className="py-2">
+              {loading ? (
+                <div className="p-5 space-y-3">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <div key={i} className="flex items-center gap-3">
+                      <div className="h-2.5 w-24 bg-gray-100 animate-pulse rounded" />
+                      <div className="flex-1 h-2 bg-gray-100 animate-pulse rounded-full" />
+                      <div className="h-2.5 w-16 bg-gray-100 animate-pulse rounded" />
+                    </div>
+                  ))}
+                </div>
+              ) : !stats?.outstandingByInstitution?.length ? (
+                <div className="py-8 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>
+              ) : (() => {
+                const rows: { institutionId: string; name: string; shortName: string; outstanding: number }[] = stats.outstandingByInstitution;
+                const maxVal = rows[0]?.outstanding ?? 1;
+                return (
+                  <div className="space-y-0">
+                    {rows.map((r) => {
+                      const pct = maxVal > 0 ? (r.outstanding / maxVal) * 100 : 0;
+                      const share = (stats.totalOutstanding ?? 0) > 0 ? (r.outstanding / (stats.totalOutstanding ?? 1)) * 100 : 0;
+                      return (
+                        <div key={r.institutionId} className="grid items-center px-5 py-2.5 hover:bg-gray-50 transition-colors gap-x-3"
+                          style={{ gridTemplateColumns: "7rem 1fr auto auto" }}>
+                          <span className="text-[12px] font-medium text-gray-700 truncate">{r.shortName || r.name}</span>
+                          <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                            <div className="h-full bg-indigo-400 rounded-full transition-all duration-700" style={{ width: `${pct}%` }} />
+                          </div>
+                          <span className="text-[12.5px] font-semibold text-gray-900 tabular text-right">{fmtShort(r.outstanding)}</span>
+                          <span className="text-[11px] text-gray-400 tabular text-right w-10">{share.toFixed(1)}%</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+
+          {/* Office comparison */}
+          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+            <div className="px-5 pt-4 pb-3 border-b border-gray-100 flex items-center justify-between">
+              <div>
+                <h3 className="text-[13px] font-semibold text-gray-900">Krahasimi i Zyrave</h3>
+                <p className="text-[11.5px] text-gray-400 mt-0.5">Klientë aktive dhe arkëtime {MONTHS[mo]} {yr}</p>
+              </div>
+              {!isAdmin && <span className="text-[10px] font-medium text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full">Vetëm Admin</span>}
+            </div>
+            <div className="py-2">
+              {loading ? (
+                <div className="p-5 space-y-3">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <div key={i} className="flex items-center gap-3">
+                      <div className="h-2.5 w-20 bg-gray-100 animate-pulse rounded" />
+                      <div className="flex-1 h-2 bg-gray-100 animate-pulse rounded-full" />
+                      <div className="h-2.5 w-14 bg-gray-100 animate-pulse rounded" />
+                    </div>
+                  ))}
+                </div>
+              ) : !stats?.officeComparison?.length ? (
+                <div className="py-8 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>
+              ) : (() => {
+                const rows: { id: string; name: string; activeCases: number; collectionsThisMonth: number }[] = stats.officeComparison;
+                const maxCases = Math.max(...rows.map(r => r.activeCases), 1);
+                const maxColl = Math.max(...rows.map(r => r.collectionsThisMonth), 1);
+                return (
+                  <div>
+                    <div className="grid px-5 pb-2 border-b border-gray-100 gap-x-3 text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide"
+                      style={{ gridTemplateColumns: "6rem 1fr auto 1fr auto" }}>
+                      <span>Zyra</span>
+                      <span>Klientë</span><span className="text-right">Nr</span>
+                      <span>Arkëtime</span><span className="text-right">Shuma</span>
+                    </div>
+                    {rows.map((r) => (
+                      <div key={r.id} className="grid items-center px-5 py-2.5 hover:bg-gray-50 transition-colors gap-x-3"
+                        style={{ gridTemplateColumns: "6rem 1fr auto 1fr auto" }}>
+                        <span className="text-[12px] font-medium text-gray-700 truncate">{r.name}</span>
+                        <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                          <div className="h-full bg-indigo-300 rounded-full transition-all duration-700" style={{ width: `${(r.activeCases / maxCases) * 100}%` }} />
+                        </div>
+                        <span className="text-[12px] font-semibold text-gray-800 tabular text-right">{r.activeCases.toLocaleString()}</span>
+                        <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                          <div className="h-full bg-emerald-400 rounded-full transition-all duration-700" style={{ width: `${maxColl > 0 ? (r.collectionsThisMonth / maxColl) * 100 : 0}%` }} />
+                        </div>
+                        <span className="text-[12px] font-semibold text-emerald-700 tabular text-right">{fmtShort(r.collectionsThisMonth)}</span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+
         {/* Main chart + phase distribution */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
 

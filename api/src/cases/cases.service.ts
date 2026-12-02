@@ -856,9 +856,9 @@ export class CasesService {
       }),
     ]);
 
-    // Monthly collections for last 24 months
+    // Monthly collections for last 24 months + institution outstanding + office collections
     const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 23, 1);
-    const [rawPayments, casesByStatusRaw] = await Promise.all([
+    const [rawPayments, casesByStatusRaw, loansByInstitution, officePaymentRows] = await Promise.all([
       this.prisma.payment.findMany({
         where: {
           paymentDate: { gte: sixMonthsAgo },
@@ -872,6 +872,21 @@ export class CasesService {
         where: { status: 'ACTIVE', ...caseScope },
         _count: { id: true },
       }),
+      this.prisma.loan.groupBy({
+        by: ['institutionId'],
+        where: { case: { status: 'ACTIVE', ...caseScope } },
+        _sum: { currentOutstandingBalance: true },
+        orderBy: { _sum: { currentOutstandingBalance: 'desc' } },
+      }),
+      this.prisma.$queryRaw<{ office_id: string; total: string }[]>`
+        SELECT c.office_id, SUM(p.amount)::text AS total
+        FROM payments p
+        JOIN cases c ON c.id = p.case_id
+        WHERE p.payment_date >= ${startOfMonth}
+          AND p.voided_at IS NULL
+          AND c.office_id IS NOT NULL
+        GROUP BY c.office_id
+      `,
     ]);
 
     // Group by month
@@ -894,6 +909,28 @@ export class CasesService {
       count: r._count.id,
     }));
 
+    // Outstanding by institution
+    const instIds = loansByInstitution.map((r) => r.institutionId);
+    const instNames = instIds.length > 0
+      ? await this.prisma.institution.findMany({ where: { id: { in: instIds } }, select: { id: true, name: true, shortName: true } })
+      : [];
+    const instMap = new Map(instNames.map((i) => [i.id, i]));
+    const outstandingByInstitution = loansByInstitution.map((r) => ({
+      institutionId: r.institutionId,
+      name: instMap.get(r.institutionId)?.name ?? '—',
+      shortName: instMap.get(r.institutionId)?.shortName ?? '—',
+      outstanding: Number(r._sum.currentOutstandingBalance ?? 0),
+    }));
+
+    // Office comparison: merge active cases + this-month collections
+    const officeCollMap = new Map((officePaymentRows as any[]).map((r) => [r.office_id, Number(r.total)]));
+    const officeComparison = officeStats.map((o) => ({
+      id: o.id,
+      name: o.name,
+      activeCases: o._count.cases,
+      collectionsThisMonth: officeCollMap.get(o.id) ?? 0,
+    })).sort((a, b) => b.collectionsThisMonth - a.collectionsThisMonth);
+
     return {
       activeCases,
       totalOutstanding: Number(totalOutstanding._sum.currentOutstandingBalance ?? 0),
@@ -905,6 +942,8 @@ export class CasesService {
       officeStats: officeStats.map((o) => ({ ...o, activeCases: o._count.cases })),
       monthlyCollections,
       casesByStatus,
+      outstandingByInstitution,
+      officeComparison,
     };
   }
 }

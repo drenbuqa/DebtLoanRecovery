@@ -644,6 +644,76 @@ function PerformancePageInner() {
           </div>
         )}
 
+        {/* Office performance summary */}
+        {!isOfficer && (() => {
+          const byOffice: Record<string, { name: string; officers: number; collected: number; calls: number; kept: number; due: number }> = {};
+          for (const o of officers) {
+            const key = o.office?.name ?? "—";
+            if (!byOffice[key]) byOffice[key] = { name: key, officers: 0, collected: 0, calls: 0, kept: 0, due: 0 };
+            byOffice[key].officers++;
+            byOffice[key].collected += o[roleTab]?.collectedAmount ?? 0;
+            byOffice[key].calls += o[roleTab]?.calls ?? 0;
+          }
+          for (const r of promiseRows) {
+            const key = r.office?.name ?? "—";
+            if (byOffice[key]) { byOffice[key].kept += r.kept ?? 0; byOffice[key].due += r.due ?? 0; }
+          }
+          const rows = Object.values(byOffice).sort((a, b) => b.collected - a.collected);
+          const maxColl = Math.max(...rows.map(r => r.collected), 1);
+
+          return (
+            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+              <div className="px-5 pt-4 pb-3 border-b border-gray-100">
+                <h3 className="text-[13px] font-semibold text-gray-900">Performanca e Zyrave</h3>
+                <p className="text-[11.5px] text-gray-400 mt-0.5">Përmbledhje sipas zyrës — {dateFrom} deri {dateTo}</p>
+              </div>
+              {loading ? (
+                <div className="p-5 space-y-3">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <div key={i} className="flex items-center gap-4">
+                      <div className="h-2.5 w-24 bg-gray-100 animate-pulse rounded" />
+                      <div className="flex-1 h-2 bg-gray-100 animate-pulse rounded-full" />
+                      <div className="h-2.5 w-16 bg-gray-100 animate-pulse rounded" />
+                      <div className="h-2.5 w-12 bg-gray-100 animate-pulse rounded" />
+                    </div>
+                  ))}
+                </div>
+              ) : rows.length === 0 ? (
+                <div className="py-8 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna për periudhën e zgjedhur</div>
+              ) : (
+                <div>
+                  <div className="grid px-5 pb-2 pt-1 border-b border-gray-100 text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide gap-x-4"
+                    style={{ gridTemplateColumns: "7rem 1fr auto auto auto" }}>
+                    <span>Zyra</span>
+                    <span>I Mbledhur</span>
+                    <span className="text-right">Shuma</span>
+                    <span className="text-right">Oficerë</span>
+                    <span className="text-right">Premtime %</span>
+                  </div>
+                  {rows.map((r) => {
+                    const rate = r.due > 0 ? Math.round((r.kept / r.due) * 100) : null;
+                    const rateColor = rate === null ? "#9ca3af" : rate >= 70 ? "#059669" : rate >= 40 ? "#d97706" : "#dc2626";
+                    return (
+                      <div key={r.name} className="grid items-center px-5 py-3 hover:bg-gray-50 transition-colors gap-x-4"
+                        style={{ gridTemplateColumns: "7rem 1fr auto auto auto" }}>
+                        <span className="text-[12.5px] font-medium text-gray-800 truncate">{r.name}</span>
+                        <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                          <div className="h-full bg-emerald-400 rounded-full transition-all duration-700" style={{ width: `${(r.collected / maxColl) * 100}%` }} />
+                        </div>
+                        <span className="text-[13px] font-bold text-emerald-700 tabular text-right">{fmtShort(r.collected)}</span>
+                        <span className="text-[12px] text-gray-500 tabular text-right">{r.officers} of.</span>
+                        <span className="text-[12.5px] font-semibold tabular text-right" style={{ color: rateColor }}>
+                          {rate !== null ? `${rate}%` : "—"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
       </div>
     </div>
   );
