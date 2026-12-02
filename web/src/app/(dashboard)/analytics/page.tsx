@@ -208,7 +208,7 @@ function CollectionRateChart({
   loading: boolean; kpiValue: string; kpiLabel: string; rangeLabel: string;
 }) {
   const [hovered, setHovered] = useState<number | null>(null);
-  const W = 420; const H = 240; const PL = 46; const PR = 12; const PT = 12; const PB = 30;
+  const W = 600; const H = 240; const PL = 46; const PR = 12; const PT = 12; const PB = 30;
   const chartW = W - PL - PR; const chartH = H - PT - PB;
   const n = data.length;
   const colW = n > 0 ? chartW / n : chartW;
@@ -691,7 +691,7 @@ function AnalyticsPageInner() {
         </div>
 
         {/* Phase breakdown + Institution outstanding */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
           <PhaseChart data={phaseData} total={totalPhase} loading={loading} />
           <InstitutionChart
             data={institutionData}
