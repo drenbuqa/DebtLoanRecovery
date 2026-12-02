@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useMemo } from "react";
+import React, { useState, useMemo } from "react";
 import useSWR from "swr";
 import Topbar from "@/components/layout/Topbar";
 import { cases as casesApi, offices as officesApi } from "@/lib/api";
@@ -17,11 +17,9 @@ function fmtShort(v: number) {
   if (v >= 1_000)     return `€${(v / 1_000).toFixed(1)}k`;
   return `€${v.toLocaleString()}`;
 }
-
 function fmtFull(v: number) {
   return `€${v.toLocaleString("sq-AL", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 }
-
 function computeNiceAxis(maxRaw: number): { max: number; ticks: number[] } {
   if (maxRaw <= 0) return { max: 1000, ticks: [250, 500, 750, 1000] };
   const roughStep = maxRaw / 4;
@@ -46,185 +44,52 @@ const PHASE_LABEL: Record<string, string> = {
   JURIDIKE: "Juridike", TJERA: "Të Tjera",
 };
 
-// ── Dual chart: bars (collections) + line (rate) ──────────────────────────────
+type TimeRange = "6mo" | "12mo" | "24mo" | "ytd";
+const TIME_RANGES: { key: TimeRange; label: string }[] = [
+  { key: "6mo",  label: "6 Muaj" },
+  { key: "12mo", label: "12 Muaj" },
+  { key: "24mo", label: "24 Muaj" },
+  { key: "ytd",  label: "Sivjet" },
+];
+function timeRangeMonths(range: TimeRange): number {
+  if (range === "6mo")  return 6;
+  if (range === "12mo") return 12;
+  if (range === "24mo") return 24;
+  return new Date().getMonth() + 1;
+}
 
-function DualChart({ data }: { data: { label: string; total: number; rate: number; isCurrent?: boolean }[] }) {
-  const [hovered, setHovered] = useState<number | null>(null);
-  const n = data.length;
-  if (n === 0) return null;
+// ── Shared chart card wrapper ─────────────────────────────────────────────────
 
-  const W = 640; const H = 280;
-  const PL = 52; const PR = 52; const PT = 16; const PB = 32;
-  const chartW = W - PL - PR; const chartH = H - PT - PB;
-  const colW = chartW / n;
-  const barW = Math.max(Math.floor(colW * 0.48), 6);
-
-  const maxBar = Math.max(...data.map((d) => d.total), 1);
-  const { max: barMax, ticks: barTicks } = computeNiceAxis(maxBar);
-
-  // Exclude current (incomplete) month from rate scale so axis isn't skewed
-  const completedRates = data.filter((d) => !d.isCurrent).map((d) => d.rate);
-  const maxRate = Math.max(...completedRates, 0.01);
-  const rateMax = Math.max(Math.ceil(maxRate * 1.4 * 10) / 10, 0.1);
-  const rateTicks = Array.from({ length: 4 }, (_, i) => parseFloat(((i + 1) * rateMax / 4).toFixed(2)));
-
-  const lineY = (r: number) => PT + chartH - (r / rateMax) * chartH;
-  const lineX = (i: number) => PL + colW * i + colW / 2;
-
-  // Build line path: skip current month and 0-rate points, break path across gaps
-  const lineSegments: string[] = [];
-  let seg: string[] = [];
-  data.forEach((d, i) => {
-    if (d.rate > 0 && !d.isCurrent) {
-      seg.push(`${seg.length === 0 ? "M" : "L"}${lineX(i).toFixed(1)},${lineY(d.rate).toFixed(1)}`);
-    } else {
-      if (seg.length > 0) { lineSegments.push(seg.join(" ")); seg = []; }
-    }
-  });
-  if (seg.length > 0) lineSegments.push(seg.join(" "));
-  const linePath = lineSegments.join(" ");
-
+function ChartCard({
+  title, subtitle, kpiValue, kpiLabel, children, badge, className = "",
+}: {
+  title: string; subtitle?: string; kpiValue?: string; kpiLabel?: string;
+  children: React.ReactNode; badge?: React.ReactNode; className?: string;
+}) {
   return (
-    <div className="relative w-full select-none" style={{ userSelect: "none" }}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ display: "block", overflow: "visible" }}>
-        <defs>
-          <linearGradient id="adGradCur" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#4f46e5" /><stop offset="100%" stopColor="#6366f1" />
-          </linearGradient>
-          <linearGradient id="adGradPast" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#c7d2fe" /><stop offset="100%" stopColor="#e0e7ff" />
-          </linearGradient>
-          <linearGradient id="adGradHov" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#4338ca" /><stop offset="100%" stopColor="#4f46e5" />
-          </linearGradient>
-        </defs>
-
-        {/* Left Y-axis ticks (collections) */}
-        {barTicks.map((t) => {
-          const y = PT + chartH * (1 - t / barMax);
-          return (
-            <g key={t}>
-              <line x1={PL} y1={y} x2={W - PR} y2={y} stroke="#f3f4f6" strokeWidth={1} />
-              <text x={PL - 6} y={y + 3.5} textAnchor="end" fontSize={9} fill="#d1d5db" fontFamily="system-ui">{fmtShort(t)}</text>
-            </g>
-          );
-        })}
-
-        {/* Right Y-axis ticks (rate %) */}
-        {rateTicks.map((t) => {
-          const y = lineY(t);
-          return (
-            <text key={t} x={W - PR + 6} y={y + 3.5} textAnchor="start" fontSize={9} fill="#a5b4fc" fontFamily="system-ui">{t.toFixed(2)}%</text>
-          );
-        })}
-
-        {/* Baseline */}
-        <line x1={PL} y1={PT + chartH} x2={W - PR} y2={PT + chartH} stroke="#e5e7eb" strokeWidth={1} />
-
-        {/* Bars */}
-        {data.map((d, i) => {
-          const isNow = !!d.isCurrent;
-          const hasData = d.total > 0;
-          const isHov = hovered === i;
-          const cx = lineX(i);
-          const bx = cx - barW / 2;
-          const bh = hasData ? Math.max((d.total / barMax) * chartH, 3) : 0;
-          const by = PT + chartH - bh;
-          let fill = hasData ? "url(#adGradPast)" : "#f3f4f6";
-          if (isNow) fill = "url(#adGradCur)";
-          if (isHov && !isNow) fill = "#a5b4fc";
-          if (isHov && isNow) fill = "url(#adGradHov)";
-
-          return (
-            <g key={i}
-              onMouseEnter={() => setHovered(i)}
-              onMouseLeave={() => setHovered(null)}
-              style={{ cursor: "pointer" }}>
-              <rect x={PL + colW * i} y={PT} width={colW} height={chartH + PB} fill="transparent" />
-              {hasData && (
-                <rect x={bx} y={by} width={barW} height={bh} rx={3} fill={fill} style={{ transition: "fill 0.12s" }} />
-              )}
-              <text x={cx} y={PT + chartH + 18} textAnchor="middle" fontSize={9.5}
-                fontWeight={isNow ? "600" : "400"} fill={isNow ? "#4f46e5" : isHov ? "#4b5563" : "#9ca3af"}
-                fontFamily="system-ui" style={{ transition: "fill 0.1s" }}>
-                {d.label}
-              </text>
-            </g>
-          );
-        })}
-
-        {/* Rate line */}
-        {linePath && (
-          <>
-            <path d={linePath} fill="none" stroke="#818cf8" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-            {data.map((d, i) => d.rate > 0 && !d.isCurrent ? (
-              <circle key={i} cx={lineX(i)} cy={lineY(d.rate)} r={hovered === i ? 4 : 2.5}
-                fill={hovered === i ? "#4f46e5" : "#818cf8"} stroke="white" strokeWidth={1.5}
-                style={{ transition: "r 0.1s" }} />
-            ) : null)}
-          </>
+    <div className={`bg-white rounded-xl border border-gray-200 overflow-hidden ${className}`}
+      style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+      <div className="px-5 pt-4 pb-3 border-b border-gray-100 flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="text-[13px] font-semibold text-gray-900">{title}</h3>
+            {badge}
+          </div>
+          {subtitle && <p className="text-[11.5px] text-gray-400 mt-0.5">{subtitle}</p>}
+        </div>
+        {kpiValue && (
+          <div className="text-right shrink-0">
+            <div className="text-[17px] font-bold text-gray-900 leading-tight">{kpiValue}</div>
+            {kpiLabel && <div className="text-[11px] text-gray-400 mt-0.5">{kpiLabel}</div>}
+          </div>
         )}
-      </svg>
-
-      {/* Tooltip */}
-      {hovered !== null && data[hovered] && (() => {
-        const d = data[hovered];
-        const cx = lineX(hovered);
-        const leftPct = (cx / W) * 100;
-        const topPct  = (PT / H) * 100;
-        return (
-          <div style={{ position: "absolute", top: `${topPct}%`, left: `${leftPct}%`, transform: "translate(-50%, -100%) translateY(-8px)", pointerEvents: "none", zIndex: 10 }}>
-            <div className="bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-white text-center whitespace-nowrap"
-              style={{ boxShadow: "0 4px 16px rgba(0,0,0,0.25)" }}>
-              <div className="text-[11px] font-semibold mb-1 text-gray-300">{d.label}</div>
-              <div className="text-[13px] font-bold">{fmtFull(d.total)}</div>
-              {d.rate > 0 && <div className="text-[11px] text-indigo-300 mt-0.5">{d.rate.toFixed(3)}% shkalla</div>}
-            </div>
-          </div>
-        );
-      })()}
-    </div>
-  );
-}
-
-// ── Cases by phase ────────────────────────────────────────────────────────────
-
-function PhaseTable({ data, total }: { data: { status: string; count: number }[]; total: number }) {
-  const sorted = [...data].sort((a, b) => b.count - a.count);
-  const maxCount = sorted[0]?.count ?? 1;
-
-  return (
-    <div className="space-y-0">
-      <div className="grid grid-cols-[1fr_auto_auto] gap-x-4 px-5 pb-2 border-b border-gray-100">
-        <span className="text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide">Faza</span>
-        <span className="text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide text-right">Klientë</span>
-        <span className="text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide text-right w-10">Pjesa</span>
       </div>
-      {sorted.map((r) => {
-        const pct = total > 0 ? (r.count / total) * 100 : 0;
-        const barPct = maxCount > 0 ? (r.count / maxCount) * 100 : 0;
-        const color = PHASE_COLORS[r.status] ?? "#9ca3af";
-        return (
-          <div key={r.status} className="grid grid-cols-[1fr_auto_auto] gap-x-4 items-center px-5 py-2.5 hover:bg-gray-50 transition-colors">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-2 h-2 rounded-sm shrink-0" style={{ backgroundColor: color }} />
-              <div className="min-w-0">
-                <div className="text-[12.5px] font-medium text-gray-800 truncate">{PHASE_LABEL[r.status] ?? r.status}</div>
-                <div className="mt-1 h-1 bg-gray-100 rounded-full overflow-hidden" style={{ width: 80 }}>
-                  <div className="h-full rounded-full transition-all duration-700" style={{ width: `${barPct}%`, backgroundColor: color, opacity: 0.7 }} />
-                </div>
-              </div>
-            </div>
-            <span className="text-[13px] font-semibold text-gray-900 tabular">{r.count.toLocaleString()}</span>
-            <span className="text-[12px] text-gray-400 tabular text-right w-10">{pct.toFixed(1)}%</span>
-          </div>
-        );
-      })}
+      {children}
     </div>
   );
 }
 
-// ── KPI card ──────────────────────────────────────────────────────────────────
+// ── KPI tile ─────────────────────────────────────────────────────────────────
 
 function KpiCard({ label, value, sub, loading }: { label: string; value: string; sub?: string; loading?: boolean }) {
   return (
@@ -246,24 +111,404 @@ function KpiCard({ label, value, sub, loading }: { label: string; value: string;
   );
 }
 
-// ── Time range selector ───────────────────────────────────────────────────────
+// ── Monthly collections bar chart ─────────────────────────────────────────────
 
-type TimeRange = "6mo" | "12mo" | "24mo" | "ytd";
+function MonthlyCollectionsChart({
+  data, loading, kpiValue, kpiLabel, rangeLabel,
+}: {
+  data: { label: string; total: number; isCurrent?: boolean }[];
+  loading: boolean; kpiValue: string; kpiLabel: string; rangeLabel: string;
+}) {
+  const [hovered, setHovered] = useState<number | null>(null);
+  const W = 600; const H = 240; const PL = 50; const PR = 12; const PT = 12; const PB = 30;
+  const chartW = W - PL - PR; const chartH = H - PT - PB;
+  const n = data.length;
+  const colW = n > 0 ? chartW / n : chartW;
+  const barW = Math.max(Math.floor(colW * 0.52), 6);
 
-const TIME_RANGES: { key: TimeRange; label: string }[] = [
-  { key: "6mo",  label: "6 Muaj" },
-  { key: "12mo", label: "12 Muaj" },
-  { key: "24mo", label: "24 Muaj" },
-  { key: "ytd",  label: "Sivjet" },
-];
+  const maxBar = Math.max(...data.map((d) => d.total), 1);
+  const { max: barMax, ticks: barTicks } = computeNiceAxis(maxBar);
 
-function timeRangeMonths(range: TimeRange): number {
-  const now = new Date();
-  if (range === "6mo")  return 6;
-  if (range === "12mo") return 12;
-  if (range === "24mo") return 24;
-  // ytd: months from Jan 1 to now (inclusive)
-  return now.getMonth() + 1;
+  return (
+    <ChartCard title="Arkëtimet Mujore" subtitle={rangeLabel} kpiValue={kpiValue} kpiLabel={kpiLabel}>
+      {loading ? (
+        <div className="h-56 m-4 bg-gray-50 animate-pulse rounded-lg" />
+      ) : (
+        <div className="px-4 pb-4 pt-2 relative select-none" style={{ userSelect: "none" }}>
+          <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ display: "block", overflow: "visible" }}>
+            {barTicks.map((t) => {
+              const y = PT + chartH * (1 - t / barMax);
+              return (
+                <g key={t}>
+                  <line x1={PL} y1={y} x2={W - PR} y2={y} stroke="#f3f4f6" strokeWidth={1} />
+                  <text x={PL - 7} y={y + 3.5} textAnchor="end" fontSize={9} fill="#d1d5db" fontFamily="system-ui">{fmtShort(t)}</text>
+                </g>
+              );
+            })}
+            <line x1={PL} y1={PT + chartH} x2={W - PR} y2={PT + chartH} stroke="#e5e7eb" strokeWidth={1} />
+
+            {data.map((d, i) => {
+              const cx = PL + colW * i + colW / 2;
+              const bx = cx - barW / 2;
+              const bh = d.total > 0 ? Math.max((d.total / barMax) * chartH, 3) : 0;
+              const by = PT + chartH - bh;
+              const isHov = hovered === i;
+              const isCur = !!d.isCurrent;
+              let fill = d.total > 0 ? (isCur ? "#1a6b48" : "#7ec9a4") : "none";
+              if (isHov && !isCur && d.total > 0) fill = "#5aad88";
+              if (isHov && isCur) fill = "#0f5234";
+              return (
+                <g key={i} onMouseEnter={() => setHovered(i)} onMouseLeave={() => setHovered(null)} style={{ cursor: "default" }}>
+                  <rect x={PL + colW * i} y={PT} width={colW} height={chartH + PB} fill="transparent" />
+                  {d.total > 0 && (
+                    <rect x={bx} y={by} width={barW} height={bh} rx={3} fill={fill} style={{ transition: "fill 0.12s" }} />
+                  )}
+                  <text x={cx} y={PT + chartH + 20} textAnchor="middle" fontSize={9.5}
+                    fontWeight={isCur ? "600" : "400"} fill={isCur ? "#1a6b48" : isHov ? "#4b5563" : "#9ca3af"}
+                    fontFamily="system-ui" style={{ transition: "fill 0.1s" }}>
+                    {d.label}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+
+          {hovered !== null && data[hovered] && data[hovered].total > 0 && (() => {
+            const d = data[hovered];
+            const leftPct = ((PL + hovered * colW + colW / 2) / W) * 100;
+            return (
+              <div style={{ position: "absolute", top: "12px", left: `${leftPct}%`, transform: "translateX(-50%) translateY(0)", pointerEvents: "none", zIndex: 10 }}>
+                <div className="bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-white text-center whitespace-nowrap"
+                  style={{ boxShadow: "0 4px 16px rgba(0,0,0,0.25)" }}>
+                  <div className="text-[11px] text-gray-400 mb-0.5">{d.label}</div>
+                  <div className="text-[14px] font-bold">{fmtFull(d.total)}</div>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+    </ChartCard>
+  );
+}
+
+// ── Collection rate line chart ────────────────────────────────────────────────
+
+function CollectionRateChart({
+  data, loading, kpiValue, kpiLabel, rangeLabel,
+}: {
+  data: { label: string; rate: number; isCurrent?: boolean }[];
+  loading: boolean; kpiValue: string; kpiLabel: string; rangeLabel: string;
+}) {
+  const [hovered, setHovered] = useState<number | null>(null);
+  const W = 420; const H = 240; const PL = 46; const PR = 12; const PT = 12; const PB = 30;
+  const chartW = W - PL - PR; const chartH = H - PT - PB;
+  const n = data.length;
+  const colW = n > 0 ? chartW / n : chartW;
+
+  const completedRates = data.filter((d) => !d.isCurrent && d.rate > 0).map((d) => d.rate);
+  const minRate = completedRates.length > 0 ? Math.min(...completedRates) : 0;
+  const maxRate = completedRates.length > 0 ? Math.max(...completedRates) : 2;
+  const rateRange = Math.max(maxRate - minRate, 0.1);
+  const ratePad = rateRange * 0.35;
+  const rateMin = Math.max(0, minRate - ratePad);
+  const rateMax = maxRate + ratePad;
+  const rateStep = (rateMax - rateMin) / 4;
+  const rateTicks = Array.from({ length: 4 }, (_, i) => rateMin + rateStep * (i + 1));
+
+  const lineX = (i: number) => PL + colW * i + colW / 2;
+  const lineY = (r: number) => PT + chartH - ((r - rateMin) / (rateMax - rateMin)) * chartH;
+
+  const validPoints = data
+    .map((d, i) => ({ x: lineX(i), y: lineY(d.rate), rate: d.rate, label: d.label, isCur: d.isCurrent }))
+    .filter((p) => p.rate > 0 && !p.isCur);
+
+  let linePath = "";
+  let areaPath = "";
+  if (validPoints.length > 0) {
+    linePath = validPoints.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+    const bottom = PT + chartH;
+    areaPath = `${linePath} L${validPoints[validPoints.length - 1].x.toFixed(1)},${bottom} L${validPoints[0].x.toFixed(1)},${bottom} Z`;
+  }
+
+  return (
+    <ChartCard title="Shkalla e Arkëtimit" subtitle={rangeLabel} kpiValue={kpiValue} kpiLabel={kpiLabel}>
+      {loading ? (
+        <div className="h-56 m-4 bg-gray-50 animate-pulse rounded-lg" />
+      ) : (
+        <div className="px-4 pb-4 pt-2 relative select-none" style={{ userSelect: "none" }}>
+          <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ display: "block", overflow: "visible" }}>
+            <defs>
+              <linearGradient id="rateAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#4f46e5" stopOpacity="0.14" />
+                <stop offset="100%" stopColor="#4f46e5" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+
+            {rateTicks.map((t) => {
+              const y = lineY(t);
+              return (
+                <g key={t}>
+                  <line x1={PL} y1={y} x2={W - PR} y2={y} stroke="#f3f4f6" strokeWidth={1} />
+                  <text x={PL - 7} y={y + 3.5} textAnchor="end" fontSize={9} fill="#d1d5db" fontFamily="system-ui">{t.toFixed(2)}%</text>
+                </g>
+              );
+            })}
+            <line x1={PL} y1={PT + chartH} x2={W - PR} y2={PT + chartH} stroke="#e5e7eb" strokeWidth={1} />
+
+            {areaPath && <path d={areaPath} fill="url(#rateAreaGrad)" />}
+            {linePath && <path d={linePath} fill="none" stroke="#4f46e5" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />}
+
+            {data.map((d, i) => {
+              const x = lineX(i);
+              const hasData = d.rate > 0 && !d.isCurrent;
+              const isHov = hovered === i;
+              return (
+                <g key={i} onMouseEnter={() => setHovered(i)} onMouseLeave={() => setHovered(null)} style={{ cursor: "default" }}>
+                  <rect x={PL + colW * i} y={PT} width={colW} height={chartH + PB} fill="transparent" />
+                  {hasData && (
+                    <circle cx={x} cy={lineY(d.rate)} r={isHov ? 5 : 3}
+                      fill={isHov ? "#4f46e5" : "white"} stroke="#4f46e5" strokeWidth={2}
+                      style={{ transition: "r 0.1s" }} />
+                  )}
+                  <text x={x} y={PT + chartH + 20} textAnchor="middle" fontSize={9.5}
+                    fill={isHov ? "#4b5563" : "#9ca3af"} fontFamily="system-ui" style={{ transition: "fill 0.1s" }}>
+                    {d.label}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+
+          {hovered !== null && data[hovered]?.rate > 0 && !data[hovered]?.isCurrent && (() => {
+            const d = data[hovered];
+            const cx = lineX(hovered);
+            const cy = lineY(d.rate);
+            const leftPct = (cx / W) * 100;
+            const topPct  = (cy / H) * 100;
+            return (
+              <div style={{ position: "absolute", top: `${topPct}%`, left: `${leftPct}%`, transform: "translate(-50%, -100%) translateY(-10px)", pointerEvents: "none", zIndex: 10 }}>
+                <div className="bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-white text-center whitespace-nowrap"
+                  style={{ boxShadow: "0 4px 16px rgba(0,0,0,0.25)" }}>
+                  <div className="text-[11px] text-gray-400 mb-0.5">{d.label}</div>
+                  <div className="text-[14px] font-bold text-indigo-300">{d.rate.toFixed(2)}%</div>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+    </ChartCard>
+  );
+}
+
+// ── Cases by collection phase (horizontal bars) ───────────────────────────────
+
+function PhaseChart({ data, total, loading }: { data: { status: string; count: number }[]; total: number; loading: boolean }) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const sorted = [...data].sort((a, b) => b.count - a.count);
+  const maxCount = sorted[0]?.count ?? 1;
+
+  return (
+    <ChartCard
+      title="Klientë sipas Fazës"
+      subtitle={`Portofoli aktiv · ${new Date().toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })}`}
+      kpiValue={loading ? "—" : total.toLocaleString()}
+      kpiLabel="klientë aktiv"
+    >
+      {loading ? (
+        <div className="p-5 space-y-4">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-3">
+              <div className="h-3 bg-gray-100 animate-pulse rounded shrink-0" style={{ width: 100 }} />
+              <div className="flex-1 h-5 bg-gray-100 animate-pulse rounded" />
+              <div className="h-3 w-20 bg-gray-100 animate-pulse rounded shrink-0" />
+            </div>
+          ))}
+        </div>
+      ) : sorted.length === 0 ? (
+        <div className="py-10 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>
+      ) : (
+        <div className="px-5 py-4 space-y-2.5">
+          {sorted.map((r) => {
+            const pct = total > 0 ? (r.count / total) * 100 : 0;
+            const barPct = maxCount > 0 ? (r.count / maxCount) * 100 : 0;
+            const color = (r.status && PHASE_COLORS[r.status]) ?? "#9ca3af";
+            const label = (r.status && PHASE_LABEL[r.status]) ?? (r.status || "Pa Fazë");
+            const key = r.status ?? "__null__";
+            const isHov = hovered === key;
+
+            return (
+              <div key={key} className="flex items-center gap-3 rounded-lg transition-colors"
+                onMouseEnter={() => setHovered(key)} onMouseLeave={() => setHovered(null)}
+                style={{ cursor: "default" }}>
+                <div className="text-[11.5px] text-gray-600 shrink-0 truncate text-right"
+                  style={{ width: 108, fontWeight: isHov ? 500 : 400, color: isHov ? "#374151" : "#6b7280", transition: "color 0.1s" }}>
+                  {label}
+                </div>
+                <div className="flex-1 relative h-5 overflow-hidden rounded-sm bg-gray-100">
+                  <div className="h-full rounded-sm transition-all duration-500"
+                    style={{ width: `${barPct}%`, backgroundColor: color, opacity: isHov ? 1 : 0.8 }} />
+                </div>
+                <div className="shrink-0 flex items-center gap-2 tabular">
+                  <span className="text-[12.5px] font-semibold text-gray-900" style={{ minWidth: 44, textAlign: "right" }}>{r.count.toLocaleString()}</span>
+                  <span className="text-[11px] text-gray-400" style={{ minWidth: 36, textAlign: "right" }}>{pct.toFixed(1)}%</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </ChartCard>
+  );
+}
+
+// ── Outstanding by institution (horizontal bars) ──────────────────────────────
+
+function InstitutionChart({ data, totalOutstanding, loading }: {
+  data: { institutionId: string; name: string; shortName: string; outstanding: number }[];
+  totalOutstanding: number; loading: boolean;
+}) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const maxVal = data[0]?.outstanding ?? 1;
+
+  return (
+    <ChartCard
+      title="Borxhi sipas Institucionit"
+      subtitle={`Ekspozimi i portofolit · ${new Date().toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })}`}
+      kpiValue={loading ? "—" : fmtShort(totalOutstanding)}
+      kpiLabel="total"
+    >
+      {loading ? (
+        <div className="p-5 space-y-4">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-3">
+              <div className="h-3 bg-gray-100 animate-pulse rounded shrink-0" style={{ width: 100 }} />
+              <div className="flex-1 h-5 bg-gray-100 animate-pulse rounded" />
+              <div className="h-3 w-16 bg-gray-100 animate-pulse rounded shrink-0" />
+            </div>
+          ))}
+        </div>
+      ) : data.length === 0 ? (
+        <div className="py-10 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>
+      ) : (
+        <div className="overflow-y-auto" style={{ maxHeight: 320 }}>
+          <div className="px-5 py-4 space-y-2.5">
+            {data.map((r) => {
+              const pct = totalOutstanding > 0 ? (r.outstanding / totalOutstanding) * 100 : 0;
+              const barPct = maxVal > 0 ? (r.outstanding / maxVal) * 100 : 0;
+              const isHov = hovered === r.institutionId;
+              return (
+                <div key={r.institutionId} className="flex items-center gap-3 rounded-lg transition-colors"
+                  onMouseEnter={() => setHovered(r.institutionId)} onMouseLeave={() => setHovered(null)}
+                  style={{ cursor: "default" }}>
+                  <div className="text-[11.5px] text-gray-600 shrink-0 truncate text-right"
+                    style={{ width: 108, fontWeight: isHov ? 500 : 400, color: isHov ? "#374151" : "#6b7280", transition: "color 0.1s" }}>
+                    {r.shortName || r.name}
+                  </div>
+                  <div className="flex-1 relative h-5 overflow-hidden rounded-sm bg-gray-100">
+                    <div className="h-full rounded-sm transition-all duration-500"
+                      style={{ width: `${barPct}%`, backgroundColor: isHov ? "#4f46e5" : "#6366f1" }} />
+                  </div>
+                  <div className="shrink-0 flex items-center gap-2 tabular">
+                    <span className="text-[12.5px] font-semibold text-gray-900" style={{ minWidth: 52, textAlign: "right" }}>{fmtShort(r.outstanding)}</span>
+                    <span className="text-[11px] text-gray-400" style={{ minWidth: 32, textAlign: "right" }}>{pct.toFixed(1)}%</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </ChartCard>
+  );
+}
+
+// ── Branch comparison (dual horizontal bars) ──────────────────────────────────
+
+function BranchComparisonChart({ data, month, year, loading, isAdmin }: {
+  data: { id: string; name: string; activeCases: number; collectionsThisMonth: number }[];
+  month: string; year: number; loading: boolean; isAdmin: boolean;
+}) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const rows = [...data].sort((a, b) => b.activeCases - a.activeCases);
+  const maxCases = Math.max(...rows.map((r) => r.activeCases), 1);
+  const maxCollections = Math.max(...rows.map((r) => r.collectionsThisMonth), 1);
+
+  const badge = !isAdmin ? (
+    <span className="text-[10px] font-medium text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full">Vetëm Admin</span>
+  ) : undefined;
+
+  return (
+    <ChartCard
+      title="Krahasimi i Degëve"
+      subtitle={`Pasqyrë e administratorit · ${month} ${year}`}
+      kpiValue={loading ? "—" : `${rows.length}`}
+      kpiLabel="degë"
+      badge={badge}
+    >
+      {loading ? (
+        <div className="p-5 space-y-5">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-6">
+              <div className="h-3 bg-gray-100 animate-pulse rounded shrink-0" style={{ width: 80 }} />
+              <div className="flex-1 h-5 bg-gray-100 animate-pulse rounded" />
+              <div className="flex-1 h-5 bg-gray-100 animate-pulse rounded" />
+            </div>
+          ))}
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="py-10 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>
+      ) : (
+        <div className="p-5">
+          {/* Column headers */}
+          <div className="grid gap-6 mb-4" style={{ gridTemplateColumns: "120px 1fr 1fr" }}>
+            <div />
+            <div className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide text-center">Klientë Aktive</div>
+            <div className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide text-center">Arkëtime</div>
+          </div>
+          <div className="space-y-3">
+            {rows.map((r) => {
+              const casesPct = maxCases > 0 ? (r.activeCases / maxCases) * 100 : 0;
+              const collPct  = maxCollections > 0 ? (r.collectionsThisMonth / maxCollections) * 100 : 0;
+              const isHov = hovered === r.id;
+              return (
+                <div key={r.id} className="grid gap-6 items-center transition-colors"
+                  style={{ gridTemplateColumns: "120px 1fr 1fr" }}
+                  onMouseEnter={() => setHovered(r.id)} onMouseLeave={() => setHovered(null)}>
+                  <div className="text-[12.5px] font-medium truncate"
+                    style={{ color: isHov ? "#111827" : "#374151", transition: "color 0.1s" }}>
+                    {r.name}
+                  </div>
+                  {/* Cases bar */}
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 relative h-5 overflow-hidden rounded-sm bg-gray-100">
+                      <div className="h-full rounded-sm transition-all duration-500"
+                        style={{ width: `${casesPct}%`, backgroundColor: isHov ? "#4f46e5" : "#6366f1" }} />
+                    </div>
+                    <span className="text-[12px] font-semibold text-gray-800 tabular shrink-0" style={{ minWidth: 44, textAlign: "right" }}>
+                      {r.activeCases.toLocaleString()}
+                    </span>
+                  </div>
+                  {/* Collections bar */}
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 relative h-5 overflow-hidden rounded-sm bg-gray-100">
+                      <div className="h-full rounded-sm transition-all duration-500"
+                        style={{ width: `${collPct}%`, backgroundColor: isHov ? "#059669" : "#10b981" }} />
+                    </div>
+                    <span className={`text-[12px] font-semibold tabular shrink-0 ${r.collectionsThisMonth > 0 ? "text-emerald-700" : "text-gray-300"}`}
+                      style={{ minWidth: 52, textAlign: "right" }}>
+                      {r.collectionsThisMonth > 0 ? fmtShort(r.collectionsThisMonth) : "—"}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </ChartCard>
+  );
 }
 
 // ── Main page ─────────────────────────────────────────────────────────────────
@@ -271,13 +516,12 @@ function timeRangeMonths(range: TimeRange): number {
 function AnalyticsPageInner() {
   const { user } = useAuth();
   const isAdmin   = user?.role === "ADMIN";
-  const isManager = user?.role === "MANAGER";
 
   const now = new Date();
   const yr  = now.getFullYear();
   const mo  = now.getMonth();
 
-  const [timeRange, setTimeRange] = useState<TimeRange>("12mo");
+  const [timeRange, setTimeRange] = useState<TimeRange>("6mo");
   const [officeFilter, setOfficeFilter] = useState("");
 
   const officeId = isAdmin ? (officeFilter || undefined) : user?.officeId ?? undefined;
@@ -294,13 +538,14 @@ function AnalyticsPageInner() {
     { revalidateOnFocus: false },
   );
 
-  // Build chart data for the selected time range
-  const chartData = useMemo(() => {
-    const monthly: { month: string; total: number; rate: number }[] = stats?.monthlyCollections ?? [];
-    const map: Record<string, { total: number; rate: number }> = {};
-    for (const m of monthly as { month: string; total: number; rate?: number }[]) map[m.month] = { total: m.total, rate: m.rate ?? 0 };
+  const nMonths = timeRangeMonths(timeRange);
+  const rangeStart = new Date(yr, mo - (nMonths - 1), 1);
+  const rangeLabel = `${MONTHS[rangeStart.getMonth()]} ${rangeStart.getFullYear()} – ${MONTHS[mo]} ${yr}`;
 
-    const nMonths = timeRangeMonths(timeRange);
+  const chartData = useMemo(() => {
+    const monthly: { month: string; total: number; rate?: number }[] = stats?.monthlyCollections ?? [];
+    const map: Record<string, { total: number; rate: number }> = {};
+    for (const m of monthly) map[m.month] = { total: m.total, rate: m.rate ?? 0 };
     const result = [];
     for (let i = nMonths - 1; i >= 0; i--) {
       const d = new Date(yr, mo - i, 1);
@@ -314,14 +559,24 @@ function AnalyticsPageInner() {
       });
     }
     return result;
-  }, [stats?.monthlyCollections, timeRange, yr, mo]);
+  }, [stats?.monthlyCollections, nMonths, yr, mo]);
+
+  // Last completed month stats (for KPI headers)
+  const prevMonthKey = `${yr}-${String(mo).padStart(2, "0")}`;
+  const prevMonthData = (stats?.monthlyCollections ?? [] as { month: string; total: number; rate?: number }[])
+    .find((m: { month: string; total: number; rate?: number }) => m.month === prevMonthKey);
+  const prevMonthTotal = prevMonthData?.total ?? 0;
+  const prevMonthRate  = prevMonthData?.rate  ?? 0;
+  const prevMonthLabel = `${MONTHS[mo === 0 ? 11 : mo - 1]} ${mo === 0 ? yr - 1 : yr}`;
 
   const phaseData: { status: string; count: number }[] = stats?.casesByStatus ?? [];
   const totalPhase = phaseData.reduce((s, r) => s + r.count, 0);
 
-  const prevMonthKey  = `${yr}-${String(mo).padStart(2, "0")}`;
-  const prevMonthData = (stats?.monthlyCollections ?? [] as { month: string; total: number; rate?: number }[]).find((m: { month: string; total: number; rate?: number }) => m.month === prevMonthKey);
-  const prevMonthTotal = prevMonthData?.total ?? 0;
+  const institutionData: { institutionId: string; name: string; shortName: string; outstanding: number }[] =
+    stats?.outstandingByInstitution ?? [];
+
+  const officeData: { id: string; name: string; activeCases: number; collectionsThisMonth: number }[] =
+    stats?.officeComparison ?? [];
 
   const currentRate = stats?.totalOutstanding
     ? ((stats.collectionsThisMonth ?? 0) / stats.totalOutstanding) * 100
@@ -335,7 +590,7 @@ function AnalyticsPageInner() {
         help={[
           { title: "Çfarë tregon kjo faqe?", body: "Pasqyrë e shëndetit të portofolit — trendet e arkëtimeve mujore, shkalla e rikuperimit dhe shpërndarjen e klientëve sipas fazave." },
           { title: "Shkalla e arkëtimit", body: "Llogaritet si shuma e arkëtuar këtë muaj pjesëtuar me borxhin total aktual. Tregon sa shpejt po rikuperohet portofoli." },
-          { title: "Grafikët", body: "Shtylla tregon shumën e arkëtuar (boshti i majtë). Vija tregon shkallën e rikuperimit (boshti i djathtë)." },
+          { title: "Grafikët", body: "Shtyllat jeshile tregojnë shumën e arkëtuar mujore. Vija blu tregon shkallën e rikuperimit." },
         ]}
       />
 
@@ -367,17 +622,17 @@ function AnalyticsPageInner() {
           )}
         </div>
 
-        {/* KPI cards */}
+        {/* KPI tiles */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <KpiCard
             label="Arkëtuar Muajin e Kaluar"
             value={loading ? "—" : fmtShort(prevMonthTotal)}
-            sub={MONTHS[mo === 0 ? 11 : mo - 1] + " " + (mo === 0 ? yr - 1 : yr)}
+            sub={prevMonthLabel}
             loading={loading}
           />
           <KpiCard
             label="Shkalla e Arkëtimit"
-            value={loading ? "—" : `${currentRate.toFixed(3)}%`}
+            value={loading ? "—" : `${currentRate.toFixed(2)}%`}
             sub={`Këtë muaj · ${MONTHS[mo]} ${yr}`}
             loading={loading}
           />
@@ -395,168 +650,46 @@ function AnalyticsPageInner() {
           />
         </div>
 
-        {/* Outstanding by institution + office comparison */}
+        {/* Monthly collections + Collection rate */}
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+          <div className="lg:col-span-3">
+            <MonthlyCollectionsChart
+              data={chartData}
+              loading={loading}
+              kpiValue={loading ? "—" : fmtFull(prevMonthTotal)}
+              kpiLabel={`në ${prevMonthLabel}`}
+              rangeLabel={rangeLabel}
+            />
+          </div>
+          <div className="lg:col-span-2">
+            <CollectionRateChart
+              data={chartData}
+              loading={loading}
+              kpiValue={loading ? "—" : `${prevMonthRate.toFixed(2)}%`}
+              kpiLabel={`në ${prevMonthLabel}`}
+              rangeLabel="Rikuperim ndaj borxhit fillestar"
+            />
+          </div>
+        </div>
+
+        {/* Phase breakdown + Institution outstanding */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-
-          {/* Outstanding by institution */}
-          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-            <div className="px-5 pt-4 pb-3 border-b border-gray-100">
-              <h3 className="text-[13px] font-semibold text-gray-900">Borxhi sipas Institucionit</h3>
-              <p className="text-[11.5px] text-gray-400 mt-0.5">
-                {loading ? "—" : `${fmtShort(stats?.totalOutstanding ?? 0)} total · ${new Date().toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })}`}
-              </p>
-            </div>
-            <div className="py-2">
-              {loading ? (
-                <div className="p-5 space-y-3">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <div key={i} className="flex items-center gap-3">
-                      <div className="h-2.5 w-24 bg-gray-100 animate-pulse rounded" />
-                      <div className="flex-1 h-2 bg-gray-100 animate-pulse rounded-full" />
-                      <div className="h-2.5 w-16 bg-gray-100 animate-pulse rounded" />
-                    </div>
-                  ))}
-                </div>
-              ) : !stats?.outstandingByInstitution?.length ? (
-                <div className="py-8 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>
-              ) : (() => {
-                const rows: { institutionId: string; name: string; shortName: string; outstanding: number }[] = stats.outstandingByInstitution;
-                const maxVal = rows[0]?.outstanding ?? 1;
-                return (
-                  <div className="space-y-0">
-                    {rows.map((r) => {
-                      const pct = maxVal > 0 ? (r.outstanding / maxVal) * 100 : 0;
-                      const share = (stats.totalOutstanding ?? 0) > 0 ? (r.outstanding / (stats.totalOutstanding ?? 1)) * 100 : 0;
-                      return (
-                        <div key={r.institutionId} className="grid items-center px-5 py-2.5 hover:bg-gray-50 transition-colors gap-x-3"
-                          style={{ gridTemplateColumns: "7rem 1fr auto auto" }}>
-                          <span className="text-[12px] font-medium text-gray-700 truncate">{r.shortName || r.name}</span>
-                          <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                            <div className="h-full bg-indigo-400 rounded-full transition-all duration-700" style={{ width: `${pct}%` }} />
-                          </div>
-                          <span className="text-[12.5px] font-semibold text-gray-900 tabular text-right">{fmtShort(r.outstanding)}</span>
-                          <span className="text-[11px] text-gray-400 tabular text-right w-10">{share.toFixed(1)}%</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })()}
-            </div>
-          </div>
-
-          {/* Office comparison */}
-          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-            <div className="px-5 pt-4 pb-3 border-b border-gray-100 flex items-center justify-between">
-              <div>
-                <h3 className="text-[13px] font-semibold text-gray-900">Krahasimi i Zyrave</h3>
-                <p className="text-[11.5px] text-gray-400 mt-0.5">Klientë aktive dhe arkëtime {MONTHS[mo]} {yr}</p>
-              </div>
-              {!isAdmin && <span className="text-[10px] font-medium text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full">Vetëm Admin</span>}
-            </div>
-            <div className="py-2">
-              {loading ? (
-                <div className="p-5 space-y-3">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <div key={i} className="flex items-center gap-3">
-                      <div className="h-2.5 w-20 bg-gray-100 animate-pulse rounded" />
-                      <div className="flex-1 h-2 bg-gray-100 animate-pulse rounded-full" />
-                      <div className="h-2.5 w-14 bg-gray-100 animate-pulse rounded" />
-                    </div>
-                  ))}
-                </div>
-              ) : !stats?.officeComparison?.length ? (
-                <div className="py-8 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>
-              ) : (() => {
-                const rows: { id: string; name: string; activeCases: number; collectionsThisMonth: number }[] = stats.officeComparison;
-                const maxCases = Math.max(...rows.map(r => r.activeCases), 1);
-                const maxColl = Math.max(...rows.map(r => r.collectionsThisMonth), 1);
-                return (
-                  <div>
-                    <div className="grid px-5 pb-2 border-b border-gray-100 gap-x-3 text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide"
-                      style={{ gridTemplateColumns: "6rem 1fr auto 1fr auto" }}>
-                      <span>Zyra</span>
-                      <span>Klientë</span><span className="text-right">Nr</span>
-                      <span>Arkëtime</span><span className="text-right">Shuma</span>
-                    </div>
-                    {rows.map((r) => (
-                      <div key={r.id} className="grid items-center px-5 py-2.5 hover:bg-gray-50 transition-colors gap-x-3"
-                        style={{ gridTemplateColumns: "6rem 1fr auto 1fr auto" }}>
-                        <span className="text-[12px] font-medium text-gray-700 truncate">{r.name}</span>
-                        <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                          <div className="h-full bg-indigo-300 rounded-full transition-all duration-700" style={{ width: `${(r.activeCases / maxCases) * 100}%` }} />
-                        </div>
-                        <span className="text-[12px] font-semibold text-gray-800 tabular text-right">{r.activeCases.toLocaleString()}</span>
-                        <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                          <div className="h-full bg-emerald-400 rounded-full transition-all duration-700" style={{ width: `${maxColl > 0 ? (r.collectionsThisMonth / maxColl) * 100 : 0}%` }} />
-                        </div>
-                        <span className="text-[12px] font-semibold text-emerald-700 tabular text-right">{fmtShort(r.collectionsThisMonth)}</span>
-                      </div>
-                    ))}
-                  </div>
-                );
-              })()}
-            </div>
-          </div>
+          <PhaseChart data={phaseData} total={totalPhase} loading={loading} />
+          <InstitutionChart
+            data={institutionData}
+            totalOutstanding={stats?.totalOutstanding ?? 0}
+            loading={loading}
+          />
         </div>
 
-        {/* Main chart + phase distribution */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-
-          {/* Dual chart */}
-          <div className="lg:col-span-2 bg-white rounded-xl border border-gray-200 overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-            <div className="px-5 pt-4 pb-3 border-b border-gray-100 flex items-center justify-between">
-              <div>
-                <h3 className="text-[13px] font-semibold text-gray-900">Arkëtimet dhe Shkalla e Rikuperimit</h3>
-                <p className="text-[11.5px] text-gray-400 mt-0.5">Rezultate mujore deri në {MONTHS[mo]} {yr}</p>
-              </div>
-              <div className="flex items-center gap-4 text-[11px] text-gray-500">
-                <div className="flex items-center gap-1.5">
-                  <div className="w-2.5 h-2.5 rounded bg-indigo-200" />
-                  <span>Arkëtuar (€)</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <div className="w-6 h-0.5 bg-indigo-400 rounded" />
-                  <span>Shkalla (%)</span>
-                </div>
-              </div>
-            </div>
-            <div className="px-4 pb-4 pt-2">
-              {loading ? (
-                <div className="h-64 bg-gray-50 animate-pulse rounded-lg" />
-              ) : (
-                <DualChart data={chartData} />
-              )}
-            </div>
-          </div>
-
-          {/* Cases by phase */}
-          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-            <div className="px-5 pt-4 pb-3 border-b border-gray-100">
-              <h3 className="text-[13px] font-semibold text-gray-900">Sipas Fazës</h3>
-              <p className="text-[11.5px] text-gray-400 mt-0.5">
-                {loading ? "—" : totalPhase.toLocaleString()} klientë aktiv · {new Date().toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })}
-              </p>
-            </div>
-            {loading ? (
-              <div className="p-5 space-y-3">
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <div key={i} className="flex items-center gap-3">
-                    <div className="h-3 bg-gray-100 animate-pulse rounded flex-1" style={{ width: `${50 + i * 7}%` }} />
-                    <div className="h-3 w-10 bg-gray-100 animate-pulse rounded" />
-                    <div className="h-3 w-10 bg-gray-100 animate-pulse rounded" />
-                  </div>
-                ))}
-              </div>
-            ) : phaseData.length === 0 ? (
-              <div className="py-8 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>
-            ) : (
-              <div className="py-2">
-                <PhaseTable data={phaseData} total={totalPhase} />
-              </div>
-            )}
-          </div>
-        </div>
+        {/* Branch comparison */}
+        <BranchComparisonChart
+          data={officeData}
+          month={MONTHS[mo]}
+          year={yr}
+          loading={loading}
+          isAdmin={isAdmin}
+        />
 
       </div>
     </div>

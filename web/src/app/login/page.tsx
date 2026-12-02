@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { auth } from "@/lib/api";
 
@@ -72,6 +72,15 @@ export default function LoginPage() {
   const [mfaPending, setMfaPending] = useState(false);
   const [pendingToken, setPendingToken] = useState("");
   const [totpToken, setTotpToken] = useState("");
+
+  // Show a message when the session expired and auto-redirected here
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("reason") === "session") {
+      setError("Sesioni juaj ka skaduar ose llogaria është joaktive. Ju lutem hyni përsëri.");
+      window.history.replaceState({}, "", "/login");
+    }
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

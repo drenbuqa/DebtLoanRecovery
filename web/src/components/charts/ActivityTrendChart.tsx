@@ -99,9 +99,9 @@ export function ActivityTrendChart({
       >
         <defs>
           <linearGradient id="actFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#7c3aed" stopOpacity="0.18" />
-            <stop offset="75%" stopColor="#7c3aed" stopOpacity="0.04" />
-            <stop offset="100%" stopColor="#7c3aed" stopOpacity="0" />
+            <stop offset="0%" stopColor="#4f46e5" stopOpacity="0.14" />
+            <stop offset="75%" stopColor="#4f46e5" stopOpacity="0.03" />
+            <stop offset="100%" stopColor="#4f46e5" stopOpacity="0" />
           </linearGradient>
           {/* Clip to chart area — prevents bezier overshoot below x-axis */}
           <clipPath id="chartClip">
@@ -137,7 +137,7 @@ export function ActivityTrendChart({
           <path
             d={smoothPath(pts)}
             fill="none"
-            stroke="#7c3aed"
+            stroke="#4f46e5"
             strokeWidth={2.2}
             strokeLinejoin="round"
             strokeLinecap="round"
@@ -158,8 +158,8 @@ export function ActivityTrendChart({
           const [cx, cy] = pts[hovered];
           return (
             <>
-              <circle cx={cx} cy={cy} r={9} fill="#7c3aed" fillOpacity={0.12} />
-              <circle cx={cx} cy={cy} r={5} fill="#7c3aed" />
+              <circle cx={cx} cy={cy} r={9} fill="#4f46e5" fillOpacity={0.12} />
+              <circle cx={cx} cy={cy} r={5} fill="#4f46e5" />
               <circle cx={cx} cy={cy} r={2.5} fill="white" />
             </>
           );
@@ -184,7 +184,7 @@ export function ActivityTrendChart({
                 <text
                   x={cx} y={baseY + 18}
                   textAnchor="middle" fontSize={9.5}
-                  fill={hovered === i ? "#6d28d9" : "#94a3b8"}
+                  fill={hovered === i ? "#4338ca" : "#94a3b8"}
                   fontFamily="system-ui"
                   fontWeight={hovered === i ? "600" : "400"}
                   style={{ transition: "fill 0.1s" }}
@@ -232,7 +232,7 @@ export function ActivityTrendChart({
               {/* Breakdown */}
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-violet-400 inline-block" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 inline-block" />
                   <span className="text-[11px] text-slate-300 tabular">{b.calls}</span>
                   <span className="text-[10px] text-slate-500">tel</span>
                 </div>

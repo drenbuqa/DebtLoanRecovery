@@ -59,7 +59,7 @@ async function req<T>(path: string, opts: RequestInit = {}, _retry = true): Prom
       await tryRefresh();
       return req<T>(path, opts, false);
     }
-    if (typeof window !== 'undefined') window.location.href = '/login';
+    if (typeof window !== 'undefined') window.location.href = '/login?reason=session';
     throw new Error('Unauthorized');
   }
 

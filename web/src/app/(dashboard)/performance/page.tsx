@@ -22,8 +22,37 @@ function fmtShort(v: number) {
   return `€${v}`;
 }
 
-function initials(name: string) {
-  return name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase();
+function shortName(full: string) {
+  const parts = full.trim().split(" ");
+  return parts[0] + (parts[1] ? ` ${parts[1][0]}.` : "");
+}
+
+// ── Shared chart card ─────────────────────────────────────────────────────────
+
+function ChartCard({
+  title, subtitle, kpiValue, kpiLabel, children, className = "",
+}: {
+  title: string; subtitle?: string; kpiValue?: string; kpiLabel?: string;
+  children: React.ReactNode; className?: string;
+}) {
+  return (
+    <div className={`bg-white rounded-xl border border-gray-200 overflow-hidden ${className}`}
+      style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+      <div className="px-5 pt-4 pb-3 border-b border-gray-100 flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h3 className="text-[13px] font-semibold text-gray-900">{title}</h3>
+          {subtitle && <p className="text-[11.5px] text-gray-400 mt-0.5">{subtitle}</p>}
+        </div>
+        {kpiValue && (
+          <div className="text-right shrink-0">
+            <div className="text-[17px] font-bold text-gray-900 leading-tight">{kpiValue}</div>
+            {kpiLabel && <div className="text-[11px] text-gray-400 mt-0.5">{kpiLabel}</div>}
+          </div>
+        )}
+      </div>
+      {children}
+    </div>
+  );
 }
 
 // ── KPI card ──────────────────────────────────────────────────────────────────
@@ -51,17 +80,17 @@ function KpiCard({ label, value, sub, loading }: { label: string; value: string;
 
 // ── Officer Leaderboard ───────────────────────────────────────────────────────
 
-function Leaderboard({ officers, role, loading }: {
-  officers: any[]; role: "primary" | "secondary"; loading: boolean;
+function Leaderboard({ officers, role, loading, totalCollected }: {
+  officers: any[]; role: "primary" | "secondary"; loading: boolean; totalCollected: number;
 }) {
+  const [hovered, setHovered] = useState<string | null>(null);
   const rows = [...officers]
     .map((o) => ({
-      id: o.id ?? o.officer?.id,
+      id: o.id ?? o.officer?.id ?? Math.random().toString(),
       name: o.fullName ?? o.officer?.fullName ?? "—",
       office: o.office?.name ?? o.officer?.office?.name ?? "—",
-      collected: (o[role]?.collectedAmount ?? 0),
-      cases: (o[role]?.activeCases ?? 0),
-      calls: (o[role]?.calls ?? 0),
+      collected: o[role]?.collectedAmount ?? 0,
+      cases: o[role]?.activeCases ?? 0,
     }))
     .sort((a, b) => b.collected - a.collected)
     .slice(0, 10);
@@ -70,60 +99,71 @@ function Leaderboard({ officers, role, loading }: {
 
   if (loading) {
     return (
-      <div className="divide-y divide-gray-50">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="flex items-center gap-3 px-5 py-3">
-            <div className="w-6 h-6 rounded-full bg-gray-100 animate-pulse shrink-0" />
-            <div className="w-7 h-7 rounded-full bg-gray-100 animate-pulse shrink-0" />
-            <div className="flex-1 space-y-1.5">
-              <div className="h-2.5 bg-gray-100 animate-pulse rounded" style={{ width: `${50 + i * 10}%` }} />
-              <div className="h-1.5 bg-gray-100 animate-pulse rounded-full" style={{ width: `${80 - i * 10}%` }} />
+      <ChartCard title="Klasifikimi i Oficerëve" subtitle="Sipas shumës së arkëtuar">
+        <div className="divide-y divide-gray-50">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-4 px-5 py-3.5">
+              <div className="w-5 h-4 bg-gray-100 animate-pulse rounded shrink-0" />
+              <div className="flex-1 space-y-2">
+                <div className="h-3 bg-gray-100 animate-pulse rounded" style={{ width: `${50 + i * 7}%` }} />
+                <div className="h-2 bg-gray-100 animate-pulse rounded-full" style={{ width: `${80 - i * 8}%` }} />
+              </div>
+              <div className="w-14 h-4 bg-gray-100 animate-pulse rounded" />
             </div>
-            <div className="w-16 h-4 bg-gray-100 animate-pulse rounded" />
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      </ChartCard>
     );
   }
 
   if (rows.length === 0) {
-    return <div className="py-8 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna për periudhën e zgjedhur</div>;
+    return (
+      <ChartCard title="Klasifikimi i Oficerëve" subtitle="Sipas shumës së arkëtuar">
+        <div className="py-10 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna për periudhën e zgjedhur</div>
+      </ChartCard>
+    );
   }
 
   return (
-    <div className="divide-y divide-gray-50 overflow-y-auto" style={{ maxHeight: 480 }}>
-      {rows.map((o, idx) => {
-        const pct = maxCollected > 0 ? (o.collected / maxCollected) * 100 : 0;
-        const medal = idx === 0 ? "bg-amber-100 text-amber-700"
-          : idx === 1 ? "bg-gray-200 text-gray-600"
-          : idx === 2 ? "bg-orange-100 text-orange-600"
-          : "bg-gray-100 text-gray-500";
-        return (
-          <div key={o.id ?? idx} className="flex items-center gap-3 px-5 py-2.5 hover:bg-gray-50 transition-colors">
-            <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold ${medal}`}>
-              {idx + 1}
-            </div>
-            <div className="w-8 h-8 rounded-full bg-indigo-50 flex items-center justify-center shrink-0">
-              <span className="text-indigo-600 text-[10px] font-semibold">{initials(o.name)}</span>
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-[13px] font-medium text-gray-900 truncate">{o.name}</div>
-              <div className="mt-1 flex items-center gap-2">
-                <div className="flex-1 h-1 bg-gray-100 rounded-full overflow-hidden" style={{ maxWidth: 120 }}>
-                  <div className="h-full bg-emerald-400 rounded-full transition-all duration-700"
-                    style={{ width: `${pct}%` }} />
+    <ChartCard
+      title="Klasifikimi i Oficerëve"
+      subtitle="Renditur sipas arkëtimeve mujore"
+      kpiValue={fmtShort(totalCollected)}
+      kpiLabel="total i arkëtuar"
+    >
+      <div className="divide-y divide-gray-50 overflow-y-auto" style={{ maxHeight: 460 }}>
+        {rows.map((o, idx) => {
+          const pct = maxCollected > 0 ? (o.collected / maxCollected) * 100 : 0;
+          const isFirst = idx === 0;
+          const isHov = hovered === o.id;
+          return (
+            <div key={o.id}
+              className="flex items-center gap-4 px-5 py-3.5 transition-colors"
+              style={{ background: isHov ? "#f9fafb" : "white" }}
+              onMouseEnter={() => setHovered(o.id)}
+              onMouseLeave={() => setHovered(null)}>
+              <div className="text-[13px] font-bold w-5 text-center shrink-0 tabular"
+                style={{ color: isFirst ? "#059669" : "#d1d5db" }}>
+                {idx + 1}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-[13px] font-medium text-gray-900 mb-1.5">{o.name}</div>
+                <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+                  <div className="h-full rounded-full transition-all duration-700"
+                    style={{ width: `${pct}%`, backgroundColor: isFirst ? "#059669" : "#10b981" }} />
                 </div>
-                <span className="text-[10.5px] text-gray-400">{o.calls} kontakte · {o.cases} klientë</span>
+              </div>
+              <div className="text-right shrink-0">
+                <div className="text-[13px] font-bold tabular" style={{ color: isFirst ? "#059669" : "#374151" }}>
+                  {fmtShort(o.collected)}
+                </div>
+                <div className="text-[10px] text-gray-400 mt-0.5">{o.office}</div>
               </div>
             </div>
-            <div className="text-right shrink-0">
-              <div className="text-[13px] font-bold text-emerald-700 tabular">{fmtShort(o.collected)}</div>
-              <div className="text-[10px] text-gray-400">{o.office}</div>
-            </div>
-          </div>
-        );
-      })}
-    </div>
+          );
+        })}
+      </div>
+    </ChartCard>
   );
 }
 
@@ -132,171 +172,201 @@ function Leaderboard({ officers, role, loading }: {
 const ACT_TYPES = [
   { key: "calls",    label: "Telefonata",  color: "#6366f1" },
   { key: "visits",   label: "Vizita",      color: "#10b981" },
-  { key: "meetings", label: "Takime",      color: "#3b82f6" },
-  { key: "sms",      label: "SMS",         color: "#f59e0b" },
-  { key: "letters",  label: "Letra",       color: "#f97316" },
+  { key: "meetings", label: "Takime",      color: "#a78bfa" },
+  { key: "sms",      label: "SMS",         color: "#94a3b8" },
+  { key: "letters",  label: "Letra",       color: "#374151" },
   { key: "legal",    label: "Juridike",    color: "#7c3aed" },
 ] as const;
 
-function ActivityBreakdownChart({ data, loading }: {
+function ActivityBreakdownChart({ data, loading, totalActivities }: {
   data: { id: string; fullName: string; calls: number; visits: number; meetings: number; sms: number; letters: number; legal: number; total: number }[];
-  loading: boolean;
+  loading: boolean; totalActivities: number;
 }) {
+  const [hovered, setHovered] = useState<string | null>(null);
   const rows = [...data].sort((a, b) => b.total - a.total).slice(0, 10);
   const maxTotal = rows[0]?.total ?? 1;
 
   if (loading) {
     return (
-      <div className="space-y-3 px-5 py-3">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="flex items-center gap-3">
-            <div className="h-3 bg-gray-100 animate-pulse rounded w-28 shrink-0" />
-            <div className="flex-1 h-5 bg-gray-100 animate-pulse rounded" style={{ width: `${80 - i * 10}%` }} />
-            <div className="w-8 h-3 bg-gray-100 animate-pulse rounded" />
-          </div>
-        ))}
-      </div>
+      <ChartCard title="Aktivitete sipas Oficerit dhe Tipit" subtitle="Shpërndarje e llojeve të aktiviteteve">
+        <div className="space-y-4 px-5 py-4">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-4">
+              <div className="h-3 bg-gray-100 animate-pulse rounded shrink-0" style={{ width: 100 }} />
+              <div className="flex-1 h-6 bg-gray-100 animate-pulse rounded" style={{ width: `${80 - i * 10}%` }} />
+              <div className="w-8 h-3 bg-gray-100 animate-pulse rounded shrink-0" />
+            </div>
+          ))}
+        </div>
+      </ChartCard>
     );
   }
 
   if (rows.length === 0) {
-    return <div className="py-8 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>;
+    return (
+      <ChartCard title="Aktivitete sipas Oficerit dhe Tipit" subtitle="Shpërndarje e llojeve të aktiviteteve">
+        <div className="py-10 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>
+      </ChartCard>
+    );
   }
 
   return (
-    <div className="px-5 py-3 space-y-2.5">
-      {rows.map((o) => {
-        const totalW = maxTotal > 0 ? (o.total / maxTotal) * 100 : 0;
-        let offset = 0;
-        const segments = ACT_TYPES.map(({ key, color }) => {
-          const val = o[key] ?? 0;
-          const pct = o.total > 0 ? (val / o.total) * 100 : 0;
-          const seg = { key, color, pct, offset, val };
-          offset += pct;
-          return seg;
-        }).filter((s) => s.val > 0);
+    <ChartCard
+      title="Aktivitete sipas Oficerit dhe Tipit"
+      subtitle="Veprime të regjistruara sipas oficerit"
+      kpiValue={totalActivities.toLocaleString()}
+      kpiLabel="aktivitete gjithsej"
+    >
+      <div className="px-5 py-4 space-y-3">
+        {rows.map((o) => {
+          const totalW = maxTotal > 0 ? (o.total / maxTotal) * 100 : 0;
+          const isHov = hovered === o.id;
+          let offset = 0;
+          const segments = ACT_TYPES.map(({ key, color }) => {
+            const val = o[key] ?? 0;
+            const pct = o.total > 0 ? (val / o.total) * 100 : 0;
+            const seg = { key, color, pct, offset, val };
+            offset += pct;
+            return seg;
+          }).filter((s) => s.val > 0);
 
-        return (
-          <div key={o.id} className="flex items-center gap-3">
-            <div className="text-[12px] font-medium text-gray-700 truncate shrink-0" style={{ width: 110 }}>
-              {o.fullName.split(" ")[0]}
-            </div>
-            <div className="flex-1 relative h-5 group" style={{ maxWidth: 300 }}>
-              {/* Background bar (shows full range) */}
-              <div className="absolute inset-0 h-5 bg-gray-100 rounded-full overflow-hidden">
-                <div className="relative h-full rounded-full overflow-hidden"
-                  style={{ width: `${totalW}%`, transition: "width 0.6s ease" }}>
-                  {segments.map((s) => (
-                    <div key={s.key} className="absolute top-0 bottom-0"
-                      style={{ left: `${s.offset}%`, width: `${s.pct}%`, backgroundColor: s.color }} />
-                  ))}
-                </div>
+          return (
+            <div key={o.id} className="flex items-center gap-4"
+              onMouseEnter={() => setHovered(o.id)} onMouseLeave={() => setHovered(null)}>
+              <div className="text-[12px] font-medium shrink-0 truncate"
+                style={{ width: 100, color: isHov ? "#111827" : "#374151", transition: "color 0.1s" }}>
+                {shortName(o.fullName)}
               </div>
-              {/* Tooltip on hover */}
-              <div className="absolute left-0 top-7 z-10 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                <div className="bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-white text-[11px] whitespace-nowrap"
-                  style={{ boxShadow: "0 4px 12px rgba(0,0,0,0.3)" }}>
-                  {segments.map((s) => (
-                    <div key={s.key} className="flex items-center gap-1.5">
-                      <div className="w-2 h-2 rounded-sm shrink-0" style={{ backgroundColor: s.color }} />
-                      <span className="text-gray-300">{ACT_TYPES.find((t) => t.key === s.key)?.label}:</span>
-                      <span className="font-semibold">{s.val}</span>
+              <div className="flex-1 relative group">
+                <div className="h-6 bg-gray-100 rounded overflow-hidden">
+                  <div className="relative h-full overflow-hidden rounded transition-all duration-500"
+                    style={{ width: `${totalW}%` }}>
+                    {segments.map((s) => (
+                      <div key={s.key} className="absolute top-0 bottom-0"
+                        style={{ left: `${s.offset}%`, width: `${s.pct}%`, backgroundColor: s.color }} />
+                    ))}
+                  </div>
+                </div>
+                {/* Hover tooltip */}
+                {isHov && segments.length > 0 && (
+                  <div className="absolute left-0 top-8 z-20 pointer-events-none">
+                    <div className="bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-white whitespace-nowrap"
+                      style={{ boxShadow: "0 4px 12px rgba(0,0,0,0.3)" }}>
+                      {segments.map((s) => (
+                        <div key={s.key} className="flex items-center gap-2 py-0.5">
+                          <div className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: s.color }} />
+                          <span className="text-[11px] text-gray-300">{ACT_TYPES.find((t) => t.key === s.key)?.label}:</span>
+                          <span className="text-[11px] font-semibold">{s.val}</span>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
+                  </div>
+                )}
               </div>
+              <span className="text-[12.5px] font-semibold text-gray-700 tabular w-10 text-right shrink-0">{o.total}</span>
             </div>
-            <span className="text-[12px] font-semibold text-gray-700 tabular w-8 text-right shrink-0">{o.total}</span>
-          </div>
-        );
-      })}
-      {/* Legend */}
-      <div className="flex flex-wrap gap-x-4 gap-y-1 pt-2 border-t border-gray-100">
-        {ACT_TYPES.map(({ key, label, color }) => (
-          <div key={key} className="flex items-center gap-1.5">
-            <div className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: color }} />
-            <span className="text-[11px] text-gray-500">{label}</span>
-          </div>
-        ))}
+          );
+        })}
+
+        {/* Legend */}
+        <div className="flex flex-wrap gap-x-5 gap-y-1.5 pt-3 border-t border-gray-100">
+          {ACT_TYPES.map(({ key, label, color }) => (
+            <div key={key} className="flex items-center gap-1.5">
+              <div className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: color }} />
+              <span className="text-[11px] text-gray-500">{label}</span>
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
+    </ChartCard>
   );
 }
 
-// ── Promise fulfillment table ─────────────────────────────────────────────────
+// ── Promise fulfillment (stacked bars) ────────────────────────────────────────
 
-function PromiseFulfillmentTable({ data, loading }: {
+function PromiseFulfillmentChart({ data, loading }: {
   data: { id: string; fullName: string; office: any; made: number; kept: number; missed: number; due: number; rate: number | null }[];
   loading: boolean;
 }) {
+  const [hovered, setHovered] = useState<string | null>(null);
   const rows = [...data].sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1));
+  const totalKept = rows.reduce((s, r) => s + r.kept, 0);
+  const totalMade = rows.reduce((s, r) => s + r.made, 0);
 
   if (loading) {
     return (
-      <div className="divide-y divide-gray-50">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="flex items-center gap-4 px-5 py-3">
-            <div className="w-28 h-3 bg-gray-100 animate-pulse rounded shrink-0" />
-            <div className="w-8 h-3 bg-gray-100 animate-pulse rounded" />
-            <div className="flex-1 h-3 bg-gray-100 animate-pulse rounded" />
-            <div className="w-12 h-3 bg-gray-100 animate-pulse rounded" />
-          </div>
-        ))}
-      </div>
+      <ChartCard title="Realizimi i Premtimeve" subtitle="Premtime të mbajtura kundrejt të bërave">
+        <div className="divide-y divide-gray-50">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-4 px-5 py-3">
+              <div className="h-3 bg-gray-100 animate-pulse rounded shrink-0" style={{ width: 90 }} />
+              <div className="flex-1 h-5 bg-gray-100 animate-pulse rounded" />
+              <div className="h-3 w-10 bg-gray-100 animate-pulse rounded shrink-0" />
+            </div>
+          ))}
+        </div>
+      </ChartCard>
     );
   }
 
   if (rows.length === 0) {
-    return <div className="py-8 text-center text-[12.5px] text-gray-400">Nuk ka premtime për periudhën e zgjedhur</div>;
+    return (
+      <ChartCard title="Realizimi i Premtimeve" subtitle="Premtime të mbajtura kundrejt të bërave">
+        <div className="py-10 text-center text-[12.5px] text-gray-400">Nuk ka premtime për periudhën e zgjedhur</div>
+      </ChartCard>
+    );
   }
 
   return (
-    <div>
-      {/* Header */}
-      <div className="grid px-5 pb-2 border-b border-gray-100 text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide"
-        style={{ gridTemplateColumns: "1fr 56px 1fr 72px" }}>
-        <span>Oficer</span>
-        <span className="text-right">Të bëra</span>
-        <span className="pl-3">Realizimi</span>
-        <span className="text-right">Shkalla</span>
+    <ChartCard
+      title="Realizimi i Premtimeve"
+      subtitle="E gjelbra = mbajtur në kohë · Nëntor 2026"
+      kpiValue={`${totalKept} nga ${totalMade}`}
+      kpiLabel="premtime të mbajtura"
+    >
+      <div className="px-5 py-4 space-y-3">
+        {rows.map((o) => {
+          const isHov = hovered === o.id;
+          const hasData = o.made > 0;
+          const keptPct   = hasData ? (o.kept / o.made) * 100 : 0;
+          const missedPct = hasData ? (o.missed / o.made) * 100 : 0;
+          const rate = o.rate ?? 0;
+
+          return (
+            <div key={o.id} className="flex items-center gap-4"
+              onMouseEnter={() => setHovered(o.id)} onMouseLeave={() => setHovered(null)}>
+              <div className="text-[12.5px] font-medium shrink-0 truncate"
+                style={{ width: 90, color: isHov ? "#111827" : "#374151", transition: "color 0.1s" }}>
+                {shortName(o.fullName)}
+              </div>
+              {hasData ? (
+                <>
+                  <div className="flex-1 relative">
+                    <div className="h-5 bg-gray-100 rounded overflow-hidden flex">
+                      <div className="h-full transition-all duration-500"
+                        style={{ width: `${keptPct}%`, backgroundColor: "#059669" }} />
+                      <div className="h-full transition-all duration-500"
+                        style={{ width: `${missedPct}%`, backgroundColor: "#fca5a5" }} />
+                    </div>
+                  </div>
+                  <div className="shrink-0 flex items-center gap-3 tabular">
+                    <span className="text-[12.5px] font-bold"
+                      style={{ color: rate >= 70 ? "#059669" : rate >= 40 ? "#d97706" : "#dc2626", minWidth: 36, textAlign: "right" }}>
+                      {rate.toFixed(0)}%
+                    </span>
+                    <span className="text-[11px] text-gray-400" style={{ minWidth: 36, textAlign: "right" }}>
+                      {o.kept}/{o.made}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <span className="text-[12px] text-gray-400 italic">Nuk ka premtime</span>
+              )}
+            </div>
+          );
+        })}
       </div>
-      {rows.map((o) => {
-        const rate = o.rate ?? 0;
-        const keptPct = o.made > 0 ? Math.min((o.kept / o.made) * 100, 100) : 0;
-        const missedPct = o.made > 0 ? Math.min((o.missed / o.made) * 100, 100) : 0;
-        const color = rate >= 70 ? "#10b981" : rate >= 40 ? "#f59e0b" : "#ef4444";
-        return (
-          <div key={o.id} className="grid items-center px-5 py-2.5 hover:bg-gray-50 transition-colors border-b border-gray-50 last:border-0"
-            style={{ gridTemplateColumns: "1fr 56px 1fr 72px" }}>
-            <div className="min-w-0 pr-2">
-              <div className="text-[12.5px] font-medium text-gray-900 truncate">{o.fullName}</div>
-              <div className="text-[10.5px] text-gray-400 truncate">{o.office?.name ?? "—"}</div>
-            </div>
-            <div className="text-right">
-              <span className="text-[13px] font-semibold text-gray-700 tabular">{o.made}</span>
-              <div className="text-[10px] text-gray-400">{o.kept} mbaj.</div>
-            </div>
-            <div className="pl-3 relative">
-              <div className="h-2 bg-gray-100 rounded-full overflow-hidden flex">
-                <div className="h-full bg-emerald-400 rounded-l-full transition-all duration-700"
-                  style={{ width: `${keptPct}%` }} />
-                <div className="h-full bg-red-300 transition-all duration-700"
-                  style={{ width: `${missedPct}%` }} />
-              </div>
-              <div className="flex justify-between mt-0.5">
-                <span className="text-[9.5px] text-emerald-500">{o.kept} ✓</span>
-                <span className="text-[9.5px] text-red-400">{o.missed} ✗</span>
-              </div>
-            </div>
-            <div className="text-right">
-              <span className="text-[13px] font-bold tabular" style={{ color }}>
-                {o.rate !== null ? `${o.rate.toFixed(0)}%` : "—"}
-              </span>
-            </div>
-          </div>
-        );
-      })}
-    </div>
+    </ChartCard>
   );
 }
 
@@ -336,8 +406,8 @@ function OfficerTable({ officers, role }: { officers: any[]; role: "primary" | "
               <Tr key={o.id}>
                 <Td>
                   <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-full bg-brand-100 flex items-center justify-center shrink-0">
-                      <span className="text-brand-700 text-[10px] font-bold">
+                    <div className="w-7 h-7 rounded-full bg-indigo-50 flex items-center justify-center shrink-0">
+                      <span className="text-indigo-600 text-[10px] font-bold">
                         {o.fullName.split(" ").map((n: string) => n[0]).join("").slice(0, 2)}
                       </span>
                     </div>
@@ -360,7 +430,7 @@ function OfficerTable({ officers, role }: { officers: any[]; role: "primary" | "
                   {s.collectionRate !== null ? (
                     <div className="flex items-center gap-2">
                       <div className="w-16 h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                        <div className="h-full bg-brand-400 rounded-full" style={{ width: `${Math.min(s.collectionRate, 100)}%` }} />
+                        <div className="h-full bg-indigo-400 rounded-full" style={{ width: `${Math.min(s.collectionRate, 100)}%` }} />
                       </div>
                       <span className="text-[12px] text-gray-600 tabular">{s.collectionRate}%</span>
                     </div>
@@ -380,12 +450,9 @@ function OfficerTable({ officers, role }: { officers: any[]; role: "primary" | "
   );
 }
 
-// ── Table skeleton ─────────────────────────────────────────────────────────────
-
 function TableSkeleton() {
   return (
-    <div className="bg-white rounded-xl border border-gray-200 overflow-hidden"
-      style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.06)" }}>
+    <div className="bg-white rounded-xl border border-gray-200 overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.06)" }}>
       {Array.from({ length: 6 }).map((_, i) => (
         <div key={i} className="flex items-center gap-4 px-5 py-3.5 border-b border-gray-50 last:border-0">
           <div className="w-7 h-7 rounded-full bg-gray-100 animate-pulse shrink-0" />
@@ -407,10 +474,6 @@ function PerformancePageInner() {
   const isManager = user?.role === "MANAGER";
   const isAdmin   = user?.role === "ADMIN";
 
-  const now = new Date();
-  const mo  = now.getMonth();
-  const yr  = now.getFullYear();
-
   const [datePreset, setDatePreset] = useState<DatePreset>("last_month");
   const [dateFrom,   setDateFrom]   = useState(() => presetToRange("last_month").from);
   const [dateTo,     setDateTo]     = useState(() => presetToRange("last_month").to);
@@ -424,7 +487,6 @@ function PerformancePageInner() {
     return p;
   }, [dateFrom, dateTo, officeFilter, isOfficer]);
 
-  // Officers (leaderboard + full table)
   const { data: perfData, error, isLoading: loading, isValidating: refreshing, mutate } = useSWR(
     ["perf-officers", params],
     async () => {
@@ -437,21 +499,18 @@ function PerformancePageInner() {
     { keepPreviousData: true },
   );
 
-  // Activity trend
   const { data: trendData, isLoading: trendLoading } = useSWR(
     ["perf-trend", params],
     () => perfApi.activityTrend(params),
     { keepPreviousData: true },
   );
 
-  // Activity breakdown by officer
   const { data: breakdownData, isLoading: breakdownLoading } = useSWR(
     !isOfficer ? ["perf-breakdown", params] : null,
     () => perfApi.activityBreakdown(params),
     { keepPreviousData: true },
   );
 
-  // Promise fulfillment
   const { data: promiseData, isLoading: promiseLoading } = useSWR(
     !isOfficer ? ["perf-promises", params] : null,
     () => perfApi.promiseFulfillment(params),
@@ -465,11 +524,8 @@ function PerformancePageInner() {
   const totalCollected  = activeStats.reduce((s: number, o: any) => s + (o.collectedAmount ?? 0), 0);
   const totalActivities = activeStats.reduce((s: number, o: any) => s + (o.totalActivities ?? 0), 0);
   const totalCalls      = activeStats.reduce((s: number, o: any) => s + (o.calls ?? 0), 0);
-
-  // Officers who collected > 0
   const officersWithCollections = activeStats.filter((o: any) => (o.collectedAmount ?? 0) > 0).length;
 
-  // Avg promise rate
   const promiseRows = promiseData ?? [];
   const withRate = promiseRows.filter((r: any) => r.rate !== null);
   const avgRate = withRate.length > 0
@@ -519,7 +575,7 @@ function PerformancePageInner() {
           </button>
         </div>
 
-        {/* KPI cards */}
+        {/* KPI tiles */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
           <KpiCard
             label="I Mbledhur"
@@ -553,7 +609,7 @@ function PerformancePageInner() {
           </div>
         )}
 
-        {/* Primary/Secondary role tabs (manager/admin only) */}
+        {/* Primary/Secondary role tabs */}
         {!isOfficer && (
           <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1 w-fit">
             {(["primary", "secondary"] as const).map((r) => (
@@ -567,32 +623,24 @@ function PerformancePageInner() {
           </div>
         )}
 
-        {/* Main grid: leaderboard + activity trend */}
+        {/* Leaderboard + activity trend */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
 
-          {/* Officer leaderboard */}
           {!isOfficer && (
-            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden"
-              style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-              <div className="px-5 pt-4 pb-3 border-b border-gray-100">
-                <h3 className="text-[13px] font-semibold text-gray-900">Klasifikimi i Oficerëve</h3>
-                <p className="text-[11.5px] text-gray-400 mt-0.5">Sipas shumës së arkëtuar — {dateFrom} deri {dateTo}</p>
-              </div>
-              <Leaderboard officers={officers} role={roleTab} loading={loading} />
-            </div>
+            <Leaderboard officers={officers} role={roleTab} loading={loading} totalCollected={totalCollected} />
           )}
 
-          {/* Activity trend */}
-          <div className={`bg-white rounded-xl border border-gray-200 flex flex-col ${isOfficer ? "" : ""}`}
+          {/* Daily activity trend */}
+          <div className={`bg-white rounded-xl border border-gray-200 flex flex-col ${isOfficer ? "lg:col-span-2" : ""}`}
             style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-            <div className="px-5 pt-4 pb-2 border-b border-gray-100 flex items-center justify-between">
+            <div className="px-5 pt-4 pb-3 border-b border-gray-100 flex items-start justify-between gap-4">
               <div>
-                <h3 className="text-[13px] font-semibold text-gray-900">Trendi i Aktiviteteve — {trendLabel}</h3>
+                <h3 className="text-[13px] font-semibold text-gray-900">Aktiviteti Ditor i Ekipit — {trendLabel}</h3>
                 <p className="text-[11.5px] text-gray-400 mt-0.5">Gjithsej aktivitete sipas periudhës</p>
               </div>
-              <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
-                <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 inline-block" />
-                <span>Aktivitete totale</span>
+              <div className="text-right shrink-0">
+                <div className="text-[17px] font-bold text-gray-900 leading-tight">{totalActivities.toLocaleString()}</div>
+                <div className="text-[11px] text-gray-400 mt-0.5">aktivitete</div>
               </div>
             </div>
             <div className="px-3 pb-3 flex-1" style={{ minHeight: 240 }}>
@@ -607,41 +655,12 @@ function PerformancePageInner() {
 
         {/* Activity breakdown by officer */}
         {!isOfficer && (
-          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden"
-            style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-            <div className="px-5 pt-4 pb-3 border-b border-gray-100">
-              <h3 className="text-[13px] font-semibold text-gray-900">Aktivitete Sipas Oficerit dhe Tipit</h3>
-              <p className="text-[11.5px] text-gray-400 mt-0.5">Shpërndarje e llojeve të aktiviteteve për çdo oficer</p>
-            </div>
-            <ActivityBreakdownChart data={breakdownRows} loading={breakdownLoading} />
-          </div>
+          <ActivityBreakdownChart data={breakdownRows} loading={breakdownLoading} totalActivities={totalActivities} />
         )}
 
         {/* Promise fulfillment */}
         {!isOfficer && (
-          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden"
-            style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-            <div className="px-5 pt-4 pb-3 border-b border-gray-100">
-              <h3 className="text-[13px] font-semibold text-gray-900">Realizimi i Premtimeve</h3>
-              <p className="text-[11.5px] text-gray-400 mt-0.5">Premtime të mbajtura kundrejt të bërave — sipas oficerit</p>
-            </div>
-            <PromiseFulfillmentTable data={promiseRows} loading={promiseLoading} />
-          </div>
-        )}
-
-        {/* Full officer table (collapsible) */}
-        {!isOfficer && (
-          <div>
-            <button
-              onClick={() => setShowFullTable((v) => !v)}
-              className="flex items-center gap-2 text-[12.5px] font-medium text-gray-500 hover:text-gray-800 transition-colors mb-3">
-              <span className={`transition-transform duration-200 ${showFullTable ? "rotate-90" : ""}`}>▶</span>
-              {showFullTable ? "Fshih tabelën e plotë" : "Tabela e plotë e të dhënave"}
-            </button>
-            {showFullTable && (
-              loading ? <TableSkeleton /> : <OfficerTable officers={officers} role={roleTab} />
-            )}
-          </div>
+          <PromiseFulfillmentChart data={promiseRows} loading={promiseLoading} />
         )}
 
         {/* Office performance summary */}
@@ -659,14 +678,13 @@ function PerformancePageInner() {
             if (byOffice[key]) { byOffice[key].kept += r.kept ?? 0; byOffice[key].due += r.due ?? 0; }
           }
           const rows = Object.values(byOffice).sort((a, b) => b.collected - a.collected);
-          const maxColl = Math.max(...rows.map(r => r.collected), 1);
+          const maxColl = Math.max(...rows.map((r) => r.collected), 1);
 
           return (
-            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-              <div className="px-5 pt-4 pb-3 border-b border-gray-100">
-                <h3 className="text-[13px] font-semibold text-gray-900">Performanca e Zyrave</h3>
-                <p className="text-[11.5px] text-gray-400 mt-0.5">Përmbledhje sipas zyrës — {dateFrom} deri {dateTo}</p>
-              </div>
+            <ChartCard
+              title="Performanca e Zyrave"
+              subtitle={`Përmbledhje sipas zyrës — ${dateFrom} deri ${dateTo}`}
+            >
               {loading ? (
                 <div className="p-5 space-y-3">
                   {Array.from({ length: 4 }).map((_, i) => (
@@ -679,13 +697,13 @@ function PerformancePageInner() {
                   ))}
                 </div>
               ) : rows.length === 0 ? (
-                <div className="py-8 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna për periudhën e zgjedhur</div>
+                <div className="py-10 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>
               ) : (
                 <div>
-                  <div className="grid px-5 pb-2 pt-1 border-b border-gray-100 text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide gap-x-4"
+                  <div className="grid px-5 pb-2 pt-3 border-b border-gray-100 text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide gap-x-4"
                     style={{ gridTemplateColumns: "7rem 1fr auto auto auto" }}>
                     <span>Zyra</span>
-                    <span>I Mbledhur</span>
+                    <span>Arkëtime</span>
                     <span className="text-right">Shuma</span>
                     <span className="text-right">Oficerë</span>
                     <span className="text-right">Premtime %</span>
@@ -697,7 +715,7 @@ function PerformancePageInner() {
                       <div key={r.name} className="grid items-center px-5 py-3 hover:bg-gray-50 transition-colors gap-x-4"
                         style={{ gridTemplateColumns: "7rem 1fr auto auto auto" }}>
                         <span className="text-[12.5px] font-medium text-gray-800 truncate">{r.name}</span>
-                        <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                        <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
                           <div className="h-full bg-emerald-400 rounded-full transition-all duration-700" style={{ width: `${(r.collected / maxColl) * 100}%` }} />
                         </div>
                         <span className="text-[13px] font-bold text-emerald-700 tabular text-right">{fmtShort(r.collected)}</span>
@@ -710,9 +728,22 @@ function PerformancePageInner() {
                   })}
                 </div>
               )}
-            </div>
+            </ChartCard>
           );
         })()}
+
+        {/* Full officer table (collapsible) */}
+        {!isOfficer && (
+          <div>
+            <button
+              onClick={() => setShowFullTable((v) => !v)}
+              className="flex items-center gap-2 text-[12.5px] font-medium text-gray-500 hover:text-gray-800 transition-colors mb-3">
+              <span className={`transition-transform duration-200 ${showFullTable ? "rotate-90" : ""}`}>▶</span>
+              {showFullTable ? "Fshih tabelën e plotë" : "Tabela e plotë e të dhënave"}
+            </button>
+            {showFullTable && (loading ? <TableSkeleton /> : <OfficerTable officers={officers} role={roleTab} />)}
+          </div>
+        )}
 
       </div>
     </div>
