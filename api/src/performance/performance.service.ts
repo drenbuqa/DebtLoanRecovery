@@ -633,8 +633,6 @@ export class PerformanceService {
       }
     }
 
-    const promMap = new Map(promRows.map((r) => [r.officer_id, { made: Number(r.made), kept: Number(r.kept), missed: Number(r.missed) }]));
-
     return officers.map((o) => {
       const p = promMap.get(o.id) ?? { made: 0, kept: 0, missed: 0 };
       const due = p.kept + p.missed;
