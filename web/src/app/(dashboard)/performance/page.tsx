@@ -320,7 +320,7 @@ function PromiseFulfillmentChart({ data, loading }: {
   return (
     <ChartCard
       title="Realizimi i Premtimeve"
-      subtitle="E gjelbra = mbajtur në kohë · Nëntor 2026"
+      subtitle="E gjelbra = mbajtur në kohë · e kuqja = e prishur"
       kpiValue={`${totalKept} nga ${totalMade}`}
       kpiLabel="premtime të mbajtura"
     >
@@ -479,7 +479,7 @@ function PerformancePageInner() {
   const [dateTo,     setDateTo]     = useState(() => presetToRange("last_month").to);
   const [officeFilter, setOfficeFilter] = useState("");
   const [roleTab, setRoleTab] = useState<"primary" | "secondary">("primary");
-  const [showFullTable, setShowFullTable] = useState(false);
+
 
   const params = useMemo(() => {
     const p: any = { from: dateFrom, to: dateTo };
@@ -733,17 +733,9 @@ function PerformancePageInner() {
           );
         })()}
 
-        {/* Full officer table (collapsible) */}
+        {/* Full officer table */}
         {!isOfficer && (
-          <div>
-            <button
-              onClick={() => setShowFullTable((v) => !v)}
-              className="flex items-center gap-2 text-[12.5px] font-medium text-gray-500 hover:text-gray-800 transition-colors mb-3">
-              <span className={`transition-transform duration-200 ${showFullTable ? "rotate-90" : ""}`}>▶</span>
-              {showFullTable ? "Fshih tabelën e plotë" : "Tabela e plotë e të dhënave"}
-            </button>
-            {showFullTable && (loading ? <TableSkeleton /> : <OfficerTable officers={officers} role={roleTab} />)}
-          </div>
+          loading ? <TableSkeleton /> : <OfficerTable officers={officers} role={roleTab} />
         )}
 
       </div>

@@ -570,7 +570,7 @@ export class PerformanceService {
   async promiseFulfillment(query: { from?: string; to?: string; officeId?: string; officerId?: string }) {
     const from = query.from ? new Date(query.from) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
     const to   = query.to   ? new Date(query.to)   : new Date();
-    // promise_date is a Date (no time), so compare as date strings
+    // Filter by when the promise was recorded (created_at), not by promise_date (the due date)
     const fromDate = from.toISOString().slice(0, 10);
     const toDate   = to.toISOString().slice(0, 10);
     const today    = new Date().toISOString().slice(0, 10);
@@ -594,7 +594,7 @@ export class PerformanceService {
         COUNT(CASE WHEN pt.status = 'BROKEN' OR (pt.status = 'PENDING' AND pt.promise_date::text < ${today}) THEN 1 END)::text AS missed
       FROM promises_to_pay pt
       JOIN cases c ON c.id = pt.case_id
-      WHERE pt.promise_date::text >= ${fromDate} AND pt.promise_date::text <= ${toDate}
+      WHERE pt.created_at::date >= ${fromDate}::date AND pt.created_at::date <= ${toDate}::date
         AND c.assigned_officer_id = ANY(${officerIds}::uuid[])
       GROUP BY c.assigned_officer_id
     `;
