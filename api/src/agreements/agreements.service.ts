@@ -261,6 +261,19 @@ export class AgreementsService {
         }
       }
 
+      // Auto-fulfill the oldest pending promise for this case that was due by today
+      const oldestPending = await tx.promiseToPay.findFirst({
+        where: { caseId, status: 'PENDING', promiseDate: { lte: today } },
+        orderBy: { promiseDate: 'asc' },
+      });
+      if (oldestPending) {
+        const newStatus = paid >= Number(oldestPending.promisedAmount) ? 'KEPT' : 'PARTIAL';
+        await tx.promiseToPay.update({
+          where: { id: oldestPending.id },
+          data: { status: newStatus, fulfilledAmount: paid, fulfilledAt: today },
+        });
+      }
+
       return updated;
     });
   }

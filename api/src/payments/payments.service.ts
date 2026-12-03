@@ -172,6 +172,19 @@ export class PaymentsService {
         }
       }
 
+      // Auto-fulfill the oldest pending promise for this case that was due by the payment date
+      const oldestPending = await tx.promiseToPay.findFirst({
+        where: { caseId: dto.caseId, status: 'PENDING', promiseDate: { lte: new Date(dto.paymentDate) } },
+        orderBy: { promiseDate: 'asc' },
+      });
+      if (oldestPending) {
+        const newStatus = Number(dto.amount) >= Number(oldestPending.promisedAmount) ? 'KEPT' : 'PARTIAL';
+        await tx.promiseToPay.update({
+          where: { id: oldestPending.id },
+          data: { status: newStatus, fulfilledAmount: Number(dto.amount), fulfilledAt: new Date(dto.paymentDate) },
+        });
+      }
+
       // Create a promise-to-pay for the next scheduled payment if provided
       if (dto.nextPaymentDate && dto.nextPaymentAmount && dto.nextPaymentAmount > 0) {
         await tx.promiseToPay.create({
