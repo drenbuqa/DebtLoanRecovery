@@ -13,7 +13,8 @@ export class LoginThrottlerGuard extends ThrottlerGuard {
     throttlerName: string,
   ): Promise<string> {
     const req = context.switchToHttp().getRequest();
+    const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() ?? req.socket?.remoteAddress ?? 'unknown';
     const username = (req.body?.username ?? '').toLowerCase().trim();
-    return `login:${username}:${throttlerName}:${suffix}`;
+    return `login:${ip}:${username}:${throttlerName}:${suffix}`;
   }
 }

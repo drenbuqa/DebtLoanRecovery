@@ -909,6 +909,23 @@ export class CasesService {
         rate: totalOutstandingNum > 0 ? parseFloat(((total / totalOutstandingNum) * 100).toFixed(3)) : 0,
       }));
 
+    // Group by week (Monday-based ISO date key: YYYY-MM-DD)
+    const weeklyMap: Record<string, number> = {};
+    for (const p of rawPayments) {
+      const d = new Date(p.paymentDate);
+      const day = d.getDay();
+      d.setDate(d.getDate() + (day === 0 ? -6 : 1 - day));
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      weeklyMap[key] = (weeklyMap[key] ?? 0) + Number(p.amount);
+    }
+    const weeklyCollections = Object.entries(weeklyMap)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([week, total]) => ({
+        week,
+        total,
+        rate: totalOutstandingNum > 0 ? parseFloat(((total / totalOutstandingNum) * 100).toFixed(3)) : 0,
+      }));
+
     const casesByStatus = casesByStatusRaw.map((r) => ({
       status: r.collectionStatus,
       count: r._count.id,
@@ -972,6 +989,7 @@ export class CasesService {
       legalCases,
       officeStats: officeStats.map((o) => ({ ...o, activeCases: o._count.cases })),
       monthlyCollections,
+      weeklyCollections,
       casesByStatus,
       outstandingByInstitution,
       officeComparison,

@@ -58,6 +58,28 @@ function presetToNMonths(preset: DatePreset): number {
   return 6;
 }
 
+function getMondayOfWeek(d: Date): Date {
+  const result = new Date(d);
+  result.setHours(0, 0, 0, 0);
+  const day = result.getDay();
+  result.setDate(result.getDate() + (day === 0 ? -6 : 1 - day));
+  return result;
+}
+
+function fmtWeekLabel(monday: Date, currentYear: number): string {
+  const suffix = monday.getFullYear() !== currentYear ? ` '${String(monday.getFullYear()).slice(2)}` : "";
+  return `${monday.getDate()} ${MONTHS_SHORT[monday.getMonth()]}${suffix}`;
+}
+
+function useWeeklyGranularity(preset: DatePreset, customRange?: { from: string; to: string }): boolean {
+  if (preset === "last_month" || preset === "3months") return true;
+  if (preset === "custom" && customRange?.from && customRange?.to) {
+    const days = Math.ceil((new Date(customRange.to).getTime() - new Date(customRange.from).getTime()) / 86400000);
+    return days <= 90;
+  }
+  return false;
+}
+
 // ── Shared chart card wrapper ─────────────────────────────────────────────────
 
 function ChartCard({
@@ -67,7 +89,7 @@ function ChartCard({
   children: React.ReactNode; badge?: React.ReactNode; className?: string;
 }) {
   return (
-    <div className={`bg-white rounded-xl border border-gray-200 overflow-hidden ${className}`}
+    <div className={`bg-white rounded-xl border border-gray-200 overflow-hidden flex flex-col ${className}`}
       style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
       <div className="px-5 pt-4 pb-3 border-b border-gray-100 flex items-start justify-between gap-4">
         <div className="min-w-0">
@@ -84,7 +106,7 @@ function ChartCard({
           </div>
         )}
       </div>
-      {children}
+      <div className="flex flex-col flex-1">{children}</div>
     </div>
   );
 }
@@ -346,7 +368,7 @@ function PhaseChart({ data, total, loading }: { data: { status: string; count: n
       ) : sorted.length === 0 ? (
         <div className="py-10 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>
       ) : (
-        <div className="px-5 py-4 space-y-2.5">
+        <div className="px-5 py-4 flex flex-col flex-1 justify-around">
           {sorted.map((r) => {
             const pct = total > 0 ? (r.count / total) * 100 : 0;
             const barPct = maxCount > 0 ? (r.count / maxCount) * 100 : 0;
@@ -564,7 +586,9 @@ function AnalyticsPageInner() {
     { revalidateOnFocus: false },
   );
 
-  // Build the list of months to show based on preset or custom range
+  const isWeekly = useWeeklyGranularity(datePreset, customRange);
+
+  // Build month buckets (for 6m+ periods)
   const chartMonths = useMemo(() => {
     const months: Date[] = [];
     if (datePreset === "custom" && customRange?.from && customRange?.to) {
@@ -577,32 +601,62 @@ function AnalyticsPageInner() {
       }
     } else {
       const n = presetToNMonths(datePreset);
-      for (let i = n - 1; i >= 0; i--) {
-        months.push(new Date(yr, mo - i, 1));
-      }
+      for (let i = n - 1; i >= 0; i--) months.push(new Date(yr, mo - i, 1));
     }
     return months;
   }, [datePreset, customRange, yr, mo]);
 
-  const rangeStart = chartMonths[0] ?? new Date(yr, mo, 1);
-  const rangeEnd   = chartMonths[chartMonths.length - 1] ?? new Date(yr, mo, 1);
-  const rangeLabel = `${MONTHS[rangeStart.getMonth()]} ${rangeStart.getFullYear()} – ${MONTHS[rangeEnd.getMonth()]} ${rangeEnd.getFullYear()}`;
+  // Build week buckets (for last_month / 3months / short custom ranges)
+  const chartWeeks = useMemo(() => {
+    const weeks: Date[] = [];
+    const currentMonday = getMondayOfWeek(now);
+    if (datePreset === "custom" && customRange?.from && customRange?.to) {
+      const d = getMondayOfWeek(new Date(customRange.from));
+      const end = new Date(customRange.to);
+      while (d <= end) { weeks.push(new Date(d)); d.setDate(d.getDate() + 7); }
+    } else {
+      const nWeeks = datePreset === "last_month" ? 5 : 13;
+      for (let i = nWeeks - 1; i >= 0; i--) {
+        const d = new Date(currentMonday);
+        d.setDate(d.getDate() - i * 7);
+        weeks.push(d);
+      }
+    }
+    return weeks;
+  }, [datePreset, customRange, now]);
+
+  const rangeStart = isWeekly ? (chartWeeks[0] ?? now) : (chartMonths[0] ?? new Date(yr, mo, 1));
+  const rangeEnd   = isWeekly ? (chartWeeks[chartWeeks.length - 1] ?? now) : (chartMonths[chartMonths.length - 1] ?? new Date(yr, mo, 1));
+  const rangeLabel = isWeekly
+    ? `${fmtWeekLabel(rangeStart, yr)} – ${fmtWeekLabel(rangeEnd, yr)} (javore)`
+    : `${MONTHS[rangeStart.getMonth()]} ${rangeStart.getFullYear()} – ${MONTHS[rangeEnd.getMonth()]} ${rangeEnd.getFullYear()}`;
 
   const chartData = useMemo(() => {
-    const monthly: { month: string; total: number; rate?: number }[] = stats?.monthlyCollections ?? [];
+    if (isWeekly) {
+      const weekMap = new Map(
+        ((stats as any)?.weeklyCollections ?? [] as { week: string; total: number; rate: number }[])
+          .map((w: { week: string; total: number; rate: number }) => [w.week, w])
+      );
+      const currentMonday = getMondayOfWeek(now);
+      const currentKey = `${currentMonday.getFullYear()}-${String(currentMonday.getMonth()+1).padStart(2,"0")}-${String(currentMonday.getDate()).padStart(2,"0")}`;
+      return chartWeeks.map((monday) => {
+        const key = `${monday.getFullYear()}-${String(monday.getMonth()+1).padStart(2,"0")}-${String(monday.getDate()).padStart(2,"0")}`;
+        const d = weekMap.get(key) as { total: number; rate: number } | undefined;
+        return { label: fmtWeekLabel(monday, yr), total: d?.total ?? 0, rate: d?.rate ?? 0, isCurrent: key === currentKey };
+      });
+    }
     const map: Record<string, { total: number; rate: number }> = {};
-    for (const m of monthly) map[m.month] = { total: m.total, rate: m.rate ?? 0 };
+    for (const m of ((stats?.monthlyCollections ?? []) as { month: string; total: number; rate: number }[])) map[m.month] = m;
     return chartMonths.map((d) => {
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      const isCurrent = key === `${yr}-${String(mo + 1).padStart(2, "0")}`;
       return {
         label: MONTHS_SHORT[d.getMonth()] + (d.getFullYear() !== yr ? ` '${String(d.getFullYear()).slice(2)}` : ""),
         total: map[key]?.total ?? 0,
         rate:  map[key]?.rate  ?? 0,
-        isCurrent,
+        isCurrent: key === `${yr}-${String(mo + 1).padStart(2, "0")}`,
       };
     });
-  }, [stats?.monthlyCollections, chartMonths, yr, mo]);
+  }, [isWeekly, stats, chartWeeks, chartMonths, yr, mo, now]);
 
   // Last completed month stats (for KPI headers)
   const prevMonthKey = `${yr}-${String(mo).padStart(2, "0")}`;
@@ -720,7 +774,7 @@ function AnalyticsPageInner() {
         </div>
 
         {/* Phase breakdown + Institution outstanding */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
           <PhaseChart data={phaseData} total={totalPhase} loading={loading} />
           <InstitutionChart
             data={institutionData}
