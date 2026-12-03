@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import useSWR from "swr";
 import Topbar from "@/components/layout/Topbar";
 import { Table, Thead, Tbody, Th, Td, Tr } from "@/components/ui/Table";
 import { formatCurrency } from "@/lib/utils";
 import { performance as perfApi, offices as officesApi } from "@/lib/api";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Maximize2, X } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { AccessGuard } from "@/components/AccessGuard";
 import { Select } from "@/components/ui/Select";
@@ -27,13 +27,48 @@ function shortName(full: string) {
   return parts[0] + (parts[1] ? ` ${parts[1][0]}.` : "");
 }
 
+// ── Fullscreen modal ──────────────────────────────────────────────────────────
+
+function FullscreenModal({ title, onClose, children }: {
+  title: string; onClose: () => void; children: React.ReactNode;
+}) {
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ backgroundColor: "rgba(0,0,0,0.55)", backdropFilter: "blur(4px)" }}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="bg-white rounded-2xl w-full max-h-[90vh] flex flex-col overflow-hidden"
+        style={{ maxWidth: 860, boxShadow: "0 24px 64px rgba(0,0,0,0.25)" }}>
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 shrink-0">
+          <div>
+            <h2 className="text-[14px] font-semibold text-gray-900">{title}</h2>
+            <p className="text-[11px] text-gray-400 mt-0.5">Të gjithë oficerët</p>
+          </div>
+          <button onClick={onClose}
+            className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors">
+            <X size={15} />
+          </button>
+        </div>
+        <div className="overflow-y-auto flex-1 py-2">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Shared chart card ─────────────────────────────────────────────────────────
 
 function ChartCard({
-  title, subtitle, kpiValue, kpiLabel, children, className = "",
+  title, subtitle, kpiValue, kpiLabel, children, className = "", onExpand,
 }: {
   title: string; subtitle?: string; kpiValue?: string; kpiLabel?: string;
-  children: React.ReactNode; className?: string;
+  children: React.ReactNode; className?: string; onExpand?: () => void;
 }) {
   return (
     <div className={`bg-white rounded-xl border border-gray-200 overflow-hidden ${className}`}
@@ -43,12 +78,20 @@ function ChartCard({
           <h3 className="text-[13px] font-semibold text-gray-900">{title}</h3>
           {subtitle && <p className="text-[11.5px] text-gray-400 mt-0.5">{subtitle}</p>}
         </div>
-        {kpiValue && (
-          <div className="text-right shrink-0">
-            <div className="text-[17px] font-bold text-gray-900 leading-tight">{kpiValue}</div>
-            {kpiLabel && <div className="text-[11px] text-gray-400 mt-0.5">{kpiLabel}</div>}
-          </div>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {onExpand && (
+            <button onClick={onExpand} title="Shiko të gjithë oficerët"
+              className="p-1 rounded-md text-gray-300 hover:text-gray-600 hover:bg-gray-100 transition-colors">
+              <Maximize2 size={13} />
+            </button>
+          )}
+          {kpiValue && (
+            <div className="text-right">
+              <div className="text-[17px] font-bold text-gray-900 leading-tight">{kpiValue}</div>
+              {kpiLabel && <div className="text-[11px] text-gray-400 mt-0.5">{kpiLabel}</div>}
+            </div>
+          )}
+        </div>
       </div>
       {children}
     </div>
@@ -80,11 +123,13 @@ function KpiCard({ label, value, sub, loading }: { label: string; value: string;
 
 // ── Officer Leaderboard ───────────────────────────────────────────────────────
 
-function Leaderboard({ officers, role, loading, totalCollected }: {
+function Leaderboard({ officers, role, loading, totalCollected, maxRows = 10, forModal = false }: {
   officers: any[]; role: "primary" | "secondary"; loading: boolean; totalCollected: number;
+  maxRows?: number; forModal?: boolean;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
-  const rows = [...officers]
+  const [showModal, setShowModal] = useState(false);
+  const allRows = [...officers]
     .map((o) => ({
       id: o.id ?? o.officer?.id ?? Math.random().toString(),
       name: o.fullName ?? o.officer?.fullName ?? "—",
@@ -92,8 +137,9 @@ function Leaderboard({ officers, role, loading, totalCollected }: {
       collected: o[role]?.collectedAmount ?? 0,
       cases: o[role]?.activeCases ?? 0,
     }))
-    .sort((a, b) => b.collected - a.collected)
-    .slice(0, 10);
+    .sort((a, b) => b.collected - a.collected);
+  const rows = maxRows === Infinity ? allRows : allRows.slice(0, maxRows);
+  const hasMore = !forModal && allRows.length > maxRows;
 
   const maxCollected = rows[0]?.collected ?? 1;
 
@@ -124,16 +170,19 @@ function Leaderboard({ officers, role, loading, totalCollected }: {
     );
   }
 
-  return (
+  const maxCollectedAll = allRows[0]?.collected ?? 1;
+
+  const content = (
     <ChartCard
       title="Klasifikimi i Oficerëve"
-      subtitle="Renditur sipas arkëtimeve mujore"
+      subtitle={forModal ? `Të gjithë ${allRows.length} oficerët` : "Renditur sipas arkëtimeve mujore"}
       kpiValue={fmtShort(totalCollected)}
       kpiLabel="total i arkëtuar"
+      onExpand={!forModal && hasMore ? () => setShowModal(true) : undefined}
     >
-      <div className="divide-y divide-gray-50 overflow-y-auto" style={{ maxHeight: 460 }}>
+      <div className="divide-y divide-gray-50 overflow-y-auto" style={{ maxHeight: forModal ? undefined : 460 }}>
         {rows.map((o, idx) => {
-          const pct = maxCollected > 0 ? (o.collected / maxCollected) * 100 : 0;
+          const pct = maxCollectedAll > 0 ? (o.collected / maxCollectedAll) * 100 : 0;
           const isFirst = idx === 0;
           const isHov = hovered === o.id;
           return (
@@ -162,8 +211,27 @@ function Leaderboard({ officers, role, loading, totalCollected }: {
             </div>
           );
         })}
+        {!forModal && hasMore && (
+          <button onClick={() => setShowModal(true)}
+            className="w-full text-[11.5px] text-gray-400 hover:text-gray-600 px-5 py-3 transition-colors flex items-center justify-center gap-1.5">
+            <Maximize2 size={11} />
+            Shiko të gjithë {allRows.length} oficerët
+          </button>
+        )}
       </div>
     </ChartCard>
+  );
+
+  return (
+    <>
+      {content}
+      {showModal && (
+        <FullscreenModal title="Klasifikimi i Oficerëve" onClose={() => setShowModal(false)}>
+          <Leaderboard officers={officers} role={role} loading={false} totalCollected={totalCollected}
+            maxRows={Infinity} forModal />
+        </FullscreenModal>
+      )}
+    </>
   );
 }
 
@@ -178,13 +246,16 @@ const ACT_TYPES = [
   { key: "legal",    label: "Juridike",    color: "#7c3aed" },
 ] as const;
 
-function ActivityBreakdownChart({ data, loading, totalActivities }: {
+function ActivityBreakdownChart({ data, loading, totalActivities, maxRows = 10, forModal = false }: {
   data: { id: string; fullName: string; calls: number; visits: number; meetings: number; sms: number; letters: number; legal: number; total: number }[];
-  loading: boolean; totalActivities: number;
+  loading: boolean; totalActivities: number; maxRows?: number; forModal?: boolean;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
-  const rows = [...data].sort((a, b) => b.total - a.total).slice(0, 10);
+  const [showModal, setShowModal] = useState(false);
+  const sorted = [...data].sort((a, b) => b.total - a.total);
+  const rows = maxRows === Infinity ? sorted : sorted.slice(0, maxRows);
   const maxTotal = rows[0]?.total ?? 1;
+  const hasMore = !forModal && data.length > maxRows;
 
   if (loading) {
     return (
@@ -210,12 +281,13 @@ function ActivityBreakdownChart({ data, loading, totalActivities }: {
     );
   }
 
-  return (
+  const content = (
     <ChartCard
       title="Aktivitete sipas Oficerit dhe Tipit"
-      subtitle="Veprime të regjistruara sipas oficerit"
+      subtitle={forModal ? `Të gjithë ${data.length} oficerët` : "Veprime të regjistruara sipas oficerit"}
       kpiValue={totalActivities.toLocaleString()}
       kpiLabel="aktivitete gjithsej"
+      onExpand={!forModal && hasMore ? () => setShowModal(true) : undefined}
     >
       <div className="px-5 py-4 space-y-3">
         {rows.map((o) => {
@@ -247,7 +319,6 @@ function ActivityBreakdownChart({ data, loading, totalActivities }: {
                     ))}
                   </div>
                 </div>
-                {/* Hover tooltip */}
                 {isHov && segments.length > 0 && (
                   <div className="absolute left-0 top-8 z-20 pointer-events-none">
                     <div className="bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-white whitespace-nowrap"
@@ -268,7 +339,14 @@ function ActivityBreakdownChart({ data, loading, totalActivities }: {
           );
         })}
 
-        {/* Legend */}
+        {!forModal && hasMore && (
+          <button onClick={() => setShowModal(true)}
+            className="w-full text-[11.5px] text-gray-400 hover:text-gray-600 py-1.5 transition-colors flex items-center justify-center gap-1.5">
+            <Maximize2 size={11} />
+            Shiko të gjithë {data.length} oficerët
+          </button>
+        )}
+
         <div className="flex flex-wrap gap-x-5 gap-y-1.5 pt-3 border-t border-gray-100">
           {ACT_TYPES.map(({ key, label, color }) => (
             <div key={key} className="flex items-center gap-1.5">
@@ -280,18 +358,33 @@ function ActivityBreakdownChart({ data, loading, totalActivities }: {
       </div>
     </ChartCard>
   );
+
+  return (
+    <>
+      {content}
+      {showModal && (
+        <FullscreenModal title="Aktivitete sipas Oficerit dhe Tipit" onClose={() => setShowModal(false)}>
+          <ActivityBreakdownChart data={data} loading={false} totalActivities={totalActivities}
+            maxRows={Infinity} forModal />
+        </FullscreenModal>
+      )}
+    </>
+  );
 }
 
 // ── Promise fulfillment (stacked bars) ────────────────────────────────────────
 
-function PromiseFulfillmentChart({ data, loading }: {
+function PromiseFulfillmentChart({ data, loading, maxRows = 10, forModal = false }: {
   data: { id: string; fullName: string; office: any; made: number; kept: number; missed: number; due: number; rate: number | null }[];
-  loading: boolean;
+  loading: boolean; maxRows?: number; forModal?: boolean;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
-  const rows = [...data].sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1));
-  const totalKept = rows.reduce((s, r) => s + r.kept, 0);
-  const totalMade = rows.reduce((s, r) => s + r.made, 0);
+  const [showModal, setShowModal] = useState(false);
+  const sorted = [...data].sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1));
+  const rows = maxRows === Infinity ? sorted : sorted.slice(0, maxRows);
+  const totalKept = sorted.reduce((s, r) => s + r.kept, 0);
+  const totalMade = sorted.reduce((s, r) => s + r.made, 0);
+  const hasMore = !forModal && data.length > maxRows;
 
   if (loading) {
     return (
@@ -317,12 +410,13 @@ function PromiseFulfillmentChart({ data, loading }: {
     );
   }
 
-  return (
+  const content = (
     <ChartCard
       title="Realizimi i Premtimeve"
-      subtitle="E gjelbra = mbajtur në kohë · e kuqja = e prishur"
+      subtitle={forModal ? `Të gjithë ${data.length} oficerët` : "E gjelbra = mbajtur në kohë · e kuqja = e prishur"}
       kpiValue={`${totalKept} nga ${totalMade}`}
       kpiLabel="premtime të mbajtura"
+      onExpand={!forModal && hasMore ? () => setShowModal(true) : undefined}
     >
       <div className="px-5 py-4 space-y-3">
         {rows.map((o) => {
@@ -365,8 +459,27 @@ function PromiseFulfillmentChart({ data, loading }: {
             </div>
           );
         })}
+
+        {!forModal && hasMore && (
+          <button onClick={() => setShowModal(true)}
+            className="w-full text-[11.5px] text-gray-400 hover:text-gray-600 py-1.5 transition-colors flex items-center justify-center gap-1.5">
+            <Maximize2 size={11} />
+            Shiko të gjithë {data.length} oficerët
+          </button>
+        )}
       </div>
     </ChartCard>
+  );
+
+  return (
+    <>
+      {content}
+      {showModal && (
+        <FullscreenModal title="Realizimi i Premtimeve" onClose={() => setShowModal(false)}>
+          <PromiseFulfillmentChart data={data} loading={false} maxRows={Infinity} forModal />
+        </FullscreenModal>
+      )}
+    </>
   );
 }
 
