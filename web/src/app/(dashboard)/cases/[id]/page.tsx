@@ -80,10 +80,6 @@ const STATUS_DOT: Record<string, string> = {
   ACTIVE: "bg-emerald-400", SUSPENDED: "bg-amber-400",
   LEGAL: "bg-red-400", CLOSED: "bg-gray-300", ANKES: "bg-purple-400", AKTGJYKIM: "bg-blue-400",
 };
-const STAGE_DOT: Record<string, string> = {
-  D1: "bg-amber-300", D2: "bg-amber-400", D3: "bg-red-400",
-  D4: "bg-red-500", LEGAL: "bg-brand-500",
-};
 
 // ── Faza (CollectionStatus) ──────────────────────────────────
 const FAZA_OPTIONS = [
@@ -718,7 +714,7 @@ export default function CaseDetailPage() {
   const [legalSaving, setLegalSaving] = useState(false);
   const [legalError, setLegalError] = useState("");
   const [showStatusUpdate, setShowStatusUpdate] = useState(false);
-  const [statusForm, setStatusForm] = useState({ status: "", collectionStage: "", collectionStatus: "", note: "" });
+  const [statusForm, setStatusForm] = useState({ status: "", collectionStatus: "", note: "" });
   const [statusSaving, setStatusSaving] = useState(false);
 
   const [showArchive, setShowArchive] = useState(false);
@@ -937,12 +933,12 @@ export default function CaseDetailPage() {
   }
 
   async function submitStatusUpdate() {
-    if (!statusForm.status && !statusForm.collectionStage && !statusForm.collectionStatus) return;
+    if (!statusForm.status && !statusForm.collectionStatus) return;
     setStatusSaving(true);
     try {
       await casesApi.updateStatus(caseId, statusForm);
       setShowStatusUpdate(false);
-      setStatusForm({ status: "", collectionStage: "", collectionStatus: "", note: "" });
+      setStatusForm({ status: "", collectionStatus: "", note: "" });
       await loadCase();
       toast("Statusi u përditësua");
     } catch (e: any) { toast(e.message ?? "Gabim gjatë përditësimit të statusit", "error"); } finally { setStatusSaving(false); }
@@ -954,7 +950,6 @@ export default function CaseDetailPage() {
     : "Duke ngarkuar…";
   const outstanding = Number(caseData?.loan?.currentOutstandingBalance ?? 0);
   const status = caseData?.status ?? "—";
-  const stage = caseData?.collectionStage ?? "—";
   const institution = caseData?.loan?.institution?.name ?? "—";
   const loanNumber = caseData?.loan?.loanNumber ?? "—";
   const caseRef = caseData?.caseReference ?? "—";
@@ -1135,7 +1130,7 @@ export default function CaseDetailPage() {
           {(can("agreement:create") || can("case:edit") || can("case:delete")) && (
             <MoreMenu
               onEdit={can("case:edit") ? openEditCase : undefined}
-              onStatusUpdate={can("case:edit") ? () => { setStatusForm({ status: status, collectionStage: stage, collectionStatus: caseData?.collectionStatus ?? "", note: "" }); setShowStatusUpdate(true); } : undefined}
+              onStatusUpdate={can("case:edit") ? () => { setStatusForm({ status: status, collectionStatus: caseData?.collectionStatus ?? "", note: "" }); setShowStatusUpdate(true); } : undefined}
               onAgreement={can("agreement:create") ? () => setShowAgreement(true) : undefined}
               onDelete={can("case:delete") ? () => { setArchiveReason(""); setArchiveError(""); setShowArchive(true); } : undefined}
             />

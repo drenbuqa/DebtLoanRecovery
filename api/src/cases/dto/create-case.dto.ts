@@ -1,6 +1,5 @@
 import { IsString, IsNumber, IsOptional, IsDateString, IsUUID, IsNotEmpty, MaxLength, Min, Max, IsIn } from 'class-validator';
 
-const STAGES = ['D1', 'D2', 'D3', 'D4', 'LEGAL'] as const;
 const COLLECTION_STATUSES = ['KLIENT_I_RI', 'PAKONTAKTUAR', 'ZOTIM_PAGESE', 'ME_MARREVESHJE', 'KONTESTIM_BORGJI', 'NUK_PRANON_MARREVESHJE', 'JURIDIKE', 'TJERA'] as const;
 
 export class CreateCaseDto {
@@ -18,7 +17,6 @@ export class CreateCaseDto {
   @IsNumber({}, { message: 'Shuma e financuar duhet të jetë numër' }) @Min(0.01, { message: 'Shuma e financuar duhet të jetë më e madhe se zero' }) originalLoanAmount: number;
   @IsOptional() @IsNumber({}, { message: 'Shuma e disbursuar duhet të jetë numër' }) @Min(0.01) disbursedAmount?: number;
   @IsNumber({}, { message: 'Borgji aktual duhet të jetë numër' }) @Min(0, { message: 'Borgji aktual nuk mund të jetë negativ' }) currentOutstandingBalance: number;
-  @IsOptional() @IsString() @MaxLength(3) currency?: string;
   @IsOptional() @IsNumber({}, { message: 'Norma e interesit duhet të jetë numër' }) @Min(0) @Max(100) interestRate?: number;
   @IsOptional() @IsString() @MaxLength(50) productType?: string;
   @IsOptional() @IsDateString({}, { message: 'Data e disbursimit nuk është e vlefshme' }) disbursementDate?: string;
@@ -26,7 +24,6 @@ export class CreateCaseDto {
   @IsOptional() @IsString() officeId?: string;
   @IsOptional() @IsString() assignedOfficerId?: string;
   @IsOptional() @IsString() secondaryOfficerId?: string;
-  @IsOptional() @IsIn(STAGES, { message: 'Kategoria sipas procedurës nuk është e vlefshme' }) collectionStage?: string;
   @IsOptional() @IsIn(COLLECTION_STATUSES, { message: 'Statusi i zgjedhur nuk është i vlefshëm' }) collectionStatus?: string;
   @IsOptional() @IsDateString({}, { message: 'Data e regjistrimit nuk është e vlefshme' }) registrationDate?: string;
 }

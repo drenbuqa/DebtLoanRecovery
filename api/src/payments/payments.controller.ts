@@ -32,7 +32,7 @@ export class PaymentsController {
     await this.audit.log({
       userId: req.user?.id, username: req.user?.username,
       action: 'REGISTER_PAYMENT', entity: 'Payment', entityId: result.id,
-      details: `${result.paymentReference} — ${result.amount} ${(result as any).currency ?? 'EUR'} on case ${body.caseId}`,
+      details: `${result.paymentReference} — ${result.amount} on case ${body.caseId}`,
     });
     return result;
   }

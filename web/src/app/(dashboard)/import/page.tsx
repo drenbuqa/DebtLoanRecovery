@@ -1202,7 +1202,7 @@ const BULK_OPTIONS: { key: BulkType; label: string; desc: string }[] = [
   { key: "office",            label: "Zyra",               desc: "Ndrysho zyrën e caktuar" },
   { key: "institution",       label: "Institucioni",       desc: "Ndrysho bankën/institucionin" },
   { key: "city",              label: "Qyteti",             desc: "Ndrysho qytetin e huamarrësit" },
-  { key: "category",          label: "Kategoria",          desc: "Ndrysho kategorinë (D1–D4, LEGAL)" },
+  { key: "category",          label: "Kategoria",          desc: "Kategoria nuk mbështetet më" },
   { key: "balance",           label: "Borgji aktual",      desc: "Ndrysho borgjin e mbetur" },
   { key: "phone2",            label: "Telefon alternativ", desc: "Shto/ndrysho numrin e dytë" },
   { key: "guarantor1",        label: "Garanti 1",          desc: "Shto/ndrysho garantorin e parë" },
@@ -1270,9 +1270,9 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
       ], `template-${type}`);
       return;
     }
-    const colB = type === "officer" ? "Kodi i Zyratarit" : type === "secondary_officer" ? "Kodi i Zyratarit Dytësor" : type === "institution" ? "Kodi i Institucionit" : type === "city" ? "Kodi i Qytetit" : type === "office" ? "Kodi i Zyrës" : type === "category" ? "Kategoria (D1/D2/D3/D4/LEGAL)" : type === "balance" ? "Borgji Aktual" : "Numri i Telefonit të Dytë";
-    const ex1 = type === "officer" || type === "secondary_officer" ? 3 : type === "institution" ? 4 : type === "city" ? 19 : type === "office" ? "PRK" : type === "category" ? "D2" : type === "balance" ? 4500.00 : "044123456";
-    const ex2 = type === "officer" || type === "secondary_officer" ? 7 : type === "institution" ? 9 : type === "city" ? 5 : type === "office" ? "GJK" : type === "category" ? "D3" : type === "balance" ? 1200.50 : "045654321";
+    const colB = type === "officer" ? "Kodi i Zyratarit" : type === "secondary_officer" ? "Kodi i Zyratarit Dytësor" : type === "institution" ? "Kodi i Institucionit" : type === "city" ? "Kodi i Qytetit" : type === "office" ? "Kodi i Zyrës" : type === "category" ? "Kategoria" : type === "balance" ? "Borgji Aktual" : "Numri i Telefonit të Dytë";
+    const ex1 = type === "officer" || type === "secondary_officer" ? 3 : type === "institution" ? 4 : type === "city" ? 19 : type === "office" ? "PRK" : type === "category" ? "" : type === "balance" ? 4500.00 : "044123456";
+    const ex2 = type === "officer" || type === "secondary_officer" ? 7 : type === "institution" ? 9 : type === "city" ? 5 : type === "office" ? "GJK" : type === "category" ? "" : type === "balance" ? 1200.50 : "045654321";
     downloadExcel([
       { "Numri i Klientit (case_reference)": "Q71234567R", [colB]: ex1 },
       { "Numri i Klientit (case_reference)": "M31234567N", [colB]: ex2 },
@@ -1295,17 +1295,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
         ))}
       </div>
     );
-    if (type === "category") return (
-      <div className="divide-y divide-gray-50 border border-gray-100 rounded-xl overflow-hidden">
-        {[["D1","Faza 1 — Standarde"],["D2","Faza 2 — Me vëmendje"],["D3","Faza 3 — Nën standarde"],["D4","Faza 4 — Të dyshimta"],["LEGAL","Procedurë ligjore"]].map(([code, label]) => (
-          <div key={code} className="flex items-center px-3 py-2 hover:bg-gray-50 gap-2.5 text-[12px]">
-            <span className="w-12 font-mono font-bold text-brand-700 shrink-0">{code}</span>
-            <span className="flex-1 text-gray-700">{label}</span>
-            <CopyBtn text={code} />
-          </div>
-        ))}
-      </div>
-    );
+    if (type === "category") return <p className="text-[12px] text-gray-500">Ky lloj importi nuk mbështetet më — kategoritë janë hequr nga sistemi.</p>;
     if (type === "inactive") return (
       <div className="divide-y divide-gray-50 border border-gray-100 rounded-xl overflow-hidden">
         {[["CLOSED","Mbyllur — shlyer ose mbyllur"],["SUSPENDED","Pezulluar — ngrirë përkohësisht"],["LEGAL","Procedurë ligjore"],["ANKES","Ankim"],["AKTGJYKIM","Aktgjykim gjyqësor"]].map(([code, label]) => (

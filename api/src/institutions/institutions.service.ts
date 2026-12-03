@@ -29,7 +29,7 @@ export class InstitutionsService {
         loans: {
           select: {
             id: true, loanNumber: true, currentOutstandingBalance: true,
-            case: { select: { id: true, status: true, collectionStage: true } },
+            case: { select: { id: true, status: true } },
           },
           orderBy: { currentOutstandingBalance: 'desc' },
           take: 20,

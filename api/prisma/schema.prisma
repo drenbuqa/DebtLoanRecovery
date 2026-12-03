@@ -152,7 +152,6 @@ model Loan {
   originalLoanAmount        Decimal   @map("original_loan_amount") @db.Decimal(18, 2)
   disbursedAmount           Decimal   @map("disbursed_amount") @db.Decimal(18, 2)
   currentOutstandingBalance Decimal   @map("current_outstanding_balance") @db.Decimal(18, 2)
-  currency                  String    @default("EUR") @db.VarChar(3)
   interestRate              Decimal?  @map("interest_rate") @db.Decimal(5, 4)
   productType               String?   @map("product_type") @db.VarChar(50)
   disbursementDate          DateTime? @map("disbursement_date") @db.Date
@@ -216,7 +215,6 @@ model Case {
   importJobId         String?         @map("import_job_id") @db.Uuid
   registrationDate    DateTime?       @map("registration_date") @db.Date
   status              CaseStatus       @default(ACTIVE)
-  collectionStage     CollectionStage  @default(D1) @map("collection_stage")
   collectionStatus    CollectionStatus? @map("collection_status")
   priorityScore       Int             @default(0) @map("priority_score")
   nextActionDate      DateTime?       @map("next_action_date") @db.Timestamptz(6)
@@ -244,7 +242,6 @@ model Case {
   promises         PromiseToPay[]
 
   @@index([status])
-  @@index([collectionStage])
   @@index([collectionStatus])
   @@index([officeId])
   @@index([assignedOfficerId])
@@ -286,7 +283,6 @@ model Activity {
   notes           String?          @db.Text
   outcome         ActivityOutcome?
   promiseAmount   Decimal?         @map("promise_amount") @db.Decimal(18, 2)
-  promiseCurrency String?          @map("promise_currency") @db.VarChar(3)
   occurredAt      DateTime         @map("occurred_at") @db.Timestamptz(6)
   nextActionDate  DateTime?        @map("next_action_date") @db.Timestamptz(6)
   updatedAddress  String?          @map("updated_address") @db.VarChar(500)
@@ -321,7 +317,6 @@ model PromiseToPay {
   personId        String?       @map("person_id") @db.Uuid
   createdById     String        @map("created_by_id") @db.Uuid
   promisedAmount  Decimal       @map("promised_amount") @db.Decimal(18, 2)
-  currency        String        @default("EUR") @db.VarChar(3)
   promiseDate     DateTime      @map("promise_date") @db.Date
   status          PromiseStatus @default(PENDING)
   fulfilledAmount Decimal?      @map("fulfilled_amount") @db.Decimal(18, 2)
@@ -351,7 +346,6 @@ model Payment {
   importJobId       String?       @map("import_job_id") @db.Uuid
   paymentReference  String        @unique @map("payment_reference") @db.VarChar(50)
   amount            Decimal       @db.Decimal(18, 2)
-  currency          String        @default("EUR") @db.VarChar(3)
   paymentDate       DateTime      @map("payment_date") @db.Date
   notes             String?       @db.VarChar(500)
   // Void — payments are never deleted, only voided with a reason and who did it
@@ -384,7 +378,6 @@ model Agreement {
   agreementReference String          @unique @map("agreement_reference") @db.VarChar(30)
   status             AgreementStatus @default(ACTIVE)
   totalAmount        Decimal         @map("total_amount") @db.Decimal(18, 2)
-  currency           String          @default("EUR") @db.VarChar(3)
   installmentCount   Int             @map("installment_count")
   startDate          DateTime        @map("start_date") @db.Date
   endDate            DateTime        @map("end_date") @db.Date
@@ -406,7 +399,6 @@ model AgreementInstallment {
   installmentNumber  Int               @map("installment_number")
   dueDate            DateTime          @map("due_date") @db.Date
   amount             Decimal           @db.Decimal(18, 2)
-  currency           String            @default("EUR") @db.VarChar(3)
   status             InstallmentStatus @default(PENDING)
   paidAt             DateTime?         @map("paid_at") @db.Date
   paidAmount         Decimal?          @map("paid_amount") @db.Decimal(18, 2)
@@ -600,13 +592,6 @@ enum CaseStatus {
   AKTGJYKIM
 }
 
-enum CollectionStage {
-  D1
-  D2
-  D3
-  D4
-  LEGAL
-}
 
 enum ActivityType {
   CALL

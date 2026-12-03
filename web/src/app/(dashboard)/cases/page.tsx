@@ -334,10 +334,6 @@ function CreateCaseModal({ onClose, onCreated }: { onClose: () => void; onCreate
   );
 }
 
-const STAGE_BADGE: Record<string, any> = {
-  D1: "active", D2: "warning", D3: "warning", D4: "danger",
-  LEGAL: "legal",
-};
 
 const VIEWS = [
   { key: "",                label: "Të gjitha" },

@@ -422,7 +422,7 @@ export default function OfficerDetailPage() {
   const brokenPromises  = promises.filter((p: any) => p.status === "BROKEN" || p.status === "CANCELLED");
 
   const ndjekjaCases  = cases.filter((c: any) => !!c.nextActionDate);
-  const signal90Cases = cases.filter((c: any) => c.collectionStage === "D4");
+  const signal90Cases = cases.filter((c: any) => c.collectionStatus === "JURIDIKE" || c.collectionStatus === "NUK_PRANON_MARREVESHJE");
 
   const badgeFor = (key: Tab) => {
     if (key === "cases")      return cases.length;

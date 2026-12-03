@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 
 const AGR_SELECT = {
   id: true, agreementReference: true, status: true, totalAmount: true,
-  currency: true, installmentCount: true, startDate: true, endDate: true,
+  installmentCount: true, startDate: true, endDate: true,
   notes: true, createdAt: true,
   case: {
     select: {
@@ -130,7 +130,6 @@ export class AgreementsService {
   async create(dto: {
     caseId: string;
     totalAmount: number;
-    currency?: string;
     installmentCount: number;
     startDate: string;
     notes?: string;
@@ -145,7 +144,7 @@ export class AgreementsService {
     const installments = Array.from({ length: dto.installmentCount }, (_, i) => {
       const due = new Date(start);
       due.setMonth(due.getMonth() + i);
-      return { installmentNumber: i + 1, dueDate: due, amount: parseFloat(installmentAmount.toFixed(2)), currency: dto.currency ?? 'EUR' };
+      return { installmentNumber: i + 1, dueDate: due, amount: parseFloat(installmentAmount.toFixed(2)) };
     });
 
     const year = new Date().getFullYear();
@@ -160,7 +159,6 @@ export class AgreementsService {
         agreementReference: ref,
         status: AgreementStatus.ACTIVE,
         totalAmount: dto.totalAmount,
-        currency: dto.currency ?? 'EUR',
         installmentCount: dto.installmentCount,
         startDate: start,
         endDate: end,
@@ -181,7 +179,7 @@ export class AgreementsService {
   async markInstallmentPaid(installmentId: string, paidAmount?: number, officerId?: string) {
     const inst = await this.prisma.agreementInstallment.findUnique({
       where: { id: installmentId },
-      include: { agreement: { select: { caseId: true, currency: true } } },
+      include: { agreement: { select: { caseId: true } } },
     });
     if (!inst) throw new NotFoundException('Kësti nuk u gjet');
     if (inst.status === 'PAID') throw new BadRequestException('Ky këst është paguar tashmë');
@@ -193,7 +191,6 @@ export class AgreementsService {
     if (paid > amount) throw new BadRequestException(`Shuma e paguar (${paid}) tejkalon shumën e këstit (${amount})`);
 
     const caseId = inst.agreement.caseId;
-    const currency = inst.agreement.currency ?? 'EUR';
     const today = new Date();
 
     return this.prisma.$transaction(async (tx) => {
@@ -226,7 +223,6 @@ export class AgreementsService {
           officerId: officerId ?? (await tx.case.findUnique({ where: { id: caseId }, select: { assignedOfficerId: true } }))?.assignedOfficerId ?? '',
           paymentReference: ref,
           amount: paid,
-          currency,
           paymentDate: today,
           notes: `Këst #${inst.installmentNumber} i marrëveshjes`,
         },
@@ -242,7 +238,6 @@ export class AgreementsService {
             activityType: 'PAYMENT_RECEIVED' as any,
             occurredAt: today,
             promiseAmount: paid,
-            promiseCurrency: currency,
             notes: `Këst #${inst.installmentNumber} i marrëveshjes`,
           },
         });

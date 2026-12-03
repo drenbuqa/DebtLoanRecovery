@@ -75,7 +75,7 @@ export class CasesController {
     await this.audit.log({
       userId: req.user?.id, username: req.user?.username,
       action: 'UPDATE_CASE_STATUS', entity: 'Case', entityId: id,
-      details: body.status ? `Status → ${body.status}` : `Stage → ${body.collectionStage ?? body.collectionStatus}`,
+      details: `Status → ${body.status ?? body.collectionStatus}`,
     });
     return result;
   }

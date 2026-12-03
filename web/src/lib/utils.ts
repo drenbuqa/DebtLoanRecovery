@@ -30,8 +30,6 @@ export function formatDateShort(date: string | Date) {
 const ENUM_SQ: Record<string, string> = {
   // Statuset e klientit
   ACTIVE: "Aktive", SUSPENDED: "Pezulluar", CLOSED: "Mbyllur", ANKES: "Ankesë", AKTGJYKIM: "Aktgjykim", INACTIVE: "Joaktive",
-  // Fazat e arkëtimit
-  D1: "D1", D2: "D2", D3: "D3", D4: "D4", LEGAL: "Juridike",
   // Statuset e koleksionit
   KLIENT_I_RI: "Klient i Ri", PAKONTAKTUAR: "I Pakontaktuar", ZOTIM_PAGESE: "Zotim për Pagesë",
   ME_MARREVESHJE: "Me Marrëveshje", KONTESTIM_BORGJI: "Kontestim Borgji",

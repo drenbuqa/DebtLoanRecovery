@@ -104,7 +104,7 @@ export class MonitoringService {
       this.prisma.case.findMany({
         where: { assignedOfficerId: officerId, archivedAt: null },
         select: {
-          id: true, caseReference: true, status: true, collectionStage: true, collectionStatus: true,
+          id: true, caseReference: true, status: true, collectionStatus: true,
           nextActionDate: true, nextActionNote: true, registrationDate: true,
           loan: { select: { currentOutstandingBalance: true, lastPaymentDate: true,
             borrower: { select: { fullName: true } },
@@ -116,7 +116,7 @@ export class MonitoringService {
       this.prisma.promiseToPay.findMany({
         where: { case: { assignedOfficerId: officerId } },
         select: {
-          id: true, promisedAmount: true, currency: true, promiseDate: true,
+          id: true, promisedAmount: true, promiseDate: true,
           status: true, notes: true, createdAt: true,
           case: { select: { id: true, caseReference: true, loan: { select: { borrower: { select: { fullName: true } } } } } },
         },

@@ -1,12 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { CollectionStage, CollectionStatus, CaseStatus } from '@prisma/client';
+import { CollectionStatus, CaseStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 const CASE_LIST_SELECT = {
   id: true,
   caseReference: true,
   status: true,
-  collectionStage: true,
   collectionStatus: true,
   priorityScore: true,
   nextActionDate: true,
@@ -19,7 +18,6 @@ const CASE_LIST_SELECT = {
       loanNumber: true,
       currentOutstandingBalance: true,
       originalLoanAmount: true,
-      currency: true,
       lastPaymentDate: true,
       institution: { select: { id: true, shortName: true, name: true } },
       borrower: {
@@ -88,7 +86,6 @@ const CASE_DETAIL_EXTRA = {
       currentOutstandingBalance: true,
       originalLoanAmount: true,
       disbursedAmount: true,
-      currency: true,
       productType: true,
       interestRate: true,
       disbursementDate: true,
@@ -128,7 +125,7 @@ const CASE_DETAIL_EXTRA = {
     orderBy: { paymentDate: 'desc' as const },
     take: 20,
     select: {
-      id: true, paymentReference: true, amount: true, currency: true,
+      id: true, paymentReference: true, amount: true,
       paymentDate: true, notes: true,
       officer: { select: { id: true, fullName: true } },
     },
@@ -138,7 +135,7 @@ const CASE_DETAIL_EXTRA = {
     take: 5,
     select: {
       id: true, agreementReference: true, status: true, totalAmount: true,
-      currency: true, installmentCount: true, startDate: true, endDate: true,
+      installmentCount: true, startDate: true, endDate: true,
       installments: { orderBy: { dueDate: 'asc' as const } },
     },
   },
@@ -185,7 +182,6 @@ export class CasesService {
 
     const where: any = { archivedAt: null };
     if (query.status) where.status = query.status;
-    if (query.stage) where.collectionStage = query.stage;
     if (query.collectionStatus) where.collectionStatus = query.collectionStatus;
     if (query.from || query.to) {
       where.createdAt = {};
@@ -604,7 +600,6 @@ export class CasesService {
     originalLoanAmount: number;
     disbursedAmount?: number;
     currentOutstandingBalance: number;
-    currency?: string;
     interestRate?: number;
     productType?: string;
     disbursementDate?: string;
@@ -612,7 +607,6 @@ export class CasesService {
     officeId?: string;
     assignedOfficerId?: string;
     secondaryOfficerId?: string;
-    collectionStage?: string;
     collectionStatus?: string;
     registrationDate?: string;
   }, createdById: string) {
@@ -675,7 +669,6 @@ export class CasesService {
           originalLoanAmount: dto.originalLoanAmount,
           disbursedAmount: dto.disbursedAmount ?? dto.originalLoanAmount,
           currentOutstandingBalance: dto.currentOutstandingBalance,
-          currency: dto.currency ?? 'EUR',
           interestRate: dto.interestRate,
           productType: dto.productType,
           disbursementDate: dto.disbursementDate ? new Date(dto.disbursementDate) : undefined,
@@ -690,7 +683,6 @@ export class CasesService {
           assignedOfficerId: dto.assignedOfficerId,
           secondaryOfficerId: dto.secondaryOfficerId,
           registrationDate: dto.registrationDate ? new Date(dto.registrationDate) : undefined,
-          collectionStage: (dto.collectionStage as CollectionStage) ?? CollectionStage.D1,
           collectionStatus: dto.collectionStatus ? (dto.collectionStatus as CollectionStatus) : CollectionStatus.KLIENT_I_RI,
           priorityScore: 0,
         },
@@ -715,8 +707,8 @@ export class CasesService {
     return result;
   }
 
-  async updateStatus(id: string, dto: { status?: string; collectionStage?: string; collectionStatus?: string; note?: string }, changedById: string) {
-    const current = await this.prisma.case.findUnique({ where: { id }, select: { status: true, collectionStage: true, collectionStatus: true, assignedOfficerId: true, caseReference: true, loan: { select: { borrower: { select: { fullName: true } } } } } });
+  async updateStatus(id: string, dto: { status?: string; collectionStatus?: string; note?: string }, changedById: string) {
+    const current = await this.prisma.case.findUnique({ where: { id }, select: { status: true, collectionStatus: true, assignedOfficerId: true, caseReference: true, loan: { select: { borrower: { select: { fullName: true } } } } } });
     if (!current) throw new NotFoundException('Klienti nuk u gjet');
 
     const updates: any = {};
@@ -731,10 +723,6 @@ export class CasesService {
         historyEntries.push({ field: 'collectionStatus', oldValue: current.collectionStatus ?? '', newValue: 'JURIDIKE', note: 'Auto: status u bë LEGAL' });
       }
     }
-    if (dto.collectionStage && dto.collectionStage !== current.collectionStage) {
-      updates.collectionStage = dto.collectionStage as CollectionStage;
-      historyEntries.push({ field: 'collectionStage', oldValue: current.collectionStage, newValue: dto.collectionStage, note: dto.note });
-    }
     if (dto.collectionStatus !== undefined && dto.collectionStatus !== current.collectionStatus) {
       updates.collectionStatus = dto.collectionStatus ? (dto.collectionStatus as CollectionStatus) : null;
       historyEntries.push({ field: 'collectionStatus', oldValue: current.collectionStatus ?? '', newValue: dto.collectionStatus ?? '', note: dto.note });
@@ -743,7 +731,7 @@ export class CasesService {
     if (Object.keys(updates).length === 0) return current;
 
     const [updated] = await this.prisma.$transaction([
-      this.prisma.case.update({ where: { id }, data: updates, select: { id: true, status: true, collectionStage: true, collectionStatus: true } }),
+      this.prisma.case.update({ where: { id }, data: updates, select: { id: true, status: true, collectionStatus: true } }),
       ...historyEntries.map((e) =>
         this.prisma.caseStatusHistory.create({
           data: { caseId: id, changedById, ...e },
@@ -890,7 +878,7 @@ export class CasesService {
       // Aging: days since last payment for all active/legal cases
       this.prisma.loan.findMany({
         where: { case: { status: { in: ['ACTIVE', 'LEGAL'] as any[] }, ...caseScope } },
-        select: { currentOutstandingBalance: true, lastPaymentDate: true },
+        select: { currentOutstandingBalance: true, lastPaymentDate: true, disbursementDate: true, case: { select: { createdAt: true } } },
       }),
     ]);
 
@@ -964,10 +952,11 @@ export class CasesService {
     const todayMs = now.getTime();
     for (const loan of agingLoans) {
       let dpd: number;
-      if (!loan.lastPaymentDate) {
-        dpd = 999;
-      } else {
+      if (loan.lastPaymentDate) {
         dpd = Math.floor((todayMs - new Date(loan.lastPaymentDate).getTime()) / 86400000);
+      } else {
+        const fallback = loan.disbursementDate ?? (loan as any).case?.createdAt;
+        dpd = fallback ? Math.floor((todayMs - new Date(fallback).getTime()) / 86400000) : 999;
       }
       const key = dpd > 120 ? '120+' : dpd > 90 ? '91-120' : dpd > 60 ? '61-90' : dpd > 30 ? '31-60' : '0-30';
       agingBuckets[key].count++;

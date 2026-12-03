@@ -26,7 +26,7 @@ export class AgreementsController {
     await this.audit.log({
       userId: req.user?.id, username: req.user?.username,
       action: 'CREATE_AGREEMENT', entity: 'Agreement', entityId: result.id,
-      details: `${result.agreementReference} — ${result.totalAmount} ${result.currency} on case ${dto.caseId}`,
+      details: `${result.agreementReference} — ${result.totalAmount} EUR on case ${dto.caseId}`,
     });
     return result;
   }

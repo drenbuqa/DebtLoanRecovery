@@ -965,11 +965,7 @@ export class ImportService {
           await this.prisma.case.update({ where: { id: cas.id }, data: { secondaryOfficerId: officerId } });
           updated++;
         } else if (type === 'category') {
-          const val = codeRaw.toUpperCase();
-          const valid = ['D1', 'D2', 'D3', 'D4', 'LEGAL'];
-          if (!valid.includes(val)) { errors.push(`${rowLabel}: kategoria "${codeRaw}" nuk është e vlefshme (D1-D4, LEGAL)`); skipped++; continue; }
-          await this.prisma.case.update({ where: { id: cas.id }, data: { collectionStage: val as any } });
-          updated++;
+          errors.push(`${rowLabel}: lloji "category" nuk mbështetet më`); skipped++; continue;
         } else if (type === 'balance') {
           const amount = parseFloat(codeRaw);
           if (isNaN(amount) || amount < 0) { errors.push(`${rowLabel}: borgji "${codeRaw}" nuk është numër valid`); skipped++; continue; }
@@ -1238,7 +1234,6 @@ export class ImportService {
               originalLoanAmount: originalAmt,
               disbursedAmount: principalAmt || originalAmt,
               currentOutstandingBalance: parseDecimal(row.current_outstanding_balance),
-              currency: row.currency?.trim().toUpperCase() || 'EUR',
               interestRate: row.interest_rate ? parseDecimal(row.interest_rate) : undefined,
               productType: row.product_type?.trim() || undefined,
               disbursementDate: parseDate(row.disbursement_date) ?? undefined,
@@ -1273,7 +1268,7 @@ export class ImportService {
           const year = new Date().getFullYear();
           const caseRef = `DLR-${year}-${loan.id.slice(0, 6).toUpperCase()}`;
           await tx.case.create({
-            data: { caseReference: caseRef, loanId: loan.id, officeId: office?.id, assignedOfficerId: assignedOfficerId ?? undefined, secondaryOfficerId: secondaryOfficerId ?? undefined, importJobId: jobId, status: 'ACTIVE', collectionStage: 'D1' },
+            data: { caseReference: caseRef, loanId: loan.id, officeId: office?.id, assignedOfficerId: assignedOfficerId ?? undefined, secondaryOfficerId: secondaryOfficerId ?? undefined, importJobId: jobId, status: 'ACTIVE' },
           });
         });
 
@@ -1506,7 +1501,6 @@ export class ImportService {
             activityId: act.id,
             createdById: v.officerId,
             promisedAmount: v.promiseAmount ?? 0,
-            currency: 'EUR',
             promiseDate: v.promiseDate!,
           },
         });

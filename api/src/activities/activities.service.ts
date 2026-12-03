@@ -15,7 +15,6 @@ export class ActivitiesService {
     outcome?: string;
     nextActionDate?: string;
     promiseAmount?: number;
-    promiseCurrency?: string;
     occurredAt?: string;
     updatedAddress?: string;
     updatedPhone?: string;
@@ -46,7 +45,6 @@ export class ActivitiesService {
         ...(dto.nextActionDate && { nextActionDate: new Date(dto.nextActionDate) }),
         ...(dto.promiseAmount && {
           promiseAmount: dto.promiseAmount,
-          promiseCurrency: dto.promiseCurrency ?? 'EUR',
         }),
         ...(dto.updatedAddress && { updatedAddress: dto.updatedAddress }),
         ...(dto.updatedPhone && { updatedPhone: dto.updatedPhone }),
@@ -95,7 +93,9 @@ export class ActivitiesService {
     };
     const autoStatus = isPromise
       ? 'ZOTIM_PAGESE'
-      : (dto.outcome ? outcomeStatusMap[dto.outcome] : null) ?? dto.collectionStatus;
+      : dto.activityType === 'LEGAL_ACTION'
+        ? 'JURIDIKE'
+        : (dto.outcome ? outcomeStatusMap[dto.outcome] : null) ?? dto.collectionStatus;
 
     if (autoStatus) {
       await this.prisma.case.update({
@@ -132,7 +132,6 @@ export class ActivitiesService {
           activityId: activity.id,
           createdById: dto.officerId,
           promisedAmount: dto.promiseAmount ?? 0,
-          currency: dto.promiseCurrency ?? 'EUR',
           promiseDate: dto.nextActionDate ? new Date(dto.nextActionDate) : new Date(),
         },
       });
@@ -250,7 +249,6 @@ export class ActivitiesService {
           activityId: a.id,
           createdById: a.officerId,
           promisedAmount: (a.promiseAmount as any) ?? 0,
-          currency: 'EUR',
           promiseDate: a.nextActionDate ?? a.occurredAt,
         },
       });

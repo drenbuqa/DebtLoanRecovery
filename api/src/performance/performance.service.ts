@@ -586,18 +586,52 @@ export class PerformanceService {
     const officerIds = officers.map((o) => o.id);
     if (officerIds.length === 0) return [];
 
-    const promRows = await this.prisma.$queryRaw<{ officer_id: string; made: string; kept: string; missed: string }[]>`
+    // Source 1: activity-based promises (PROMISE_TO_PAY activity type or PROMISE_RECEIVED outcome)
+    // Filter by when the promise was recorded (occurred_at). Join promises_to_pay via activity_id for status.
+    const actPromRows = await this.prisma.$queryRaw<{ officer_id: string; made: string; kept: string; missed: string }[]>`
       SELECT
         c.assigned_officer_id AS officer_id,
-        COUNT(pt.id)::text AS made,
-        COUNT(CASE WHEN pt.status = 'FULFILLED' THEN 1 END)::text AS kept,
-        COUNT(CASE WHEN pt.status = 'BROKEN' OR (pt.status = 'PENDING' AND pt.promise_date::text < ${today}) THEN 1 END)::text AS missed
-      FROM promises_to_pay pt
-      JOIN cases c ON c.id = pt.case_id
-      WHERE pt.created_at::date >= ${fromDate}::date AND pt.created_at::date <= ${toDate}::date
+        COUNT(a.id)::text AS made,
+        COUNT(CASE WHEN pt.status IN ('KEPT','PARTIAL') THEN 1 END)::text AS kept,
+        COUNT(CASE WHEN pt.status IN ('BROKEN','CANCELLED')
+                     OR (pt.status = 'PENDING' AND pt.promise_date < ${today}::date) THEN 1 END)::text AS missed
+      FROM activities a
+      JOIN cases c ON c.id = a.case_id
+      LEFT JOIN promises_to_pay pt ON pt.activity_id = a.id
+      WHERE (a.activity_type = 'PROMISE_TO_PAY' OR a.outcome = 'PROMISE_RECEIVED')
+        AND a.occurred_at::date >= ${fromDate}::date AND a.occurred_at::date <= ${toDate}::date
+        AND a.deleted_at IS NULL
         AND c.assigned_officer_id = ANY(${officerIds}::uuid[])
       GROUP BY c.assigned_officer_id
     `;
+
+    // Source 2: agreement installments due in the period (each installment = an implicit promise)
+    const instRows = await this.prisma.$queryRaw<{ officer_id: string; made: string; kept: string; missed: string }[]>`
+      SELECT
+        c.assigned_officer_id AS officer_id,
+        COUNT(ai.id)::text AS made,
+        COUNT(CASE WHEN ai.status = 'PAID' THEN 1 END)::text AS kept,
+        COUNT(CASE WHEN ai.status = 'OVERDUE' THEN 1 END)::text AS missed
+      FROM agreement_installments ai
+      JOIN agreements ag ON ag.id = ai.agreement_id AND ag.status = 'ACTIVE'
+      JOIN cases c ON c.id = ag.case_id
+      WHERE ai.due_date >= ${fromDate}::date AND ai.due_date <= ${toDate}::date
+        AND c.assigned_officer_id = ANY(${officerIds}::uuid[])
+      GROUP BY c.assigned_officer_id
+    `;
+
+    // Merge both sources per officer
+    const promMap = new Map<string, { made: number; kept: number; missed: number }>();
+    for (const rows of [actPromRows, instRows]) {
+      for (const r of rows) {
+        const cur = promMap.get(r.officer_id) ?? { made: 0, kept: 0, missed: 0 };
+        promMap.set(r.officer_id, {
+          made:   cur.made   + Number(r.made),
+          kept:   cur.kept   + Number(r.kept),
+          missed: cur.missed + Number(r.missed),
+        });
+      }
+    }
 
     const promMap = new Map(promRows.map((r) => [r.officer_id, { made: Number(r.made), kept: Number(r.kept), missed: Number(r.missed) }]));
 

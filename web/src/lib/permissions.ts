@@ -84,7 +84,6 @@ const MANAGER_PERMS: Permission[] = [
   "page:payments", "page:agreements", "page:legal",
   "page:institutions", "page:reports", "page:analytics", "page:performance",
   "page:admin:users", "page:admin:offices", "page:settings",
-  "page:monitoring",
   "page:leave",
   "page:hr", "hr-document:upload",
   "case:create", "case:edit", "case:assign",

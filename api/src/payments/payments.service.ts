@@ -5,7 +5,6 @@ const PAYMENT_SELECT = {
   id: true,
   paymentReference: true,
   amount: true,
-  currency: true,
   paymentDate: true,
   notes: true,
   case: {
@@ -92,7 +91,6 @@ export class PaymentsService {
     caseId: string;
     officerId: string;
     amount: number;
-    currency?: string;
     paymentDate: string;
     notes?: string;
     nextPaymentDate?: string;
@@ -111,7 +109,6 @@ export class PaymentsService {
           officerId: dto.officerId,
           paymentReference: ref,
           amount: dto.amount,
-          currency: dto.currency ?? 'EUR',
           paymentDate: new Date(dto.paymentDate),
           notes: dto.notes,
         },
@@ -126,7 +123,6 @@ export class PaymentsService {
           activityType: 'PAYMENT_RECEIVED' as any,
           occurredAt: new Date(dto.paymentDate),
           promiseAmount: dto.amount,
-          promiseCurrency: dto.currency ?? 'EUR',
           notes: dto.notes ?? `Pagesë e regjistruar: ${ref}`,
         },
       });
@@ -183,7 +179,6 @@ export class PaymentsService {
             caseId: dto.caseId,
             createdById: dto.officerId,
             promisedAmount: dto.nextPaymentAmount,
-            currency: dto.currency ?? 'EUR',
             promiseDate: new Date(dto.nextPaymentDate),
           },
         });
