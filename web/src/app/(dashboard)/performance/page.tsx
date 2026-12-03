@@ -64,20 +64,36 @@ function FullscreenModal({ title, onClose, children }: {
 
 // ── Shared chart card ─────────────────────────────────────────────────────────
 
+function RoleToggle({ role, onChange }: { role: "primary" | "secondary"; onChange: (r: "primary" | "secondary") => void }) {
+  return (
+    <div className="flex items-center gap-0.5 bg-gray-100 rounded-lg p-0.5 shrink-0">
+      {(["primary", "secondary"] as const).map((r) => (
+        <button key={r} onClick={() => onChange(r)}
+          className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${
+            role === r ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"
+          }`}>
+          {r === "primary" ? "Primar" : "Sekondar"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function ChartCard({
-  title, subtitle, kpiValue, kpiLabel, children, className = "", onExpand,
+  title, subtitle, kpiValue, kpiLabel, children, className = "", onExpand, actions,
 }: {
   title: string; subtitle?: string; kpiValue?: string; kpiLabel?: string;
-  children: React.ReactNode; className?: string; onExpand?: () => void;
+  children: React.ReactNode; className?: string; onExpand?: () => void; actions?: React.ReactNode;
 }) {
   return (
     <div className={`bg-white rounded-xl border border-gray-200 overflow-hidden ${className}`}
       style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-      <div className="px-5 pt-4 pb-3 border-b border-gray-100 flex items-start justify-between gap-4">
-        <div className="min-w-0">
+      <div className="px-5 pt-4 pb-3 border-b border-gray-100 flex items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <h3 className="text-[13px] font-semibold text-gray-900">{title}</h3>
           {subtitle && <p className="text-[11.5px] text-gray-400 mt-0.5">{subtitle}</p>}
         </div>
+        {actions && <div className="shrink-0">{actions}</div>}
         <div className="flex items-center gap-2 shrink-0">
           {onExpand && (
             <button onClick={onExpand} title="Shiko të gjithë oficerët"
@@ -123,19 +139,24 @@ function KpiCard({ label, value, sub, loading }: { label: string; value: string;
 
 // ── Officer Leaderboard ───────────────────────────────────────────────────────
 
-function Leaderboard({ officers, role, loading, totalCollected, maxRows = 10, forModal = false }: {
-  officers: any[]; role: "primary" | "secondary"; loading: boolean; totalCollected: number;
-  maxRows?: number; forModal?: boolean;
+function Leaderboard({ officers, loading, maxRows = 10, forModal = false, roleOverride }: {
+  officers: any[]; loading: boolean;
+  maxRows?: number; forModal?: boolean; roleOverride?: "primary" | "secondary";
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
+  const [role, setRole] = useState<"primary" | "secondary">(roleOverride ?? "primary");
+  const effectiveRole = roleOverride ?? role;
+
+  const totalCollected = officers.reduce((s: number, o: any) => s + (o[effectiveRole]?.collectedAmount ?? 0), 0);
+
   const allRows = [...officers]
     .map((o) => ({
       id: o.id ?? o.officer?.id ?? Math.random().toString(),
       name: o.fullName ?? o.officer?.fullName ?? "—",
       office: o.office?.name ?? o.officer?.office?.name ?? "—",
-      collected: o[role]?.collectedAmount ?? 0,
-      cases: o[role]?.activeCases ?? 0,
+      collected: o[effectiveRole]?.collectedAmount ?? 0,
+      cases: o[effectiveRole]?.activeCases ?? 0,
     }))
     .sort((a, b) => b.collected - a.collected);
   const rows = maxRows === Infinity ? allRows : allRows.slice(0, maxRows);
@@ -179,15 +200,16 @@ function Leaderboard({ officers, role, loading, totalCollected, maxRows = 10, fo
       kpiValue={fmtShort(totalCollected)}
       kpiLabel="total i arkëtuar"
       onExpand={!forModal && hasMore ? () => setShowModal(true) : undefined}
+      actions={!forModal ? <RoleToggle role={effectiveRole} onChange={setRole} /> : undefined}
     >
-      <div className="divide-y divide-gray-50 overflow-y-auto" style={{ maxHeight: forModal ? undefined : 460 }}>
+      <div className="divide-y divide-gray-50">
         {rows.map((o, idx) => {
           const pct = maxCollectedAll > 0 ? (o.collected / maxCollectedAll) * 100 : 0;
           const isFirst = idx === 0;
           const isHov = hovered === o.id;
           return (
             <div key={o.id}
-              className="flex items-center gap-4 px-5 py-3.5 transition-colors"
+              className="flex items-center gap-4 px-5 py-2.5 transition-colors"
               style={{ background: isHov ? "#f9fafb" : "white" }}
               onMouseEnter={() => setHovered(o.id)}
               onMouseLeave={() => setHovered(null)}>
@@ -196,8 +218,8 @@ function Leaderboard({ officers, role, loading, totalCollected, maxRows = 10, fo
                 {idx + 1}
               </div>
               <div className="flex-1 min-w-0">
-                <div className="text-[13px] font-medium text-gray-900 mb-1.5">{o.name}</div>
-                <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+                <div className="text-[13px] font-medium text-gray-900 mb-1">{o.name}</div>
+                <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
                   <div className="h-full rounded-full transition-all duration-700"
                     style={{ width: `${pct}%`, backgroundColor: isFirst ? "#059669" : "#10b981" }} />
                 </div>
@@ -227,7 +249,7 @@ function Leaderboard({ officers, role, loading, totalCollected, maxRows = 10, fo
       {content}
       {showModal && (
         <FullscreenModal title="Klasifikimi i Oficerëve" onClose={() => setShowModal(false)}>
-          <Leaderboard officers={officers} role={role} loading={false} totalCollected={totalCollected}
+          <Leaderboard officers={officers} loading={false} roleOverride={effectiveRole}
             maxRows={Infinity} forModal />
         </FullscreenModal>
       )}
@@ -485,7 +507,8 @@ function PromiseFulfillmentChart({ data, loading, maxRows = 10, forModal = false
 
 // ── Full officer table ─────────────────────────────────────────────────────────
 
-function OfficerTable({ officers, role }: { officers: any[]; role: "primary" | "secondary" }) {
+function OfficerTable({ officers }: { officers: any[] }) {
+  const [role, setRole] = useState<"primary" | "secondary">("primary");
   const rows = [...officers]
     .map((o) => ({ ...o, stats: o[role] }))
     .sort((a, b) => b.stats.collectedAmount - a.stats.collectedAmount);
@@ -493,6 +516,13 @@ function OfficerTable({ officers, role }: { officers: any[]; role: "primary" | "
   return (
     <div className="bg-white rounded-xl border border-gray-200 overflow-hidden"
       style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.06)" }}>
+      <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between gap-3">
+        <div>
+          <h3 className="text-[13px] font-semibold text-gray-900">Të gjithë Oficerët</h3>
+          <p className="text-[11.5px] text-gray-400 mt-0.5">Statistika të detajuara për çdo oficer</p>
+        </div>
+        <RoleToggle role={role} onChange={setRole} />
+      </div>
       <Table>
         <Thead>
           <tr>
@@ -591,7 +621,6 @@ function PerformancePageInner() {
   const [dateFrom,   setDateFrom]   = useState(() => presetToRange("last_month").from);
   const [dateTo,     setDateTo]     = useState(() => presetToRange("last_month").to);
   const [officeFilter, setOfficeFilter] = useState("");
-  const [roleTab, setRoleTab] = useState<"primary" | "secondary">("primary");
 
 
   const params = useMemo(() => {
@@ -633,7 +662,7 @@ function PerformancePageInner() {
   const officers = perfData?.officers ?? [];
   const offices  = perfData?.offices  ?? [];
 
-  const activeStats     = officers.map((o: any) => o[roleTab] ?? {});
+  const activeStats     = officers.map((o: any) => o["primary"] ?? {});
   const totalCollected  = activeStats.reduce((s: number, o: any) => s + (o.collectedAmount ?? 0), 0);
   const totalActivities = activeStats.reduce((s: number, o: any) => s + (o.totalActivities ?? 0), 0);
   const totalCalls      = activeStats.reduce((s: number, o: any) => s + (o.calls ?? 0), 0);
@@ -711,7 +740,7 @@ function PerformancePageInner() {
           />
           <KpiCard
             label={isOfficer ? "Klientë Aktive" : "Oficerë"}
-            value={loading ? "—" : isOfficer ? (officers[0]?.[roleTab]?.activeCases ?? 0).toString() : officers.length.toString()}
+            value={loading ? "—" : isOfficer ? (officers[0]?.["primary"]?.activeCases ?? 0).toString() : officers.length.toString()}
             sub={isOfficer ? "portofoli juaj" : "në periudhën e zgjedhur"}
             loading={loading}
           />
@@ -723,25 +752,11 @@ function PerformancePageInner() {
           </div>
         )}
 
-        {/* Primary/Secondary role tabs */}
-        {!isOfficer && (
-          <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1 w-fit">
-            {(["primary", "secondary"] as const).map((r) => (
-              <button key={r} onClick={() => setRoleTab(r)}
-                className={`px-3 py-1.5 rounded-md text-[12px] font-medium transition-all ${
-                  roleTab === r ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"
-                }`}>
-                {r === "primary" ? "Primar" : "Sekondar"}
-              </button>
-            ))}
-          </div>
-        )}
-
         {/* Leaderboard + activity trend */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
 
           {!isOfficer && (
-            <Leaderboard officers={officers} role={roleTab} loading={loading} totalCollected={totalCollected} />
+            <Leaderboard officers={officers} loading={loading} />
           )}
 
           {/* Daily activity trend */}
@@ -784,8 +799,8 @@ function PerformancePageInner() {
             const key = o.office?.name ?? "—";
             if (!byOffice[key]) byOffice[key] = { name: key, officers: 0, collected: 0, calls: 0, kept: 0, due: 0 };
             byOffice[key].officers++;
-            byOffice[key].collected += o[roleTab]?.collectedAmount ?? 0;
-            byOffice[key].calls += o[roleTab]?.calls ?? 0;
+            byOffice[key].collected += o["primary"]?.collectedAmount ?? 0;
+            byOffice[key].calls += o["primary"]?.calls ?? 0;
           }
           for (const r of promiseRows) {
             const key = r.office?.name ?? "—";
@@ -848,7 +863,7 @@ function PerformancePageInner() {
 
         {/* Full officer table */}
         {!isOfficer && (
-          loading ? <TableSkeleton /> : <OfficerTable officers={officers} role={roleTab} />
+          loading ? <TableSkeleton /> : <OfficerTable officers={officers} />
         )}
 
       </div>
