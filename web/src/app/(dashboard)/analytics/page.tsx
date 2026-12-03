@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { AccessGuard } from "@/components/AccessGuard";
 import { Select } from "@/components/ui/Select";
 import { DatePresetPicker, DatePreset, ANALYTICS_PRESETS } from "@/components/ui/DatePresetPicker";
+import AgingChart from "@/components/charts/AgingChart";
 
 type CustomRange = { from: string; to: string };
 
@@ -620,6 +621,9 @@ function AnalyticsPageInner() {
   const officeData: { id: string; name: string; activeCases: number; collectionsThisMonth: number }[] =
     stats?.officeComparison ?? [];
 
+  const agingData: { bucket: string; count: number; outstanding: number }[] =
+    stats?.agingAnalysis ?? [];
+
   const currentRate = stats?.totalOutstanding
     ? ((stats.collectionsThisMonth ?? 0) / stats.totalOutstanding) * 100
     : 0;
@@ -733,6 +737,9 @@ function AnalyticsPageInner() {
           loading={loading}
           isAdmin={isAdmin}
         />
+
+        {/* Portfolio aging */}
+        <AgingChart data={agingData} />
 
       </div>
     </div>
