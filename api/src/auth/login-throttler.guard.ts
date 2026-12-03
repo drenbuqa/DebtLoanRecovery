@@ -7,11 +7,11 @@ import { ThrottlerGuard } from '@nestjs/throttler';
  */
 @Injectable()
 export class LoginThrottlerGuard extends ThrottlerGuard {
-  protected async generateKey(
+  protected generateKey(
     context: ExecutionContext,
     suffix: string,
     throttlerName: string,
-  ): Promise<string> {
+  ): string {
     const req = context.switchToHttp().getRequest();
     const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() ?? req.socket?.remoteAddress ?? 'unknown';
     const username = (req.body?.username ?? '').toLowerCase().trim();
