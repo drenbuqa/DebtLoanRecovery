@@ -6,6 +6,7 @@ import { AuthService } from './auth.service';
 import { MfaService } from './mfa.service';
 import { AuditService } from '../audit/audit.service';
 import { Public } from './public.decorator';
+import { LoginThrottlerGuard } from './login-throttler.guard';
 
 const COOKIE_NAME = 'dlr_token';
 
@@ -25,7 +26,7 @@ export class AuthController {
 
   @Public()
   @Post('login')
-  @UseGuards(AuthGuard('local'))
+  @UseGuards(LoginThrottlerGuard, AuthGuard('local'))
   @Throttle({ default: { ttl: 900000, limit: process.env.NODE_ENV === 'production' ? 5 : 50 } })
   async login(@Request() req: any, @Res({ passthrough: true }) res: Response) {
     const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() ?? req.socket?.remoteAddress;

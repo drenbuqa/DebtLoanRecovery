@@ -7,6 +7,7 @@ import { MfaService } from './mfa.service';
 import { AuthController } from './auth.controller';
 import { JwtStrategy } from './jwt.strategy';
 import { LocalStrategy } from './local.strategy';
+import { LoginThrottlerGuard } from './login-throttler.guard';
 import { UsersModule } from '../users/users.module';
 import { PrismaModule } from '../prisma/prisma.module';
 
@@ -24,7 +25,7 @@ import { PrismaModule } from '../prisma/prisma.module';
       }),
     }),
   ],
-  providers: [AuthService, MfaService, JwtStrategy, LocalStrategy],
+  providers: [AuthService, MfaService, JwtStrategy, LocalStrategy, LoginThrottlerGuard],
   controllers: [AuthController],
   exports: [AuthService],
 })
