@@ -586,21 +586,19 @@ export class PerformanceService {
     const officerIds = officers.map((o) => o.id);
     if (officerIds.length === 0) return [];
 
-    // Source 1: activity-based promises (PROMISE_TO_PAY activity type or PROMISE_RECEIVED outcome)
-    // Filter by when the promise was recorded (occurred_at). Join promises_to_pay via activity_id for status.
+    // Source 1: promises_to_pay created in the period, grouped by the case's assigned officer.
+    // Query promises_to_pay directly so status (KEPT/PARTIAL/PENDING) is always accurate,
+    // regardless of whether the promise has a linked activity_id.
     const actPromRows = await this.prisma.$queryRaw<{ officer_id: string; made: string; kept: string; missed: string }[]>`
       SELECT
         c.assigned_officer_id AS officer_id,
-        COUNT(a.id)::text AS made,
+        COUNT(pt.id)::text AS made,
         COUNT(CASE WHEN pt.status IN ('KEPT','PARTIAL') THEN 1 END)::text AS kept,
         COUNT(CASE WHEN pt.status IN ('BROKEN','CANCELLED')
                      OR (pt.status = 'PENDING' AND pt.promise_date < ${today}::date) THEN 1 END)::text AS missed
-      FROM activities a
-      JOIN cases c ON c.id = a.case_id
-      LEFT JOIN promises_to_pay pt ON pt.activity_id = a.id
-      WHERE (a.activity_type = 'PROMISE_TO_PAY' OR a.outcome = 'PROMISE_RECEIVED')
-        AND a.occurred_at::date >= ${fromDate}::date AND a.occurred_at::date <= ${toDate}::date
-        AND a.deleted_at IS NULL
+      FROM promises_to_pay pt
+      JOIN cases c ON c.id = pt.case_id
+      WHERE pt.created_at::date >= ${fromDate}::date AND pt.created_at::date <= ${toDate}::date
         AND c.assigned_officer_id = ANY(${officerIds}::uuid[])
       GROUP BY c.assigned_officer_id
     `;
