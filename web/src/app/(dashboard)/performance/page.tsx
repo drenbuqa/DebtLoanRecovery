@@ -209,7 +209,7 @@ function Leaderboard({ officers, loading, maxRows = 10, forModal = false, roleOv
           const isHov = hovered === o.id;
           return (
             <div key={o.id}
-              className="flex items-center gap-4 px-5 py-2.5 transition-colors"
+              className="flex items-center gap-4 px-5 py-1.5 transition-colors"
               style={{ background: isHov ? "#f9fafb" : "white" }}
               onMouseEnter={() => setHovered(o.id)}
               onMouseLeave={() => setHovered(null)}>
@@ -218,7 +218,7 @@ function Leaderboard({ officers, loading, maxRows = 10, forModal = false, roleOv
                 {idx + 1}
               </div>
               <div className="flex-1 min-w-0">
-                <div className="text-[13px] font-medium text-gray-900 mb-1">{o.name}</div>
+                <div className="text-[12.5px] font-medium text-gray-900 mb-0.5">{o.name}</div>
                 <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
                   <div className="h-full rounded-full transition-all duration-700"
                     style={{ width: `${pct}%`, backgroundColor: isFirst ? "#059669" : "#10b981" }} />
@@ -830,11 +830,10 @@ function PerformancePageInner() {
               ) : (
                 <div>
                   <div className="grid px-5 pb-2 pt-3 border-b border-gray-100 text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide gap-x-4"
-                    style={{ gridTemplateColumns: "7rem 1fr auto auto auto" }}>
+                    style={{ gridTemplateColumns: "7rem 1fr auto auto" }}>
                     <span>Zyra</span>
                     <span>Arkëtime</span>
                     <span className="text-right">Shuma</span>
-                    <span className="text-right">Oficerë</span>
                     <span className="text-right">Premtime %</span>
                   </div>
                   {rows.map((r) => {
@@ -842,13 +841,12 @@ function PerformancePageInner() {
                     const rateColor = rate === null ? "#9ca3af" : rate >= 70 ? "#059669" : rate >= 40 ? "#d97706" : "#dc2626";
                     return (
                       <div key={r.name} className="grid items-center px-5 py-3 hover:bg-gray-50 transition-colors gap-x-4"
-                        style={{ gridTemplateColumns: "7rem 1fr auto auto auto" }}>
+                        style={{ gridTemplateColumns: "7rem 1fr auto auto" }}>
                         <span className="text-[12.5px] font-medium text-gray-800 truncate">{r.name}</span>
                         <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
                           <div className="h-full bg-emerald-400 rounded-full transition-all duration-700" style={{ width: `${(r.collected / maxColl) * 100}%` }} />
                         </div>
                         <span className="text-[13px] font-bold text-emerald-700 tabular text-right">{fmtShort(r.collected)}</span>
-                        <span className="text-[12px] text-gray-500 tabular text-right">{r.officers} of.</span>
                         <span className="text-[12.5px] font-semibold tabular text-right" style={{ color: rateColor }}>
                           {rate !== null ? `${rate}%` : "—"}
                         </span>
