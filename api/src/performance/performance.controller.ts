@@ -64,4 +64,10 @@ export class PerformanceController {
   retroactiveFulfillPromises() {
     return this.svc.retroactiveFulfillPromises();
   }
+
+  @Get('admin/promise-stats')
+  @RequireRoles('ADMIN')
+  promiseStats() {
+    return this.svc.promiseStats();
+  }
 }

@@ -567,6 +567,19 @@ export class PerformanceService {
     }).filter((o) => o.total > 0).sort((a, b) => b.total - a.total);
   }
 
+  async promiseStats() {
+    const rows = await this.prisma.$queryRaw<{ status: string; cnt: string; min_date: string; max_date: string }[]>`
+      SELECT status, COUNT(*)::text AS cnt,
+             MIN(promise_date)::text AS min_date,
+             MAX(promise_date)::text AS max_date
+      FROM promises_to_pay
+      GROUP BY status
+      ORDER BY cnt DESC
+    `;
+    const payments = await this.prisma.payment.count({ where: { voidedAt: null } });
+    return { statuses: rows, totalPayments: payments };
+  }
+
   async retroactiveFulfillPromises(): Promise<{ updated: number }> {
     // For every PENDING promise where a payment exists for the same case on or after the promise date,
     // mark it as KEPT or PARTIAL — mirrors the auto-fulfill that runs on manual payment registration.
