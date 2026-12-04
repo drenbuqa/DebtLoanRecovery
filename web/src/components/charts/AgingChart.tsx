@@ -43,9 +43,6 @@ export default function AgingChart({ data }: Props) {
   });
 
   const totalOutstanding = buckets.reduce((s, b) => s + b.outstanding, 0);
-  const totalClients = buckets.reduce((s, b) => s + b.count, 0);
-  const over90 = buckets.filter((b) => ['91-120', '120+'].includes(b.key)).reduce((s, b) => s + b.outstanding, 0);
-  const over90Pct = totalOutstanding > 0 ? ((over90 / totalOutstanding) * 100).toFixed(1) : '0.0';
   const maxOutstanding = Math.max(...buckets.map((b) => b.outstanding), 1);
 
   return (
@@ -59,22 +56,6 @@ export default function AgingChart({ data }: Props) {
         <div className="text-right shrink-0">
           <div className="text-[17px] font-bold text-gray-900 leading-tight">{fmtBalance(totalOutstanding)}</div>
           <div className="text-[11px] text-gray-400 mt-0.5">total i papaguar</div>
-        </div>
-      </div>
-
-      {/* KPI strip */}
-      <div className="px-5 py-3 border-b border-gray-100 grid grid-cols-3 gap-4">
-        <div>
-          <p className="text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide mb-0.5">Klientë</p>
-          <p className="text-[15px] font-bold text-gray-900">{totalClients.toLocaleString()}</p>
-        </div>
-        <div>
-          <p className="text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide mb-0.5">Mbi 90 ditë</p>
-          <p className="text-[15px] font-bold text-indigo-600">{over90Pct}%</p>
-        </div>
-        <div>
-          <p className="text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide mb-0.5">Balancë &gt;90d</p>
-          <p className="text-[15px] font-bold text-gray-900">{fmtBalance(over90)}</p>
         </div>
       </div>
 
