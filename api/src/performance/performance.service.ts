@@ -612,10 +612,11 @@ export class PerformanceService {
           p.payment_date
         FROM promises_to_pay pt2
         JOIN payments p ON p.case_id = pt2.case_id
-          AND p.payment_date::date >= pt2.promise_date
           AND p.voided_at IS NULL
+          AND p.payment_date::date >= pt2.promise_date - INTERVAL '90 days'
+          AND p.payment_date::date <= pt2.promise_date + INTERVAL '90 days'
         WHERE pt2.status IN ('PENDING', 'BROKEN')
-        ORDER BY pt2.id, p.payment_date ASC
+        ORDER BY pt2.id, ABS(p.payment_date::date - pt2.promise_date) ASC
       ) sub
       WHERE pt.id = sub.id
     `;
