@@ -577,7 +577,22 @@ export class PerformanceService {
       ORDER BY cnt DESC
     `;
     const payments = await this.prisma.payment.count({ where: { voidedAt: null } });
-    return { statuses: rows, totalPayments: payments };
+    const paymentDates = await this.prisma.$queryRaw<{ min_date: string; max_date: string }[]>`
+      SELECT MIN(payment_date)::text AS min_date, MAX(payment_date)::text AS max_date
+      FROM payments WHERE voided_at IS NULL
+    `;
+    const matchCount = await this.prisma.$queryRaw<{ cnt: string }[]>`
+      SELECT COUNT(DISTINCT pt.id)::text AS cnt
+      FROM promises_to_pay pt
+      JOIN payments p ON p.case_id = pt.case_id AND p.voided_at IS NULL
+      WHERE pt.status IN ('PENDING', 'BROKEN')
+    `;
+    return {
+      statuses: rows,
+      totalPayments: payments,
+      paymentDateRange: paymentDates[0],
+      promisesWithAnyPaymentOnSameCase: matchCount[0]?.cnt ?? '0',
+    };
   }
 
   async retroactiveFulfillPromises(): Promise<{ updated: number }> {
