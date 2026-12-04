@@ -303,8 +303,8 @@ function AuditLogTab() {
 
 export default function MonitoringPage() {
   const router = useRouter();
-  const { can } = useAuth();
-  const isAdmin = can("page:admin:users");
+  const { can, user } = useAuth();
+  const isAdmin = user?.role === "ADMIN";
   const [tab, setTab]           = useState<"officers" | "audit">("officers");
   const [officeId, setOfficeId] = useState("");
   const [search, setSearch]     = useState("");
