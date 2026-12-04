@@ -157,16 +157,23 @@ function MonthlyCollectionsChart({
     <ChartCard title="Arkëtimet Mujore" subtitle={rangeLabel} kpiValue={kpiValue} kpiLabel={kpiLabel}>
       {loading ? (
         <div className="px-4 pb-4 pt-2">
-          <div className="relative h-56 flex items-end gap-1">
-            {[55, 70, 45, 85, 60, 90, 40, 75, 50, 65, 80, 35].map((h, i) => (
-              <div key={i} className="flex-1 bg-gray-100 animate-pulse rounded-t" style={{ height: `${h}%` }} />
+          <svg viewBox="0 0 600 240" className="w-full" style={{ display: "block" }}>
+            {/* Y-axis ticks */}
+            {[0.2, 0.45, 0.7, 0.9].map((t, i) => (
+              <rect key={i} x={0} y={12 + (1 - t) * 198} width={38} height={8} rx={4} fill="#f3f4f6" />
             ))}
-          </div>
-          <div className="flex justify-between mt-2">
-            {[0, 1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="h-2 bg-gray-100 animate-pulse rounded w-6" />
+            {/* Bars */}
+            {[55,70,45,85,60,90,40,75,50,65,80,35].map((h, i) => {
+              const colW = 550 / 12;
+              const barW = colW * 0.52;
+              const bh = (h / 100) * 198;
+              return <rect key={i} x={50 + colW * i + (colW - barW) / 2} y={12 + 198 - bh} width={barW} rx={3} height={bh} fill="#f3f4f6" />;
+            })}
+            {/* X-axis labels */}
+            {[0,2,4,6,8,10].map((i) => (
+              <rect key={i} x={50 + (550/12)*i + 2} y={224} width={28} height={8} rx={4} fill="#f3f4f6" />
             ))}
-          </div>
+          </svg>
         </div>
       ) : (
         <div className="px-4 pb-4 pt-2 select-none" style={{ userSelect: "none" }}>
@@ -280,15 +287,20 @@ function CollectionRateChart({
     <ChartCard title="Shkalla e Arkëtimit" subtitle={rangeLabel} kpiValue={kpiValue} kpiLabel={kpiLabel}>
       {loading ? (
         <div className="px-4 pb-4 pt-2">
-          <svg viewBox="0 0 400 200" className="w-full h-52">
-            <path d="M20,160 C60,140 80,100 120,90 C160,80 180,70 220,60 C260,50 300,65 340,55 C360,50 380,48 390,45" fill="none" stroke="#e5e7eb" strokeWidth="2.5" strokeLinecap="round" />
-            <path d="M20,160 C60,140 80,100 120,90 C160,80 180,70 220,60 C260,50 300,65 340,55 C360,50 380,48 390,45 L390,190 L20,190 Z" fill="#f9fafb" />
-          </svg>
-          <div className="flex justify-between mt-1">
-            {[0, 1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="h-2 bg-gray-100 animate-pulse rounded w-6" />
+          <svg viewBox="0 0 600 240" className="w-full" style={{ display: "block" }}>
+            {/* Y-axis ticks */}
+            {[0.2, 0.45, 0.7, 0.9].map((t, i) => (
+              <rect key={i} x={0} y={12 + (1 - t) * 198} width={38} height={8} rx={4} fill="#f3f4f6" />
             ))}
-          </div>
+            {/* Area */}
+            <path d="M50,190 C110,175 160,150 220,120 C280,90 330,100 390,80 C440,65 500,55 588,42 L588,210 L50,210 Z" fill="#f9fafb" />
+            {/* Line */}
+            <path d="M50,190 C110,175 160,150 220,120 C280,90 330,100 390,80 C440,65 500,55 588,42" fill="none" stroke="#e5e7eb" strokeWidth="2.5" strokeLinecap="round" />
+            {/* X-axis labels */}
+            {[0,2,4,6,8,10].map((i) => (
+              <rect key={i} x={50 + (538/12)*i + 2} y={224} width={28} height={8} rx={4} fill="#f3f4f6" />
+            ))}
+          </svg>
         </div>
       ) : (
         <div className="px-4 pb-4 pt-2 select-none" style={{ userSelect: "none" }}>

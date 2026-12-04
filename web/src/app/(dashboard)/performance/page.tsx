@@ -895,12 +895,20 @@ function PerformancePageInner() {
             </div>
             <div className="px-3 pb-3 flex-1" style={{ minHeight: 240 }}>
               {trendLoading ? (
-                <div className="pt-2">
-                  <svg viewBox="0 0 400 200" className="w-full h-52">
-                    <path d="M20,170 C50,150 70,120 110,100 C150,80 170,90 210,75 C250,60 280,80 320,65 C350,55 370,50 390,45" fill="none" stroke="#e5e7eb" strokeWidth="2.5" strokeLinecap="round" />
-                    <path d="M20,170 C50,150 70,120 110,100 C150,80 170,90 210,75 C250,60 280,80 320,65 C350,55 370,50 390,45 L390,195 L20,195 Z" fill="#f9fafb" />
-                  </svg>
-                </div>
+                <svg viewBox="0 0 560 260" className="w-full" style={{ display: "block" }}>
+                  {/* Y-axis ticks */}
+                  {[0.2, 0.45, 0.7, 0.9].map((t, i) => (
+                    <rect key={i} x={0} y={10 + (1 - t) * 210} width={32} height={8} rx={4} fill="#f3f4f6" />
+                  ))}
+                  {/* Area */}
+                  <path d="M40,220 C90,200 130,165 185,135 C240,105 280,120 330,95 C380,72 430,60 540,42 L540,240 L40,240 Z" fill="#f9fafb" />
+                  {/* Line */}
+                  <path d="M40,220 C90,200 130,165 185,135 C240,105 280,120 330,95 C380,72 430,60 540,42" fill="none" stroke="#e5e7eb" strokeWidth="2.5" strokeLinecap="round" />
+                  {/* X-axis labels */}
+                  {[0,1,2,3,4,5,6].map((i) => (
+                    <rect key={i} x={40 + (500/7)*i} y={248} width={28} height={8} rx={4} fill="#f3f4f6" />
+                  ))}
+                </svg>
               ) : (
                 <ActivityTrendChart buckets={trendBuckets} mode={trendMode} />
               )}

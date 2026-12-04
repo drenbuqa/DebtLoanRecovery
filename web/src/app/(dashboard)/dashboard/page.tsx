@@ -515,30 +515,42 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
         </div>
 
         {/* ── Admin: office breakdown ── */}
-        {isAdmin && (stats?.officeStats?.length ?? 0) > 0 && (() => {
-          const offices: any[] = stats?.officeStats ?? [];
-          const maxCases = Math.max(...offices.map((o: any) => o.activeCases), 1);
-          return (
-            <div className="bg-white rounded-xl border border-gray-200 px-5 py-4"
-              style={{ boxShadow: "0 1px 4px rgba(0,0,0,0.06)" }}>
-              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Klientë Sipas Zyrës</p>
+        {isAdmin && (loading || (stats?.officeStats?.length ?? 0) > 0) && (
+          <div className="bg-white rounded-xl border border-gray-200 px-5 py-4"
+            style={{ boxShadow: "0 1px 4px rgba(0,0,0,0.06)" }}>
+            <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Klientë Sipas Zyrës</p>
+            {loading ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
-                {offices.map((o: any) => (
-                  <div key={o.id} className="flex items-center gap-3">
-                    <span className="text-[12px] text-gray-600 w-28 shrink-0 truncate">{o.name}</span>
-                    <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                      <div className="h-full bg-brand-400 rounded-full transition-all duration-700"
-                        style={{ width: `${(o.activeCases / maxCases) * 100}%` }} />
-                    </div>
-                    <span className={`text-[12px] font-semibold tabular w-7 text-right shrink-0 ${o.activeCases > 0 ? "text-gray-800" : "text-gray-300"}`}>
-                      {o.activeCases}
-                    </span>
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <div key={i} className="flex items-center gap-3">
+                    <div className="h-2.5 bg-gray-100 animate-pulse rounded shrink-0 w-28" />
+                    <div className="flex-1 h-1.5 bg-gray-100 animate-pulse rounded-full" style={{ width: `${90 - (i % 4) * 15}%` }} />
+                    <div className="h-2.5 bg-gray-100 animate-pulse rounded shrink-0 w-5" />
                   </div>
                 ))}
               </div>
-            </div>
-          );
-        })()}
+            ) : (() => {
+              const offices: any[] = stats?.officeStats ?? [];
+              const maxCases = Math.max(...offices.map((o: any) => o.activeCases), 1);
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
+                  {offices.map((o: any) => (
+                    <div key={o.id} className="flex items-center gap-3">
+                      <span className="text-[12px] text-gray-600 w-28 shrink-0 truncate">{o.name}</span>
+                      <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                        <div className="h-full bg-brand-400 rounded-full transition-all duration-700"
+                          style={{ width: `${(o.activeCases / maxCases) * 100}%` }} />
+                      </div>
+                      <span className={`text-[12px] font-semibold tabular w-7 text-right shrink-0 ${o.activeCases > 0 ? "text-gray-800" : "text-gray-300"}`}>
+                        {o.activeCases}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
+        )}
 
         {/* ── Team activity + overdue promises ── */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5">
@@ -803,7 +815,7 @@ function ViewerDashboard() {
           <KpiCard label="Klient Juridike"     value={loading ? "—" : (stats?.legalCases ?? 0).toLocaleString()}  icon={Scale}        href="/legal"      loading={loading} />
         </div>
 
-        {(stats?.officeStats?.length ?? 0) > 0 && (() => {
+        {(loading || (stats?.officeStats?.length ?? 0) > 0) && (() => {
           const offices: any[] = stats?.officeStats ?? [];
           const maxCases = Math.max(...offices.map((o: any) => o.activeCases), 1);
           return (
