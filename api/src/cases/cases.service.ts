@@ -777,10 +777,14 @@ export class CasesService {
     });
   }
 
-  async getDashboardStats(officeId?: string, officerId?: string) {
+  async getDashboardStats(officeId?: string, officerId?: string, from?: string, to?: string) {
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     const startOfPrevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+
+    // Date range for collections: use caller's range when provided, else last 24 months
+    const rangeFrom = from ? new Date(from) : new Date(now.getFullYear(), now.getMonth() - 23, 1);
+    const rangeTo   = to   ? new Date(new Date(to).getTime() + 86400000) : new Date(now.getTime() + 86400000); // exclusive upper bound
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const tomorrow = new Date(today);
     tomorrow.setDate(tomorrow.getDate() + 1);
@@ -817,7 +821,7 @@ export class CasesService {
         _sum: { currentOutstandingBalance: true },
       }),
       this.prisma.payment.aggregate({
-        where: { paymentDate: { gte: startOfMonth }, voidedAt: null, ...(Object.keys(caseScope).length ? { case: caseScope } : {}) },
+        where: { paymentDate: { gte: rangeFrom, lt: rangeTo }, voidedAt: null, ...(Object.keys(caseScope).length ? { case: caseScope } : {}) },
         _sum: { amount: true },
       }),
       this.prisma.case.count({
@@ -845,12 +849,11 @@ export class CasesService {
       }),
     ]);
 
-    // Monthly collections for last 24 months + institution outstanding + office collections + aging
-    const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 23, 1);
+    // Monthly collections + institution outstanding + office collections + aging
     const [rawPayments, casesByStatusRaw, loansByInstitution, officePaymentRows, agingLoans] = await Promise.all([
       this.prisma.payment.findMany({
         where: {
-          paymentDate: { gte: sixMonthsAgo },
+          paymentDate: { gte: rangeFrom, lt: rangeTo },
           voidedAt: null,
           ...(Object.keys(caseScope).length ? { case: caseScope } : {}),
         },
@@ -871,8 +874,8 @@ export class CasesService {
         SELECT c.office_id, SUM(p.amount)::text AS total
         FROM payments p
         JOIN cases c ON c.id = p.case_id
-        WHERE p.payment_date >= ${startOfPrevMonth}
-          AND p.payment_date < ${startOfMonth}
+        WHERE p.payment_date >= ${rangeFrom}
+          AND p.payment_date < ${rangeTo}
           AND p.voided_at IS NULL
           AND c.office_id IS NOT NULL
         GROUP BY c.office_id

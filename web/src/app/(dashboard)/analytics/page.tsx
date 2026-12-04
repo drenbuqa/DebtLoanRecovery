@@ -7,7 +7,7 @@ import { cases as casesApi, offices as officesApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { AccessGuard } from "@/components/AccessGuard";
 import { Select } from "@/components/ui/Select";
-import { DatePresetPicker, DatePreset, ANALYTICS_PRESETS } from "@/components/ui/DatePresetPicker";
+import { DatePresetPicker, DatePreset, ANALYTICS_PRESETS, presetToRange } from "@/components/ui/DatePresetPicker";
 import AgingChart from "@/components/charts/AgingChart";
 
 type CustomRange = { from: string; to: string };
@@ -495,9 +495,9 @@ function InstitutionChart({ data, totalOutstanding, loading }: {
 
 // ── Branch comparison (dual horizontal bars) ──────────────────────────────────
 
-function BranchComparisonChart({ data, month, year, loading, isAdmin }: {
+function BranchComparisonChart({ data, rangeLabel, loading, isAdmin }: {
   data: { id: string; name: string; activeCases: number; collectionsThisMonth: number }[];
-  month: string; year: number; loading: boolean; isAdmin: boolean;
+  rangeLabel: string; loading: boolean; isAdmin: boolean;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const [tooltip, setTooltip] = useState<{ x: number; y: number; name: string; activeCases: number; collected: number } | null>(null);
@@ -512,7 +512,7 @@ function BranchComparisonChart({ data, month, year, loading, isAdmin }: {
   return (
     <ChartCard
       title="Krahasimi i Degëve"
-      subtitle={`Pasqyrë e administratorit · ${month} ${year}`}
+      subtitle={`Pasqyrë e administratorit · ${rangeLabel}`}
       kpiValue={loading ? "—" : `${rows.length}`}
       kpiLabel="degë"
       badge={badge}
@@ -603,13 +603,15 @@ function AnalyticsPageInner() {
 
   const [datePreset, setDatePreset] = useState<DatePreset>("6months");
   const [customRange, setCustomRange] = useState<CustomRange | undefined>();
+  const [dateFrom, setDateFrom] = useState(() => presetToRange("6months").from);
+  const [dateTo,   setDateTo]   = useState(() => presetToRange("6months").to);
   const [officeFilter, setOfficeFilter] = useState("");
 
   const officeId = isAdmin ? (officeFilter || undefined) : user?.officeId ?? undefined;
 
   const { data: stats, isLoading: loading } = useSWR(
-    ["analytics-stats", officeId],
-    () => casesApi.dashboardStats(officeId),
+    ["analytics-stats", officeId, dateFrom, dateTo],
+    () => casesApi.dashboardStats(officeId, undefined, dateFrom, dateTo),
     { revalidateOnFocus: false },
   );
 
@@ -738,6 +740,8 @@ function AnalyticsPageInner() {
             customRange={datePreset === "custom" ? customRange : undefined}
             onChange={(p, r) => {
               setDatePreset(p);
+              setDateFrom(r.from);
+              setDateTo(r.to);
               if (p === "custom") setCustomRange(r);
               else setCustomRange(undefined);
             }}
@@ -759,15 +763,15 @@ function AnalyticsPageInner() {
         {/* KPI tiles */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <KpiCard
-            label="Arkëtuar Muajin e Kaluar"
-            value={loading ? "—" : fmtShort(prevMonthTotal)}
-            sub={prevMonthLabel}
+            label="Arkëtuar në Periudhë"
+            value={loading ? "—" : fmtShort(stats?.collectionsThisMonth ?? 0)}
+            sub={rangeLabel}
             loading={loading}
           />
           <KpiCard
             label="Shkalla e Arkëtimit"
             value={loading ? "—" : `${currentRate.toFixed(2)}%`}
-            sub={`Këtë muaj · ${MONTHS[mo]} ${yr}`}
+            sub={rangeLabel}
             loading={loading}
           />
           <KpiCard
@@ -819,8 +823,7 @@ function AnalyticsPageInner() {
         {/* Branch comparison */}
         <BranchComparisonChart
           data={officeData}
-          month={MONTHS[mo === 0 ? 11 : mo - 1]}
-          year={mo === 0 ? yr - 1 : yr}
+          rangeLabel={rangeLabel}
           loading={loading}
           isAdmin={isAdmin}
         />

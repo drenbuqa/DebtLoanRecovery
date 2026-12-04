@@ -144,10 +144,12 @@ export const cases = {
   archive: (id: string, reason: string) => req(`/cases/${id}/archive`, { method: 'POST', body: JSON.stringify({ reason }) }),
   updateStatus: (id: string, data: any) => req(`/cases/${id}/status`, { method: 'PATCH', body: JSON.stringify(data) }),
   history: (id: string) => req<any[]>(`/cases/${id}/history`),
-  dashboardStats: (officeId?: string, officerId?: string) => {
+  dashboardStats: (officeId?: string, officerId?: string, from?: string, to?: string) => {
     const qs = new URLSearchParams();
     if (officeId) qs.set('officeId', officeId);
     if (officerId) qs.set('officerId', officerId);
+    if (from) qs.set('from', from);
+    if (to) qs.set('to', to);
     const q = qs.toString();
     return req<any>(`/cases/dashboard-stats${q ? `?${q}` : ''}`);
   },

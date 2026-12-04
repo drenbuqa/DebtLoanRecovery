@@ -10,11 +10,11 @@ export class CasesController {
   constructor(private svc: CasesService, private audit: AuditService) {}
 
   @Get('dashboard-stats')
-  dashboardStats(@Request() req: any, @Query('officeId') officeId?: string, @Query('officerId') officerId?: string) {
+  dashboardStats(@Request() req: any, @Query('officeId') officeId?: string, @Query('officerId') officerId?: string, @Query('from') from?: string, @Query('to') to?: string) {
     const user = req.user;
     if (user?.role === 'OFFICER') { officerId = user.id; officeId = undefined; }
     else if (user?.role === 'MANAGER') { officeId = user.officeId; officerId = undefined; }
-    return this.svc.getDashboardStats(officeId, officerId);
+    return this.svc.getDashboardStats(officeId, officerId, from, to);
   }
 
   @Get('search-person')
