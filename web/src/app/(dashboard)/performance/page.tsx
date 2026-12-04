@@ -139,7 +139,7 @@ function KpiCard({ label, value, sub, loading }: { label: string; value: string;
 
 // ── Officer Leaderboard ───────────────────────────────────────────────────────
 
-function Leaderboard({ officers, loading, maxRows = 10, forModal = false, roleOverride }: {
+function Leaderboard({ officers, loading, maxRows = 7, forModal = false, roleOverride }: {
   officers: any[]; loading: boolean;
   maxRows?: number; forModal?: boolean; roleOverride?: "primary" | "secondary";
 }) {
@@ -170,7 +170,7 @@ function Leaderboard({ officers, loading, maxRows = 10, forModal = false, roleOv
       <ChartCard title="Klasifikimi i Oficerëve" subtitle="Sipas shumës së arkëtuar">
         <div className="divide-y divide-gray-50">
           {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-4 px-5 py-3.5">
+            <div key={i} className="flex items-center gap-4 px-5 py-2.5">
               <div className="w-5 h-4 bg-gray-100 animate-pulse rounded shrink-0" />
               <div className="flex-1 space-y-2">
                 <div className="h-3 bg-gray-100 animate-pulse rounded" style={{ width: `${50 + i * 7}%` }} />
@@ -210,7 +210,7 @@ function Leaderboard({ officers, loading, maxRows = 10, forModal = false, roleOv
           const isHov = hovered === o.id;
           return (
             <div key={o.id}
-              className="flex items-center gap-4 px-5 py-1.5 transition-colors"
+              className="flex items-center gap-4 px-5 py-1 transition-colors"
               style={{ background: isHov ? "#f9fafb" : "white" }}
               onMouseEnter={(e) => { setHovered(o.id); const r = e.currentTarget.getBoundingClientRect(); setTooltip({ x: r.left + r.width / 2, y: r.top, name: o.name, collected: o.collected, cases: o.cases, office: o.office }); }}
               onMouseLeave={() => { setHovered(null); setTooltip(null); }}>
