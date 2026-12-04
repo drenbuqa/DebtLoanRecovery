@@ -83,7 +83,8 @@ const MANAGER_PERMS: Permission[] = [
   "page:dashboard", "page:cases", "page:activities",
   "page:payments", "page:agreements", "page:legal",
   "page:institutions", "page:reports", "page:analytics", "page:performance",
-  "page:admin:users", "page:admin:offices", "page:settings",
+  "page:admin:users", "page:settings",
+  "page:monitoring",
   "page:leave",
   "page:hr", "hr-document:upload",
   "case:create", "case:edit", "case:assign",
@@ -95,7 +96,6 @@ const MANAGER_PERMS: Permission[] = [
   // Managers can see user list and reset passwords but cannot create/deactivate
   "user:reset-password",
   "institution:edit",
-  "case:delete",
   "document:delete",
   "report:export",
 ];
@@ -103,7 +103,7 @@ const MANAGER_PERMS: Permission[] = [
 const OFFICER_PERMS: Permission[] = [
   "page:dashboard", "page:cases", "page:activities",
   "page:payments", "page:agreements", "page:legal",
-  "page:institutions", "page:performance",
+  "page:institutions", "page:reports", "page:performance",
   "page:settings", "page:leave",
   "page:hr",
   "activity:create",
@@ -113,12 +113,13 @@ const OFFICER_PERMS: Permission[] = [
   "field-visit:create",
   "case:edit",
   "document:delete",
+  "report:export",
 ];
 
 const VIEWER_PERMS: Permission[] = [
   "page:dashboard", "page:cases", "page:activities",
   "page:payments", "page:agreements", "page:legal",
-  "page:institutions", "page:reports", "page:performance",
+  "page:institutions", "page:reports", "page:analytics", "page:performance",
   "page:settings", "page:hr",
   "report:export",
 ];
@@ -135,14 +136,14 @@ export function can(role: string | null | undefined, permission: Permission): bo
   return ROLE_MAP[role]?.has(permission) ?? false;
 }
 
-// Data scoping: OFFICERs only see their own cases/activities
+// Data scoping: OFFICERs only see their own assigned cases/activities
 export function isScopedToSelf(role: string | null | undefined): boolean {
-  return role === "OFFICER" || role === "MANAGER";
+  return role === "OFFICER";
 }
 
-// Office scoping: no longer used (managers are now personal-scoped like officers)
+// Office scoping: MANAGERs see their whole office's data
 export function isScopedToOffice(role: string | null | undefined): boolean {
-  return false;
+  return role === "MANAGER";
 }
 
 // Human-readable role labels and descriptions

@@ -1,5 +1,5 @@
 import {
-  Controller, Get, Post, Delete, Param, Request, BadRequestException,
+  Controller, Get, Post, Delete, Param, Request, BadRequestException, ForbiddenException,
   UseInterceptors, UploadedFile, Body, Res, HttpCode, UseGuards,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -133,6 +133,6 @@ export class DocumentsController {
       userId: req.user.id, username: req.user.username,
       action: 'DOCUMENT_DELETE', entity: 'Document', entityId: id,
     });
-    return this.svc.delete(id, this.storage);
+    return this.svc.delete(id, this.storage, req.user.id, req.user.role);
   }
 }

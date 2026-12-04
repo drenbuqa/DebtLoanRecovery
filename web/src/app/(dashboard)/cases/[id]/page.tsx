@@ -1129,7 +1129,7 @@ export default function CaseDetailPage() {
           <div className="flex-1" />
           {(can("agreement:create") || can("case:edit") || can("case:delete")) && (
             <MoreMenu
-              onEdit={can("case:edit") ? openEditCase : undefined}
+              onEdit={can("case:assign") ? openEditCase : undefined}
               onStatusUpdate={can("case:edit") ? () => { setStatusForm({ status: status, collectionStatus: caseData?.collectionStatus ?? "", note: "" }); setShowStatusUpdate(true); } : undefined}
               onAgreement={can("agreement:create") ? () => setShowAgreement(true) : undefined}
               onDelete={can("case:delete") ? () => { setArchiveReason(""); setArchiveError(""); setShowArchive(true); } : undefined}

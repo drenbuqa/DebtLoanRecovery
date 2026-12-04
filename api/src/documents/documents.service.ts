@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 
@@ -51,9 +51,13 @@ export class DocumentsService {
     return { filePath: doc.storagePath, fileName: doc.fileName, mimeType: doc.mimeType };
   }
 
-  async delete(documentId: string, storage: StorageService) {
+  async delete(documentId: string, storage: StorageService, requestingUserId?: string, requestingUserRole?: string) {
     const doc = await this.prisma.document.findUnique({ where: { id: documentId } });
     if (!doc) throw new NotFoundException('Dokumenti nuk u gjet');
+    // Officers may only delete documents they uploaded themselves
+    if (requestingUserRole === 'OFFICER' && doc.uploadedById !== requestingUserId) {
+      throw new ForbiddenException('Mund të fshini vetëm dokumentet që keni ngarkuar ju');
+    }
     if (doc.storagePath) {
       await storage.delete(doc.storagePath);
     }

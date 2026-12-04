@@ -13,7 +13,7 @@ export class CasesController {
   dashboardStats(@Request() req: any, @Query('officeId') officeId?: string, @Query('officerId') officerId?: string, @Query('from') from?: string, @Query('to') to?: string) {
     const user = req.user;
     if (user?.role === 'OFFICER') { officerId = user.id; officeId = undefined; }
-    else if (user?.role === 'MANAGER') { officeId = user.officeId; officerId = undefined; }
+    else if (user?.role === 'MANAGER') { officeId = user.officeId ?? undefined; officerId = undefined; }
     return this.svc.getDashboardStats(officeId, officerId, from, to);
   }
 
@@ -39,10 +39,8 @@ export class CasesController {
     @Query('to') to?: string,
   ) {
     const user = req.user;
-    if (user?.role === 'OFFICER' || user?.role === 'MANAGER') {
-      officerId = user.id;
-      officeId = undefined;
-    }
+    if (user?.role === 'OFFICER') { officerId = user.id; officeId = undefined; }
+    else if (user?.role === 'MANAGER') { officeId = user.officeId ?? undefined; officerId = undefined; }
     return this.svc.findAll({
       page: page ? +page : undefined,
       limit: limit ? +limit : undefined,
