@@ -345,6 +345,7 @@ function CollectionRateChart({
 
 function PhaseChart({ data, total, loading }: { data: { status: string; count: number }[]; total: number; loading: boolean }) {
   const [hovered, setHovered] = useState<string | null>(null);
+  const [tooltip, setTooltip] = useState<{ x: number; y: number; label: string; count: number; pct: number } | null>(null);
   const sorted = [...data].sort((a, b) => b.count - a.count);
   const maxCount = sorted[0]?.count ?? 1;
 
@@ -379,7 +380,8 @@ function PhaseChart({ data, total, loading }: { data: { status: string; count: n
 
             return (
               <div key={key} className="flex items-center gap-3 rounded-lg transition-colors"
-                onMouseEnter={() => setHovered(key)} onMouseLeave={() => setHovered(null)}
+                onMouseEnter={(e) => { setHovered(key); const rect = e.currentTarget.getBoundingClientRect(); setTooltip({ x: rect.right, y: rect.top + rect.height / 2, label, count: r.count, pct }); }}
+                onMouseLeave={() => { setHovered(null); setTooltip(null); }}
                 style={{ cursor: "default" }}>
                 <div className="text-[11.5px] text-gray-600 shrink-0 truncate text-right"
                   style={{ width: 90, fontWeight: isHov ? 500 : 400, color: isHov ? "#374151" : "#6b7280", transition: "color 0.1s" }}>
@@ -398,6 +400,15 @@ function PhaseChart({ data, total, loading }: { data: { status: string; count: n
           })}
         </div>
       )}
+      {tooltip && (
+        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x + 8, top: tooltip.y, transform: "translateY(-50%)" }}>
+          <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
+            <div className="font-semibold text-[11.5px]">{tooltip.label}</div>
+            <div className="text-gray-300">{tooltip.count.toLocaleString()} klientë</div>
+            <div className="text-gray-400">{tooltip.pct.toFixed(1)}% e portofolit</div>
+          </div>
+        </div>
+      )}
     </ChartCard>
   );
 }
@@ -409,6 +420,7 @@ function InstitutionChart({ data, totalOutstanding, loading }: {
   totalOutstanding: number; loading: boolean;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
+  const [tooltip, setTooltip] = useState<{ x: number; y: number; name: string; outstanding: number; pct: number } | null>(null);
   const maxVal = data[0]?.outstanding ?? 1;
 
   return (
@@ -442,7 +454,8 @@ function InstitutionChart({ data, totalOutstanding, loading }: {
               const isHov = hovered === r.institutionId;
               return (
                 <div key={r.institutionId} className="flex items-center gap-3 rounded-lg transition-colors"
-                  onMouseEnter={() => setHovered(r.institutionId)} onMouseLeave={() => setHovered(null)}
+                  onMouseEnter={(e) => { setHovered(r.institutionId); const rect = e.currentTarget.getBoundingClientRect(); setTooltip({ x: rect.right, y: rect.top + rect.height / 2, name: r.name, outstanding: r.outstanding, pct }); }}
+                  onMouseLeave={() => { setHovered(null); setTooltip(null); }}
                   style={{ cursor: "default" }}>
                   <div className="text-[11.5px] shrink-0 truncate text-right"
                     style={{ width: 62, fontWeight: isHov ? 600 : 500, color: isHov ? "#374151" : "#6b7280", transition: "color 0.1s" }}>
@@ -467,6 +480,15 @@ function InstitutionChart({ data, totalOutstanding, loading }: {
           </div>
         );
       })()}
+      {tooltip && (
+        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x + 8, top: tooltip.y, transform: "translateY(-50%)" }}>
+          <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
+            <div className="font-semibold text-[11.5px]">{tooltip.name}</div>
+            <div className="text-indigo-400 font-semibold">{tooltip.outstanding.toLocaleString("sq-AL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })}</div>
+            <div className="text-gray-400">{tooltip.pct.toFixed(1)}% e totalit</div>
+          </div>
+        </div>
+      )}
     </ChartCard>
   );
 }
@@ -478,6 +500,7 @@ function BranchComparisonChart({ data, month, year, loading, isAdmin }: {
   month: string; year: number; loading: boolean; isAdmin: boolean;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
+  const [tooltip, setTooltip] = useState<{ x: number; y: number; name: string; activeCases: number; collected: number } | null>(null);
   const rows = [...data].sort((a, b) => b.activeCases - a.activeCases);
   const maxCases = Math.max(...rows.map((r) => r.activeCases), 1);
   const maxCollections = Math.max(...rows.map((r) => r.collectionsThisMonth), 1);
@@ -522,7 +545,8 @@ function BranchComparisonChart({ data, month, year, loading, isAdmin }: {
               return (
                 <div key={r.id} className="grid gap-6 items-center transition-colors"
                   style={{ gridTemplateColumns: "120px 1fr 1fr" }}
-                  onMouseEnter={() => setHovered(r.id)} onMouseLeave={() => setHovered(null)}>
+                  onMouseEnter={(e) => { setHovered(r.id); const rect = e.currentTarget.getBoundingClientRect(); setTooltip({ x: rect.right, y: rect.top + rect.height / 2, name: r.name, activeCases: r.activeCases, collected: r.collectionsThisMonth }); }}
+                  onMouseLeave={() => { setHovered(null); setTooltip(null); }}>
                   <div className="text-[12.5px] font-medium truncate"
                     style={{ color: isHov ? "#111827" : "#374151", transition: "color 0.1s" }}>
                     {r.name}
@@ -551,6 +575,15 @@ function BranchComparisonChart({ data, month, year, loading, isAdmin }: {
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+      {tooltip && (
+        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x + 8, top: tooltip.y, transform: "translateY(-50%)" }}>
+          <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
+            <div className="font-semibold text-[11.5px]">{tooltip.name}</div>
+            <div className="text-indigo-400">{tooltip.activeCases.toLocaleString()} klientë aktiv</div>
+            {tooltip.collected > 0 && <div className="text-emerald-400 font-semibold">{tooltip.collected.toLocaleString("sq-AL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })} muajin</div>}
           </div>
         </div>
       )}

@@ -523,7 +523,7 @@ export class PerformanceService {
     const VISIT_TYPES   = ['VISIT', 'FIELD_VISIT', 'VISIT_BORROWER', 'VISIT_GUARANTOR'];
     const MEETING_TYPES = ['MEETING_BORROWER', 'MEETING_GUARANTOR'];
     const SMS_TYPES     = ['SMS'];
-    const LETTER_TYPES  = ['WARNING_LETTER'];
+    const LETTER_TYPES  = ['LETTER', 'WARNING_LETTER'];
     const LEGAL_TYPES   = ['LEGAL_ACTION'];
 
     const officerWhere: any = { isActive: true, role: { in: ['OFFICER', 'MANAGER'] as any[] } };

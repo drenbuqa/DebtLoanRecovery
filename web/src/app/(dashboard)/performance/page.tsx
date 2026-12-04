@@ -144,6 +144,7 @@ function Leaderboard({ officers, loading, maxRows = 10, forModal = false, roleOv
   maxRows?: number; forModal?: boolean; roleOverride?: "primary" | "secondary";
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
+  const [tooltip, setTooltip] = useState<{ x: number; y: number; name: string; collected: number; cases: number; office: string } | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [role, setRole] = useState<"primary" | "secondary">(roleOverride ?? "primary");
   const effectiveRole = roleOverride ?? role;
@@ -211,8 +212,8 @@ function Leaderboard({ officers, loading, maxRows = 10, forModal = false, roleOv
             <div key={o.id}
               className="flex items-center gap-4 px-5 py-1.5 transition-colors"
               style={{ background: isHov ? "#f9fafb" : "white" }}
-              onMouseEnter={() => setHovered(o.id)}
-              onMouseLeave={() => setHovered(null)}>
+              onMouseEnter={(e) => { setHovered(o.id); const r = e.currentTarget.getBoundingClientRect(); setTooltip({ x: r.right, y: r.top + r.height / 2, name: o.name, collected: o.collected, cases: o.cases, office: o.office }); }}
+              onMouseLeave={() => { setHovered(null); setTooltip(null); }}>
               <div className="text-[13px] font-bold w-5 text-center shrink-0 tabular"
                 style={{ color: isFirst ? "#059669" : "#d1d5db" }}>
                 {idx + 1}
@@ -247,6 +248,16 @@ function Leaderboard({ officers, loading, maxRows = 10, forModal = false, roleOv
   return (
     <>
       {content}
+      {tooltip && (
+        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x + 8, top: tooltip.y, transform: "translateY(-50%)" }}>
+          <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
+            <div className="font-semibold text-[11.5px]">{tooltip.name}</div>
+            <div className="text-gray-300">{tooltip.office}</div>
+            <div className="text-emerald-400 font-semibold">{tooltip.collected.toLocaleString("sq-AL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })}</div>
+            <div className="text-gray-400">{tooltip.cases} raste aktive</div>
+          </div>
+        </div>
+      )}
       {showModal && (
         <FullscreenModal title="Klasifikimi i Oficerëve" onClose={() => setShowModal(false)}>
           <Leaderboard officers={officers} loading={false} roleOverride={effectiveRole}
@@ -401,6 +412,7 @@ function PromiseFulfillmentChart({ data, loading, maxRows = 10, forModal = false
   loading: boolean; maxRows?: number; forModal?: boolean;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
+  const [tooltip, setTooltip] = useState<{ x: number; y: number; name: string; kept: number; missed: number; made: number; rate: number } | null>(null);
   const [showModal, setShowModal] = useState(false);
   const sorted = [...data].sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1));
   const rows = maxRows === Infinity ? sorted : sorted.slice(0, maxRows);
@@ -450,7 +462,8 @@ function PromiseFulfillmentChart({ data, loading, maxRows = 10, forModal = false
 
           return (
             <div key={o.id} className="flex items-center gap-4"
-              onMouseEnter={() => setHovered(o.id)} onMouseLeave={() => setHovered(null)}>
+              onMouseEnter={(e) => { setHovered(o.id); const r = e.currentTarget.getBoundingClientRect(); setTooltip({ x: r.right, y: r.top + r.height / 2, name: shortName(o.fullName), kept: o.kept, missed: o.missed, made: o.made, rate }); }}
+              onMouseLeave={() => { setHovered(null); setTooltip(null); }}>
               <div className="text-[12.5px] font-medium shrink-0 truncate"
                 style={{ width: 90, color: isHov ? "#111827" : "#374151", transition: "color 0.1s" }}>
                 {shortName(o.fullName)}
@@ -496,12 +509,83 @@ function PromiseFulfillmentChart({ data, loading, maxRows = 10, forModal = false
   return (
     <>
       {content}
+      {tooltip && (
+        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x + 8, top: tooltip.y, transform: "translateY(-50%)" }}>
+          <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
+            <div className="font-semibold text-[11.5px]">{tooltip.name}</div>
+            <div className="flex gap-2"><span className="text-emerald-400">✓ {tooltip.kept} mbajtura</span><span className="text-red-400">✗ {tooltip.missed} të prishuara</span></div>
+            <div className="text-gray-400">{tooltip.made} gjithsej · <span style={{ color: tooltip.rate >= 70 ? "#34d399" : tooltip.rate >= 40 ? "#fbbf24" : "#f87171" }}>{tooltip.rate.toFixed(0)}%</span></div>
+          </div>
+        </div>
+      )}
       {showModal && (
         <FullscreenModal title="Realizimi i Premtimeve" onClose={() => setShowModal(false)}>
           <PromiseFulfillmentChart data={data} loading={false} maxRows={Infinity} forModal />
         </FullscreenModal>
       )}
     </>
+  );
+}
+
+// ── Office performance summary ─────────────────────────────────────────────────
+
+function OfficePerformanceChart({ rows, loading, dateFrom, dateTo }: {
+  rows: { name: string; officers: number; collected: number; calls: number; kept: number; due: number }[];
+  loading: boolean; dateFrom: string; dateTo: string;
+}) {
+  const [tooltip, setTooltip] = useState<{ x: number; y: number; name: string; collected: number; officers: number; rate: number | null } | null>(null);
+  const maxColl = Math.max(...rows.map((r) => r.collected), 1);
+  return (
+    <ChartCard title="Performanca e Zyrave" subtitle={`Përmbledhje sipas zyrës — ${dateFrom} deri ${dateTo}`}>
+      {loading ? (
+        <div className="p-5 space-y-3">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-4">
+              <div className="h-2.5 w-24 bg-gray-100 animate-pulse rounded" />
+              <div className="flex-1 h-2 bg-gray-100 animate-pulse rounded-full" />
+              <div className="h-2.5 w-16 bg-gray-100 animate-pulse rounded" />
+              <div className="h-2.5 w-12 bg-gray-100 animate-pulse rounded" />
+            </div>
+          ))}
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="py-10 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>
+      ) : (
+        <div>
+          <div className="grid px-5 pb-2 pt-3 border-b border-gray-100 text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide gap-x-4"
+            style={{ gridTemplateColumns: "7rem 1fr auto auto" }}>
+            <span>Zyra</span><span>Arkëtime</span><span className="text-right">Shuma</span><span className="text-right">Premtime %</span>
+          </div>
+          {rows.map((r) => {
+            const rate = r.due > 0 ? Math.round((r.kept / r.due) * 100) : null;
+            const rateColor = rate === null ? "#9ca3af" : rate >= 70 ? "#059669" : rate >= 40 ? "#d97706" : "#dc2626";
+            return (
+              <div key={r.name} className="grid items-center px-5 py-3 hover:bg-gray-50 transition-colors gap-x-4 cursor-default"
+                style={{ gridTemplateColumns: "7rem 1fr auto auto" }}
+                onMouseEnter={(e) => { const rect = e.currentTarget.getBoundingClientRect(); setTooltip({ x: rect.right, y: rect.top + rect.height / 2, name: r.name, collected: r.collected, officers: r.officers, rate }); }}
+                onMouseLeave={() => setTooltip(null)}>
+                <span className="text-[12.5px] font-medium text-gray-800 truncate">{r.name}</span>
+                <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+                  <div className="h-full bg-emerald-400 rounded-full transition-all duration-700" style={{ width: `${(r.collected / maxColl) * 100}%` }} />
+                </div>
+                <span className="text-[13px] font-bold text-emerald-700 tabular text-right">{fmtShort(r.collected)}</span>
+                <span className="text-[12.5px] font-semibold tabular text-right" style={{ color: rateColor }}>{rate !== null ? `${rate}%` : "—"}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {tooltip && (
+        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x + 8, top: tooltip.y, transform: "translateY(-50%)" }}>
+          <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
+            <div className="font-semibold text-[11.5px]">{tooltip.name}</div>
+            <div className="text-emerald-400 font-semibold">{tooltip.collected.toLocaleString("sq-AL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })}</div>
+            <div className="text-gray-400">{tooltip.officers} oficerë</div>
+            {tooltip.rate !== null && <div style={{ color: tooltip.rate >= 70 ? "#34d399" : tooltip.rate >= 40 ? "#fbbf24" : "#f87171" }}>{tooltip.rate}% premtime të mbajtura</div>}
+          </div>
+        </div>
+      )}
+    </ChartCard>
   );
 }
 
@@ -806,57 +890,8 @@ function PerformancePageInner() {
             const key = r.office?.name ?? "—";
             if (byOffice[key]) { byOffice[key].kept += r.kept ?? 0; byOffice[key].due += r.due ?? 0; }
           }
-          const rows = Object.values(byOffice).sort((a, b) => b.collected - a.collected);
-          const maxColl = Math.max(...rows.map((r) => r.collected), 1);
-
-          return (
-            <ChartCard
-              title="Performanca e Zyrave"
-              subtitle={`Përmbledhje sipas zyrës — ${dateFrom} deri ${dateTo}`}
-            >
-              {loading ? (
-                <div className="p-5 space-y-3">
-                  {Array.from({ length: 4 }).map((_, i) => (
-                    <div key={i} className="flex items-center gap-4">
-                      <div className="h-2.5 w-24 bg-gray-100 animate-pulse rounded" />
-                      <div className="flex-1 h-2 bg-gray-100 animate-pulse rounded-full" />
-                      <div className="h-2.5 w-16 bg-gray-100 animate-pulse rounded" />
-                      <div className="h-2.5 w-12 bg-gray-100 animate-pulse rounded" />
-                    </div>
-                  ))}
-                </div>
-              ) : rows.length === 0 ? (
-                <div className="py-10 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>
-              ) : (
-                <div>
-                  <div className="grid px-5 pb-2 pt-3 border-b border-gray-100 text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide gap-x-4"
-                    style={{ gridTemplateColumns: "7rem 1fr auto auto" }}>
-                    <span>Zyra</span>
-                    <span>Arkëtime</span>
-                    <span className="text-right">Shuma</span>
-                    <span className="text-right">Premtime %</span>
-                  </div>
-                  {rows.map((r) => {
-                    const rate = r.due > 0 ? Math.round((r.kept / r.due) * 100) : null;
-                    const rateColor = rate === null ? "#9ca3af" : rate >= 70 ? "#059669" : rate >= 40 ? "#d97706" : "#dc2626";
-                    return (
-                      <div key={r.name} className="grid items-center px-5 py-3 hover:bg-gray-50 transition-colors gap-x-4"
-                        style={{ gridTemplateColumns: "7rem 1fr auto auto" }}>
-                        <span className="text-[12.5px] font-medium text-gray-800 truncate">{r.name}</span>
-                        <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-                          <div className="h-full bg-emerald-400 rounded-full transition-all duration-700" style={{ width: `${(r.collected / maxColl) * 100}%` }} />
-                        </div>
-                        <span className="text-[13px] font-bold text-emerald-700 tabular text-right">{fmtShort(r.collected)}</span>
-                        <span className="text-[12.5px] font-semibold tabular text-right" style={{ color: rateColor }}>
-                          {rate !== null ? `${rate}%` : "—"}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </ChartCard>
-          );
+          const officeRows = Object.values(byOffice).sort((a, b) => b.collected - a.collected);
+          return <OfficePerformanceChart rows={officeRows} loading={loading} dateFrom={dateFrom} dateTo={dateTo} />;
         })()}
 
         {/* Full officer table */}
