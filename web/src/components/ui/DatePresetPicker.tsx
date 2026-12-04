@@ -9,6 +9,7 @@ function useMounted() {
   return mounted;
 }
 import { ChevronDown, Check, Calendar, ChevronLeft } from "lucide-react";
+import { DatePicker } from "./DatePicker";
 
 export type DatePreset = "" | "today" | "yesterday" | "week" | "last_week" | "month" | "last_month" | "3months" | "6months" | "12months" | "24months" | "year" | "last_year" | "custom";
 
@@ -182,7 +183,9 @@ export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, l
   useEffect(() => {
     function handler(e: MouseEvent) {
       const target = e.target as Node;
-      if (!ref.current?.contains(target) && !dropdownRef.current?.contains(target)) {
+      // Also ignore clicks inside DatePicker calendar portals
+      const isInDatePickerPanel = !!(target as Element).closest?.('[data-date-picker-panel]');
+      if (!ref.current?.contains(target) && !dropdownRef.current?.contains(target) && !isInDatePickerPanel) {
         setOpen(false);
         setMode("list");
       }
@@ -216,7 +219,7 @@ export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, l
               onClick={enterCustomMode}
               className={`w-full flex items-center justify-between gap-2 px-3.5 py-2 text-[13px] text-left transition-colors cursor-pointer
                 ${value === "custom" ? "bg-brand-50 text-brand-700 font-medium" : "text-gray-500 hover:bg-gray-50"}`}>
-              <span>Personalizuar…</span>
+              <span>Zgjedh datën</span>
               {value === "custom" && <Check size={13} className="text-brand-600 shrink-0" />}
             </button>
           </div>
@@ -230,22 +233,19 @@ export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, l
           <div className="space-y-2.5">
             <div>
               <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide block mb-1">Nga</label>
-              <input
-                type="date"
+              <DatePicker
                 value={customFrom}
-                max={customTo || undefined}
-                onChange={(e) => setCustomFrom(e.target.value)}
-                className="w-full h-8 px-2.5 rounded-lg border border-gray-200 text-[13px] text-gray-700 focus:outline-none focus:ring-1 focus:ring-brand-400 focus:border-brand-400 transition"
+                onChange={setCustomFrom}
+                placeholder="Zgjidh datën"
               />
             </div>
             <div>
               <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide block mb-1">Deri</label>
-              <input
-                type="date"
+              <DatePicker
                 value={customTo}
-                min={customFrom || undefined}
-                onChange={(e) => setCustomTo(e.target.value)}
-                className="w-full h-8 px-2.5 rounded-lg border border-gray-200 text-[13px] text-gray-700 focus:outline-none focus:ring-1 focus:ring-brand-400 focus:border-brand-400 transition"
+                onChange={setCustomTo}
+                placeholder="Zgjidh datën"
+                minDate={customFrom || undefined}
               />
             </div>
             <button

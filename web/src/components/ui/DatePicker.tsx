@@ -195,7 +195,7 @@ export function DatePicker({ value, onChange, placeholder = "Select date", class
 
       {/* Dropdown — rendered in a portal so it escapes modal overflow clipping */}
       {open && typeof document !== "undefined" && createPortal(
-        <div ref={panelRef} style={panelStyle} className="bg-white border border-gray-200 rounded-xl shadow-2xl p-3">
+        <div ref={panelRef} style={panelStyle} data-date-picker-panel="true" className="bg-white border border-gray-200 rounded-xl shadow-2xl p-3">
 
           {/* ── DAY VIEW ── */}
           {view === "day" && (

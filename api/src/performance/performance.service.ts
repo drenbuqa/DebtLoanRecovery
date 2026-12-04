@@ -567,6 +567,33 @@ export class PerformanceService {
     }).filter((o) => o.total > 0).sort((a, b) => b.total - a.total);
   }
 
+  async retroactiveFulfillPromises(): Promise<{ updated: number }> {
+    // For every PENDING promise where a payment exists for the same case on or after the promise date,
+    // mark it as KEPT or PARTIAL — mirrors the auto-fulfill that runs on manual payment registration.
+    const result = await this.prisma.$executeRaw`
+      UPDATE promises_to_pay pt
+      SET
+        status      = CASE WHEN sub.amount::numeric >= pt.promised_amount THEN 'KEPT' ELSE 'PARTIAL' END,
+        fulfilled_amount = sub.amount::numeric,
+        fulfilled_at     = sub.payment_date::date,
+        updated_at       = NOW()
+      FROM (
+        SELECT DISTINCT ON (pt2.id)
+          pt2.id,
+          p.amount,
+          p.payment_date
+        FROM promises_to_pay pt2
+        JOIN payments p ON p.case_id = pt2.case_id
+          AND p.payment_date::date >= pt2.promise_date
+          AND p.voided_at IS NULL
+        WHERE pt2.status = 'PENDING'
+        ORDER BY pt2.id, p.payment_date ASC
+      ) sub
+      WHERE pt.id = sub.id
+    `;
+    return { updated: result as unknown as number };
+  }
+
   async promiseFulfillment(query: { from?: string; to?: string; officeId?: string; officerId?: string }) {
     const from = query.from ? new Date(query.from) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
     const to   = query.to   ? new Date(query.to)   : new Date();

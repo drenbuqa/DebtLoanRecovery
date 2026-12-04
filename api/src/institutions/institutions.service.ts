@@ -59,7 +59,10 @@ export class InstitutionsService {
   async stats(query: { from?: string; to?: string; officeId?: string; officerId?: string } = {}) {
     const now = new Date();
     const from = query.from ? new Date(query.from) : new Date(now.getFullYear(), now.getMonth(), 1);
-    const to   = query.to   ? new Date(query.to)   : now;
+    // Set to end-of-day so the last day in the range is fully included
+    const toBase = query.to ? new Date(query.to) : now;
+    const to = new Date(toBase);
+    to.setUTCHours(23, 59, 59, 999);
 
     const scopeParams: string[] = [];
     if (query.officerId) {

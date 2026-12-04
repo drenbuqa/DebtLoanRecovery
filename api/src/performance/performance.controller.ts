@@ -1,6 +1,6 @@
-import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { PerformanceService } from './performance.service';
-import { RolesGuard } from '../auth/roles.guard';
+import { RolesGuard, RequireRoles } from '../auth/roles.guard';
 
 @Controller('performance')
 @UseGuards(RolesGuard)
@@ -57,5 +57,11 @@ export class PerformanceController {
     if (user?.role === 'OFFICER') { officerId = user.id; officeId = undefined; }
     else if (user?.role === 'MANAGER' && !officeId) { officeId = user.officeId; }
     return this.svc.promiseFulfillment({ from: q.from, to: q.to, officeId, officerId });
+  }
+
+  @Post('admin/fulfill-promises')
+  @RequireRoles('ADMIN')
+  retroactiveFulfillPromises() {
+    return this.svc.retroactiveFulfillPromises();
   }
 }

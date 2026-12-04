@@ -301,6 +301,7 @@ export const performance = {
     const qs = params ? new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined) as any).toString() : '';
     return req<{ id: string; fullName: string; office: any; made: number; kept: number; missed: number; due: number; rate: number | null }[]>(`/performance/promise-fulfillment${qs ? `?${qs}` : ''}`);
   },
+  retroactiveFulfillPromises: () => req<{ updated: number }>('/performance/admin/fulfill-promises', { method: 'POST' }),
 };
 
 export const monitoring = {

@@ -1622,6 +1622,33 @@ export class ImportService {
       if (i + CHUNK < valid.length) await new Promise<void>(r => setImmediate(r));
     }
 
+    // Auto-fulfill promises for cases that received payments (mirrors single-payment auto-fulfill)
+    if (valid.length > 0) {
+      const caseIds = [...new Set(valid.map((p) => p.caseId as string))];
+      await this.prisma.$executeRaw`
+        UPDATE promises_to_pay pt
+        SET
+          status           = CASE WHEN sub.amount::numeric >= pt.promised_amount THEN 'KEPT' ELSE 'PARTIAL' END,
+          fulfilled_amount = sub.amount::numeric,
+          fulfilled_at     = sub.payment_date::date,
+          updated_at       = NOW()
+        FROM (
+          SELECT DISTINCT ON (pt2.id)
+            pt2.id,
+            p.amount,
+            p.payment_date
+          FROM promises_to_pay pt2
+          JOIN payments p ON p.case_id = pt2.case_id
+            AND p.payment_date::date >= pt2.promise_date
+            AND p.voided_at IS NULL
+          WHERE pt2.status = 'PENDING'
+            AND pt2.case_id = ANY(${caseIds}::uuid[])
+          ORDER BY pt2.id, p.payment_date ASC
+        ) sub
+        WHERE pt.id = sub.id
+      `;
+    }
+
     const failed = errors.length;
     await this.prisma.importJob.update({
       where: { id: job.id },
