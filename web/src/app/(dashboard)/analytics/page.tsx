@@ -819,8 +819,8 @@ function AnalyticsPageInner() {
         {/* Branch comparison */}
         <BranchComparisonChart
           data={officeData}
-          month={MONTHS[mo]}
-          year={yr}
+          month={MONTHS[mo === 0 ? 11 : mo - 1]}
+          year={mo === 0 ? yr - 1 : yr}
           loading={loading}
           isAdmin={isAdmin}
         />

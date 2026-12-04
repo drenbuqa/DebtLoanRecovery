@@ -780,6 +780,7 @@ export class CasesService {
   async getDashboardStats(officeId?: string, officerId?: string) {
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const startOfPrevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const tomorrow = new Date(today);
     tomorrow.setDate(tomorrow.getDate() + 1);
@@ -870,7 +871,8 @@ export class CasesService {
         SELECT c.office_id, SUM(p.amount)::text AS total
         FROM payments p
         JOIN cases c ON c.id = p.case_id
-        WHERE p.payment_date >= ${startOfMonth}
+        WHERE p.payment_date >= ${startOfPrevMonth}
+          AND p.payment_date < ${startOfMonth}
           AND p.voided_at IS NULL
           AND c.office_id IS NOT NULL
         GROUP BY c.office_id
