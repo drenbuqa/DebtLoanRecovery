@@ -212,7 +212,7 @@ function Leaderboard({ officers, loading, maxRows = 10, forModal = false, roleOv
             <div key={o.id}
               className="flex items-center gap-4 px-5 py-1.5 transition-colors"
               style={{ background: isHov ? "#f9fafb" : "white" }}
-              onMouseEnter={(e) => { setHovered(o.id); const r = e.currentTarget.getBoundingClientRect(); setTooltip({ x: r.right, y: r.top + r.height / 2, name: o.name, collected: o.collected, cases: o.cases, office: o.office }); }}
+              onMouseEnter={(e) => { setHovered(o.id); const r = e.currentTarget.getBoundingClientRect(); setTooltip({ x: r.left + r.width / 2, y: r.top, name: o.name, collected: o.collected, cases: o.cases, office: o.office }); }}
               onMouseLeave={() => { setHovered(null); setTooltip(null); }}>
               <div className="text-[13px] font-bold w-5 text-center shrink-0 tabular"
                 style={{ color: isFirst ? "#059669" : "#d1d5db" }}>
@@ -249,7 +249,7 @@ function Leaderboard({ officers, loading, maxRows = 10, forModal = false, roleOv
     <>
       {content}
       {tooltip && (
-        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x + 8, top: tooltip.y, transform: "translateY(-50%)" }}>
+        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x, top: tooltip.y - 8, transform: "translate(-50%, -100%)" }}>
           <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
             <div className="font-semibold text-[11.5px]">{tooltip.name}</div>
             <div className="text-gray-300">{tooltip.office}</div>
@@ -462,7 +462,7 @@ function PromiseFulfillmentChart({ data, loading, maxRows = 10, forModal = false
 
           return (
             <div key={o.id} className="flex items-center gap-4"
-              onMouseEnter={(e) => { setHovered(o.id); const r = e.currentTarget.getBoundingClientRect(); setTooltip({ x: r.right, y: r.top + r.height / 2, name: shortName(o.fullName), kept: o.kept, missed: o.missed, made: o.made, rate }); }}
+              onMouseEnter={(e) => { setHovered(o.id); const r = e.currentTarget.getBoundingClientRect(); setTooltip({ x: r.left + r.width / 2, y: r.top, name: shortName(o.fullName), kept: o.kept, missed: o.missed, made: o.made, rate }); }}
               onMouseLeave={() => { setHovered(null); setTooltip(null); }}>
               <div className="text-[12.5px] font-medium shrink-0 truncate"
                 style={{ width: 90, color: isHov ? "#111827" : "#374151", transition: "color 0.1s" }}>
@@ -510,7 +510,7 @@ function PromiseFulfillmentChart({ data, loading, maxRows = 10, forModal = false
     <>
       {content}
       {tooltip && (
-        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x + 8, top: tooltip.y, transform: "translateY(-50%)" }}>
+        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x, top: tooltip.y - 8, transform: "translate(-50%, -100%)" }}>
           <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
             <div className="font-semibold text-[11.5px]">{tooltip.name}</div>
             <div className="flex gap-2"><span className="text-emerald-400">✓ {tooltip.kept} mbajtura</span><span className="text-red-400">✗ {tooltip.missed} të prishuara</span></div>
@@ -562,7 +562,7 @@ function OfficePerformanceChart({ rows, loading, dateFrom, dateTo }: {
             return (
               <div key={r.name} className="grid items-center px-5 py-3 hover:bg-gray-50 transition-colors gap-x-4 cursor-default"
                 style={{ gridTemplateColumns: "7rem 1fr auto auto" }}
-                onMouseEnter={(e) => { const rect = e.currentTarget.getBoundingClientRect(); setTooltip({ x: rect.right, y: rect.top + rect.height / 2, name: r.name, collected: r.collected, officers: r.officers, rate }); }}
+                onMouseEnter={(e) => { const rect = e.currentTarget.getBoundingClientRect(); setTooltip({ x: rect.left + rect.width / 2, y: rect.top, name: r.name, collected: r.collected, officers: r.officers, rate }); }}
                 onMouseLeave={() => setTooltip(null)}>
                 <span className="text-[12.5px] font-medium text-gray-800 truncate">{r.name}</span>
                 <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
@@ -576,7 +576,7 @@ function OfficePerformanceChart({ rows, loading, dateFrom, dateTo }: {
         </div>
       )}
       {tooltip && (
-        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x + 8, top: tooltip.y, transform: "translateY(-50%)" }}>
+        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x, top: tooltip.y - 8, transform: "translate(-50%, -100%)" }}>
           <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
             <div className="font-semibold text-[11.5px]">{tooltip.name}</div>
             <div className="text-emerald-400 font-semibold">{tooltip.collected.toLocaleString("sq-AL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })}</div>
