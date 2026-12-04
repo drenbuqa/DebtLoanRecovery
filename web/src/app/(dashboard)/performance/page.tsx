@@ -169,14 +169,17 @@ function Leaderboard({ officers, loading, maxRows = 7, forModal = false, roleOve
     return (
       <ChartCard title="Klasifikimi i Oficerëve" subtitle="Sipas shumës së arkëtuar">
         <div className="divide-y divide-gray-50">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-4 px-5 py-2.5">
-              <div className="w-5 h-4 bg-gray-100 animate-pulse rounded shrink-0" />
-              <div className="flex-1 space-y-2">
-                <div className="h-3 bg-gray-100 animate-pulse rounded" style={{ width: `${50 + i * 7}%` }} />
-                <div className="h-2 bg-gray-100 animate-pulse rounded-full" style={{ width: `${80 - i * 8}%` }} />
+          {Array.from({ length: 7 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-4 px-5 py-1">
+              <div className="w-5 h-3.5 bg-gray-100 animate-pulse rounded shrink-0" />
+              <div className="flex-1 space-y-1.5">
+                <div className="h-2.5 bg-gray-100 animate-pulse rounded" style={{ width: `${50 + i * 6}%` }} />
+                <div className="h-1.5 bg-gray-100 animate-pulse rounded-full" style={{ width: `${82 - i * 7}%` }} />
               </div>
-              <div className="w-14 h-4 bg-gray-100 animate-pulse rounded" />
+              <div className="text-right space-y-1">
+                <div className="h-3 bg-gray-100 animate-pulse rounded w-12" />
+                <div className="h-2 bg-gray-100 animate-pulse rounded w-16" />
+              </div>
             </div>
           ))}
         </div>
@@ -538,13 +541,20 @@ function OfficePerformanceChart({ rows, loading, dateFrom, dateTo }: {
   return (
     <ChartCard title="Performanca e Zyrave" subtitle={`Përmbledhje sipas zyrës — ${dateFrom} deri ${dateTo}`}>
       {loading ? (
-        <div className="p-5 space-y-3">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-4">
-              <div className="h-2.5 w-24 bg-gray-100 animate-pulse rounded" />
-              <div className="flex-1 h-2 bg-gray-100 animate-pulse rounded-full" />
-              <div className="h-2.5 w-16 bg-gray-100 animate-pulse rounded" />
-              <div className="h-2.5 w-12 bg-gray-100 animate-pulse rounded" />
+        <div>
+          {/* Column header */}
+          <div className="grid px-5 pb-2 pt-3 border-b border-gray-100 gap-x-4" style={{ gridTemplateColumns: "7rem 1fr auto auto" }}>
+            <div className="h-2 bg-gray-100 animate-pulse rounded w-10" />
+            <div className="h-2 bg-gray-100 animate-pulse rounded w-16" />
+            <div className="h-2 bg-gray-100 animate-pulse rounded w-12" />
+            <div className="h-2 bg-gray-100 animate-pulse rounded w-16" />
+          </div>
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="grid items-center px-5 py-3 gap-x-4" style={{ gridTemplateColumns: "7rem 1fr auto auto" }}>
+              <div className="h-3 bg-gray-100 animate-pulse rounded" style={{ width: `${60 + (i % 3) * 15}%` }} />
+              <div className="h-2 bg-gray-100 animate-pulse rounded-full" style={{ width: `${90 - i * 12}%` }} />
+              <div className="h-3 bg-gray-100 animate-pulse rounded w-12" />
+              <div className="h-3 bg-gray-100 animate-pulse rounded w-8" />
             </div>
           ))}
         </div>
@@ -680,13 +690,40 @@ function OfficerTable({ officers }: { officers: any[] }) {
 function TableSkeleton() {
   return (
     <div className="bg-white rounded-xl border border-gray-200 overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.06)" }}>
-      {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className="flex items-center gap-4 px-5 py-3.5 border-b border-gray-50 last:border-0">
-          <div className="w-7 h-7 rounded-full bg-gray-100 animate-pulse shrink-0" />
-          <div className="flex-1 h-3 bg-gray-100 animate-pulse rounded" style={{ width: `${40 + (i % 3) * 15}%` }} />
-          <div className="w-16 h-3 bg-gray-100 animate-pulse rounded" />
-          <div className="w-12 h-3 bg-gray-100 animate-pulse rounded" />
-          <div className="w-20 h-3 bg-gray-100 animate-pulse rounded" />
+      {/* Header */}
+      <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between gap-3">
+        <div className="space-y-1.5">
+          <div className="h-3 bg-gray-100 animate-pulse rounded w-32" />
+          <div className="h-2 bg-gray-100 animate-pulse rounded w-48" />
+        </div>
+        <div className="h-6 bg-gray-100 animate-pulse rounded w-28" />
+      </div>
+      {/* Column headers */}
+      <div className="flex gap-4 px-5 py-2.5 border-b border-gray-100">
+        <div className="h-2 bg-gray-100 animate-pulse rounded w-20 shrink-0" />
+        {[14, 16, 14, 12, 10, 10, 12, 16, 14, 18].map((w, i) => (
+          <div key={i} className="h-2 bg-gray-100 animate-pulse rounded flex-1" style={{ maxWidth: `${w * 4}px` }} />
+        ))}
+      </div>
+      {/* Rows */}
+      {Array.from({ length: 8 }).map((_, i) => (
+        <div key={i} className="flex items-center gap-4 px-5 py-3 border-b border-gray-50 last:border-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="w-7 h-7 rounded-full bg-gray-100 animate-pulse" />
+            <div className="h-3 bg-gray-100 animate-pulse rounded w-24" />
+          </div>
+          <div className="h-3 bg-gray-100 animate-pulse rounded flex-1 w-16" />
+          <div className="h-3 bg-gray-100 animate-pulse rounded w-16 shrink-0" />
+          <div className="h-3 bg-gray-100 animate-pulse rounded w-8 shrink-0" />
+          <div className="h-3 bg-gray-100 animate-pulse rounded w-8 shrink-0" />
+          <div className="h-3 bg-gray-100 animate-pulse rounded w-8 shrink-0" />
+          <div className="h-3 bg-gray-100 animate-pulse rounded w-8 shrink-0" />
+          <div className="h-3 bg-gray-100 animate-pulse rounded w-16 shrink-0" />
+          <div className="h-3 bg-gray-100 animate-pulse rounded w-16 shrink-0" />
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="w-16 h-1.5 bg-gray-100 animate-pulse rounded-full" />
+            <div className="h-3 bg-gray-100 animate-pulse rounded w-8" />
+          </div>
         </div>
       ))}
     </div>
@@ -858,7 +895,12 @@ function PerformancePageInner() {
             </div>
             <div className="px-3 pb-3 flex-1" style={{ minHeight: 240 }}>
               {trendLoading ? (
-                <div className="h-52 bg-gray-50 animate-pulse rounded-lg mt-2" />
+                <div className="pt-2">
+                  <svg viewBox="0 0 400 200" className="w-full h-52">
+                    <path d="M20,170 C50,150 70,120 110,100 C150,80 170,90 210,75 C250,60 280,80 320,65 C350,55 370,50 390,45" fill="none" stroke="#e5e7eb" strokeWidth="2.5" strokeLinecap="round" />
+                    <path d="M20,170 C50,150 70,120 110,100 C150,80 170,90 210,75 C250,60 280,80 320,65 C350,55 370,50 390,45 L390,195 L20,195 Z" fill="#f9fafb" />
+                  </svg>
+                </div>
               ) : (
                 <ActivityTrendChart buckets={trendBuckets} mode={trendMode} />
               )}

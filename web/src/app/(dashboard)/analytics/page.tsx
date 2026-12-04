@@ -156,7 +156,18 @@ function MonthlyCollectionsChart({
   return (
     <ChartCard title="Arkëtimet Mujore" subtitle={rangeLabel} kpiValue={kpiValue} kpiLabel={kpiLabel}>
       {loading ? (
-        <div className="h-56 m-4 bg-gray-50 animate-pulse rounded-lg" />
+        <div className="px-4 pb-4 pt-2">
+          <div className="relative h-56 flex items-end gap-1">
+            {[55, 70, 45, 85, 60, 90, 40, 75, 50, 65, 80, 35].map((h, i) => (
+              <div key={i} className="flex-1 bg-gray-100 animate-pulse rounded-t" style={{ height: `${h}%` }} />
+            ))}
+          </div>
+          <div className="flex justify-between mt-2">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="h-2 bg-gray-100 animate-pulse rounded w-6" />
+            ))}
+          </div>
+        </div>
       ) : (
         <div className="px-4 pb-4 pt-2 select-none" style={{ userSelect: "none" }}>
           <div style={{ position: "relative" }}>
@@ -268,7 +279,17 @@ function CollectionRateChart({
   return (
     <ChartCard title="Shkalla e Arkëtimit" subtitle={rangeLabel} kpiValue={kpiValue} kpiLabel={kpiLabel}>
       {loading ? (
-        <div className="h-56 m-4 bg-gray-50 animate-pulse rounded-lg" />
+        <div className="px-4 pb-4 pt-2">
+          <svg viewBox="0 0 400 200" className="w-full h-52">
+            <path d="M20,160 C60,140 80,100 120,90 C160,80 180,70 220,60 C260,50 300,65 340,55 C360,50 380,48 390,45" fill="none" stroke="#e5e7eb" strokeWidth="2.5" strokeLinecap="round" />
+            <path d="M20,160 C60,140 80,100 120,90 C160,80 180,70 220,60 C260,50 300,65 340,55 C360,50 380,48 390,45 L390,190 L20,190 Z" fill="#f9fafb" />
+          </svg>
+          <div className="flex justify-between mt-1">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="h-2 bg-gray-100 animate-pulse rounded w-6" />
+            ))}
+          </div>
+        </div>
       ) : (
         <div className="px-4 pb-4 pt-2 select-none" style={{ userSelect: "none" }}>
           <div style={{ position: "relative" }}>
@@ -518,14 +539,28 @@ function BranchComparisonChart({ data, rangeLabel, loading, isAdmin }: {
       badge={badge}
     >
       {loading ? (
-        <div className="p-5 space-y-5">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-6">
-              <div className="h-3 bg-gray-100 animate-pulse rounded shrink-0" style={{ width: 80 }} />
-              <div className="flex-1 h-5 bg-gray-100 animate-pulse rounded" />
-              <div className="flex-1 h-5 bg-gray-100 animate-pulse rounded" />
-            </div>
-          ))}
+        <div className="p-5">
+          {/* Column headers */}
+          <div className="grid gap-6 mb-4" style={{ gridTemplateColumns: "120px 1fr 1fr" }}>
+            <div />
+            <div className="h-2 bg-gray-100 animate-pulse rounded mx-auto w-20" />
+            <div className="h-2 bg-gray-100 animate-pulse rounded mx-auto w-20" />
+          </div>
+          <div className="space-y-3">
+            {Array.from({ length: 7 }).map((_, i) => (
+              <div key={i} className="grid gap-6 items-center" style={{ gridTemplateColumns: "120px 1fr 1fr" }}>
+                <div className="h-3 bg-gray-100 animate-pulse rounded" style={{ width: `${60 + (i % 3) * 15}%` }} />
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 h-5 bg-gray-100 animate-pulse rounded" style={{ width: `${90 - i * 8}%` }} />
+                  <div className="h-3 bg-gray-100 animate-pulse rounded shrink-0 w-10" />
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 h-5 bg-gray-100 animate-pulse rounded" style={{ width: `${80 - i * 6}%` }} />
+                  <div className="h-3 bg-gray-100 animate-pulse rounded shrink-0 w-10" />
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       ) : rows.length === 0 ? (
         <div className="py-10 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>

@@ -852,7 +852,8 @@ export default function DashboardPage() {
   if (loading) return (
     <div className="flex flex-col">
       <Topbar title="Ballina" subtitle="Duke ngarkuar…" />
-      <div className="p-4 md:p-6">
+      <div className="p-4 md:p-6 space-y-5">
+        {/* KPI cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="bg-white rounded-xl border border-gray-200 px-4 py-3.5 flex items-center gap-3">
@@ -863,6 +864,54 @@ export default function DashboardPage() {
               </div>
             </div>
           ))}
+        </div>
+        {/* Office breakdown */}
+        <div className="bg-white rounded-xl border border-gray-200 px-5 py-4">
+          <div className="h-2 bg-gray-100 animate-pulse rounded w-32 mb-4" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <div className="h-2 bg-gray-100 animate-pulse rounded shrink-0" style={{ width: 100 }} />
+                <div className="flex-1 h-1.5 bg-gray-100 animate-pulse rounded-full" />
+                <div className="h-2 bg-gray-100 animate-pulse rounded shrink-0" style={{ width: 20 }} />
+              </div>
+            ))}
+          </div>
+        </div>
+        {/* Activities + overdue grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5">
+          {[0, 1].map((col) => (
+            <div key={col} className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+              <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
+                <div className="space-y-1.5">
+                  <div className="h-3 bg-gray-100 animate-pulse rounded w-36" />
+                  <div className="h-2 bg-gray-100 animate-pulse rounded w-48" />
+                </div>
+                <div className="h-2 bg-gray-100 animate-pulse rounded w-20" />
+              </div>
+              <RowSkeleton n={5} />
+            </div>
+          ))}
+        </div>
+        {/* Recent payments */}
+        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+          <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
+            <div className="space-y-1.5">
+              <div className="h-3 bg-gray-100 animate-pulse rounded w-32" />
+              <div className="h-2 bg-gray-100 animate-pulse rounded w-28" />
+            </div>
+            <div className="h-2 bg-gray-100 animate-pulse rounded w-20" />
+          </div>
+          <div className="divide-y divide-gray-50">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="grid px-5 py-3 gap-4" style={{ gridTemplateColumns: "1fr auto auto auto" }}>
+                <div className="h-3 bg-gray-100 animate-pulse rounded" style={{ width: `${50 + (i % 3) * 15}%` }} />
+                <div className="h-3 bg-gray-100 animate-pulse rounded w-14" />
+                <div className="h-3 bg-gray-100 animate-pulse rounded w-14" />
+                <div className="h-3 bg-gray-100 animate-pulse rounded w-20" />
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>
