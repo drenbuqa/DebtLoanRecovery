@@ -599,7 +599,7 @@ export class PerformanceService {
         JOIN payments p ON p.case_id = pt2.case_id
           AND p.payment_date::date >= pt2.promise_date
           AND p.voided_at IS NULL
-        WHERE pt2.status = 'PENDING'
+        WHERE pt2.status IN ('PENDING', 'BROKEN')
         ORDER BY pt2.id, p.payment_date ASC
       ) sub
       WHERE pt.id = sub.id
