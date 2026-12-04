@@ -573,7 +573,7 @@ export class PerformanceService {
     const result = await this.prisma.$executeRaw`
       UPDATE promises_to_pay pt
       SET
-        status      = CASE WHEN sub.amount::numeric >= pt.promised_amount THEN 'KEPT' ELSE 'PARTIAL' END,
+        status      = (CASE WHEN sub.amount::numeric >= pt.promised_amount THEN 'KEPT' ELSE 'PARTIAL' END)::"PromiseStatus",
         fulfilled_amount = sub.amount::numeric,
         fulfilled_at     = sub.payment_date::date,
         updated_at       = NOW()
