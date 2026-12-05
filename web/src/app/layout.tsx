@@ -10,8 +10,8 @@ export const metadata: Metadata = {
   description: "DLR Collections & Recovery Operations Platform",
   viewport: "width=device-width, initial-scale=1, viewport-fit=cover",
   icons: {
-    icon: "/logo.png",
-    apple: "/logo.png",
+    icon: "/icon.png",
+    apple: "/icon.png",
   },
 };
 
