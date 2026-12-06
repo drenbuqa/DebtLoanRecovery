@@ -37,26 +37,20 @@ function computeNiceAxis(maxRaw: number): { max: number; ticks: number[] } {
 }
 
 const OUTCOME_COLORS: Record<string, string> = {
-  CONTACTED:        "#10b981",
   NO_ANSWER:        "#f59e0b",
+  CONTACTED:        "#10b981",
   PROMISE_RECEIVED: "#6366f1",
   REFUSED:          "#ef4444",
-  PARTIAL_PAYMENT:  "#3b82f6",
-  FULL_PAYMENT:     "#059669",
   DISPUTE:          "#f97316",
   DECEASED:         "#9ca3af",
-  OTHER:            "#a78bfa",
 };
 const OUTCOME_LABEL: Record<string, string> = {
-  CONTACTED:        "Kontaktuar",
   NO_ANSWER:        "Nuk Është Përgjigjur",
-  PROMISE_RECEIVED: "Me Premtim",
+  CONTACTED:        "Kontaktuar — Pa Premtim",
+  PROMISE_RECEIVED: "Kontaktuar — Me Premtim",
   REFUSED:          "Ka Refuzuar",
-  PARTIAL_PAYMENT:  "Pagesë Parciale",
-  FULL_PAYMENT:     "Pagesë e Plotë",
-  DISPUTE:          "Ka Kundërshtuar",
+  DISPUTE:          "Ka Kundërshtuar Borxhin",
   DECEASED:         "I/E Ndjerë",
-  OTHER:            "Të Tjera",
 };
 
 function presetToNMonths(preset: DatePreset): number {

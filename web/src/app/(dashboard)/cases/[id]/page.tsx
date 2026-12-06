@@ -69,10 +69,12 @@ const ACT_LABEL: Record<string, string> = {
   LEGAL_ACTION: "Veprim Juridik", NOTE: "Shënim",
 };
 const OUTCOME_LABEL: Record<string, string> = {
-  CONTACTED: "Kontaktuar", NO_ANSWER: "Nuk u përgjigj",
-  PROMISE_RECEIVED: "Me Premtim", REFUSED: "Ka Refuzuar",
-  DISPUTE: "Ka Kundërshtuar", DECEASED: "I/E Ndjerë",
-  FULL_PAYMENT: "Pagesë e plotë", PARTIAL_PAYMENT: "Pagesë e pjesshme",
+  NO_ANSWER: "Nuk Është Përgjigjur",
+  CONTACTED: "Kontaktuar — Pa Premtim",
+  PROMISE_RECEIVED: "Kontaktuar — Me Premtim",
+  REFUSED: "Ka Refuzuar",
+  DISPUTE: "Ka Kundërshtuar Borxhin",
+  DECEASED: "I/E Ndjerë",
 };
 
 // ── Status dot ──────────────────────────────────────────────

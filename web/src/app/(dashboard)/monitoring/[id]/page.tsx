@@ -47,16 +47,12 @@ const TYPE_META: Record<string, { icon: any; label: string; color: string; bg: s
 };
 
 const OUTCOME_META: Record<string, { label: string; color: string; bg: string }> = {
-  CONTACTED:        { label: "Kontaktuar",         color: "text-gray-600",    bg: "bg-gray-100" },
-  NO_ANSWER:        { label: "Nuk u përgjigj",     color: "text-gray-500",    bg: "bg-gray-100" },
-  PROMISE_RECEIVED: { label: "Premtim i marrë",    color: "text-amber-700",   bg: "bg-amber-50" },
-  FULL_PAYMENT:     { label: "Pagesë e plotë",     color: "text-emerald-700", bg: "bg-emerald-50" },
-  PARTIAL_PAYMENT:  { label: "Pagesë pjesshme",    color: "text-emerald-600", bg: "bg-emerald-50" },
-  REFUSED:          { label: "Refuzuar",           color: "text-red-700",     bg: "bg-red-50" },
-  DISPUTE:          { label: "Kundërshtim",        color: "text-orange-700",  bg: "bg-orange-50" },
-  DECEASED:         { label: "I/E Ndjerë",         color: "text-gray-600",    bg: "bg-gray-200" },
-  ESCALATED:        { label: "Eskaluar",           color: "text-brand-700",   bg: "bg-brand-50" },
-  OTHER:            { label: "Tjetër",             color: "text-gray-500",    bg: "bg-gray-100" },
+  NO_ANSWER:        { label: "Nuk Është Përgjigjur",    color: "text-gray-500",    bg: "bg-gray-100" },
+  CONTACTED:        { label: "Kontaktuar — Pa Premtim", color: "text-gray-600",    bg: "bg-gray-100" },
+  PROMISE_RECEIVED: { label: "Kontaktuar — Me Premtim", color: "text-amber-700",   bg: "bg-amber-50" },
+  REFUSED:          { label: "Ka Refuzuar",             color: "text-red-700",     bg: "bg-red-50" },
+  DISPUTE:          { label: "Ka Kundërshtuar Borxhin", color: "text-orange-700",  bg: "bg-orange-50" },
+  DECEASED:         { label: "I/E Ndjerë",              color: "text-gray-600",    bg: "bg-gray-200" },
 };
 
 // ── Helpers ──────────────────────────────────────────────────
