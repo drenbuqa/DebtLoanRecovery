@@ -215,7 +215,6 @@ model Case {
   importJobId         String?         @map("import_job_id") @db.Uuid
   registrationDate    DateTime?       @map("registration_date") @db.Date
   status              CaseStatus       @default(ACTIVE)
-  collectionStatus    CollectionStatus? @map("collection_status")
   priorityScore       Int             @default(0) @map("priority_score")
   nextActionDate      DateTime?       @map("next_action_date") @db.Timestamptz(6)
   nextActionNote      String?         @map("next_action_note") @db.VarChar(500)
@@ -242,7 +241,6 @@ model Case {
   promises         PromiseToPay[]
 
   @@index([status])
-  @@index([collectionStatus])
   @@index([officeId])
   @@index([assignedOfficerId])
   @@index([archivedAt])
@@ -687,17 +685,6 @@ enum LoanPartyRole {
   OTHER
 }
 
-
-enum CollectionStatus {
-  KLIENT_I_RI
-  PAKONTAKTUAR
-  ZOTIM_PAGESE
-  ME_MARREVESHJE
-  KONTESTIM_BORGJI
-  NUK_PRANON_MARREVESHJE
-  JURIDIKE
-  TJERA
-}
 
 enum ImportType {
   PORTFOLIO

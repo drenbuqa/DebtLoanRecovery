@@ -37,17 +37,6 @@ function timeAgo(date: string | Date) {
   return `${Math.floor(hrs / 24)}d`;
 }
 
-const FAZA_LABEL: Record<string, string> = {
-  KLIENT_I_RI:           "Klienti i Ri",
-  PAKONTAKTUAR:          "I Pakontaktuar",
-  ZOTIM_PAGESE:          "Zotim Pagese",
-  ME_MARREVESHJE:        "Me Marrëveshje",
-  KONTESTIM_BORGJI:      "Kontestim Borgji",
-  NUK_PRANON_MARREVESHJE:"Nuk Pranon",
-  JURIDIKE:              "Juridike",
-  TJERA:                 "Të Tjera",
-};
-
 const ACT_LABEL: Record<string, string> = {
   CALL: "Telefonatë", CALL_BORROWER: "Telefonatë", CALL_GUARANTOR: "Telefonatë",
   VISIT: "Vizitë", FIELD_VISIT: "Vizitë", VISIT_BORROWER: "Vizitë",
@@ -141,12 +130,6 @@ function RowSkeleton({ n = 4 }: { n?: number }) {
 
 // ── Reports section ───────────────────────────────────────────────────────────
 
-const FAZA_LABEL_FULL: Record<string, string> = {
-  KLIENT_I_RI: "Klienti i Ri", PAKONTAKTUAR: "I Pakontaktuar",
-  ZOTIM_PAGESE: "Zotim Pagese", ME_MARREVESHJE: "Me Marrëveshje",
-  KONTESTIM_BORGJI: "Kontestim Borgji", NUK_PRANON_MARREVESHJE: "Nuk Pranon Marrëveshje",
-  JURIDIKE: "Juridike", TJERA: "Të Tjera",
-};
 const STATUS_LABEL: Record<string, string> = {
   ACTIVE: "Aktive", LEGAL: "Juridike", SUSPENDED: "Pezulluar",
   CLOSED: "Mbyllur", ANKES: "Ankesë", AKTGJYKIM: "Aktgjykim",
@@ -210,10 +193,7 @@ function ReportsSection({ reports }: { reports: ReportDef[] }) {
 // ── Case row (reused in multiple sections) ────────────────────────────────────
 
 function CaseRow({ c, note, onClick }: { c: any; note?: string; onClick: () => void }) {
-  const name  = c.loan?.borrower?.fullName ?? "—";
-  const faza  = c.collectionStatus ?? "";
-  const fazaText = FAZA_LABEL[faza] ?? faza;
-  const isLegal  = faza === "JURIDIKE";
+  const name = c.loan?.borrower?.fullName ?? "—";
   return (
     <div onClick={onClick}
       className="flex items-center gap-3 px-5 py-3 hover:bg-gray-50 cursor-pointer transition-colors">
@@ -227,11 +207,6 @@ function CaseRow({ c, note, onClick }: { c: any; note?: string; onClick: () => v
         <div className="text-[11px] text-gray-400">{c.caseReference}{note ? ` · ${note}` : ""}</div>
       </div>
       <div className="flex items-center gap-2 shrink-0">
-        {fazaText && (
-          <span className={`text-[10.5px] font-medium px-1.5 py-0.5 rounded ${isLegal ? "bg-brand-50 text-brand-700" : "bg-gray-100 text-gray-600"}`}>
-            {fazaText}
-          </span>
-        )}
         <ChevronRight size={13} className="text-gray-300" />
       </div>
     </div>
@@ -399,7 +374,6 @@ function OfficerDashboard({ user }: { user: any }) {
                 "Banka":              c.loan?.institution?.name ?? "",
                 "Nr. Kredie":         c.loan?.loanNumber ?? "",
                 "Borxhi Aktual (€)":  Number(c.loan?.currentOutstandingBalance ?? 0),
-                "Faza":               FAZA_LABEL_FULL[c.collectionStatus] ?? c.collectionStatus ?? "",
                 "Statusi":            STATUS_LABEL[c.status] ?? c.status ?? "",
                 "Data Premtimit":     c.latestPromise?.promiseDate ? new Date(c.latestPromise.promiseDate).toLocaleDateString("sq-AL") : "",
                 "Shuma Premtimit (€)":c.latestPromise?.promisedAmount ? Number(c.latestPromise.promisedAmount) : "",
@@ -681,7 +655,6 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
                       "Banka":              c.loan?.institution?.name ?? "",
                       "Nr. Kredie":         c.loan?.loanNumber ?? "",
                       "Borxhi Aktual (€)":  Number(c.loan?.currentOutstandingBalance ?? 0),
-                      "Faza":               FAZA_LABEL_FULL[c.collectionStatus] ?? c.collectionStatus ?? "",
                       "Statusi":            STATUS_LABEL[c.status] ?? c.status ?? "",
                       "Zyrtari Kryesor":    c.assignedOfficer?.fullName ?? "",
                       "Zyrtari Dytësor":    c.secondaryOfficer?.fullName ?? "",
@@ -738,7 +711,6 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
                     "Emri i Plotë":        c.loan?.borrower?.fullName ?? "",
                     "Telefon":             c.loan?.borrower?.phones?.[0]?.phoneNumber ?? "",
                     "Borxhi Aktual (€)":   Number(c.loan?.currentOutstandingBalance ?? 0),
-                    "Faza":                FAZA_LABEL_FULL[c.collectionStatus] ?? c.collectionStatus ?? "",
                     "Data Premtimit":      c.latestPromise?.promiseDate ? new Date(c.latestPromise.promiseDate).toLocaleDateString("sq-AL") : "",
                     "Shuma Premtimit (€)": c.latestPromise?.promisedAmount ? Number(c.latestPromise.promisedAmount) : "",
                     "Ditë Vonesë":         c.latestPromise?.promiseDate ? (() => { const t = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Belgrade' }).format(new Date()); const p = new Date(c.latestPromise.promiseDate).toISOString().slice(0,10); return p >= t ? 0 : Math.round((new Date(t).getTime() - new Date(p).getTime()) / 86400000); })() : "",

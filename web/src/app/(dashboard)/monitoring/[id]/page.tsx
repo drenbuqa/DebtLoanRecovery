@@ -18,17 +18,6 @@ import {
 
 // ── Label maps ───────────────────────────────────────────────
 
-const FAZA_LABEL: Record<string, string> = {
-  KLIENT_I_RI:            "Klient i Ri",
-  PAKONTAKTUAR:           "I Pakontaktuar",
-  ZOTIM_PAGESE:           "Zotim Pagese",
-  ME_MARREVESHJE:         "Me Marrëveshje",
-  KONTESTIM_BORGJI:       "Kontestim Borgji",
-  NUK_PRANON_MARREVESHJE: "Nuk Pranon",
-  JURIDIKE:               "Juridike",
-  TJERA:                  "Të Tjera",
-};
-
 const PROMISE_LABEL: Record<string, { label: string; color: string; bg: string }> = {
   PENDING:  { label: "Në pritje",     color: "text-amber-700",   bg: "bg-amber-50" },
   KEPT:     { label: "Mbajtur",       color: "text-emerald-700", bg: "bg-emerald-50" },
@@ -155,7 +144,6 @@ function CaseTable({ rows, emptyIcon: EmptyIcon, emptyMsg, getPromise }: {
             <TH>Banka</TH>
             <TH>Borxhi</TH>
             <TH>Qyteti</TH>
-            <TH>Faza</TH>
             <TH>Garant 1</TH>
             <TH>Garant 2</TH>
             <TH>Bashkëkreditues</TH>
@@ -224,11 +212,6 @@ function CaseTable({ rows, emptyIcon: EmptyIcon, emptyMsg, getPromise }: {
                 </td>
                 <td className="py-2 px-3">
                   <div className="text-[11px] text-gray-500 truncate">{b?.city ?? "—"}</div>
-                </td>
-                <td className="py-2 px-3">
-                  <span className="text-[11px] text-gray-600">
-                    {c.collectionStatus ? (FAZA_LABEL[c.collectionStatus] ?? c.collectionStatus) : "—"}
-                  </span>
                 </td>
                 <td className="py-2 px-3">
                   <div className="text-[11px] text-gray-600 truncate max-w-[100px]">{guarantors[0]?.person?.fullName ?? "—"}</div>
@@ -422,7 +405,7 @@ export default function OfficerDetailPage() {
   const brokenPromises  = promises.filter((p: any) => p.status === "BROKEN" || p.status === "CANCELLED");
 
   const ndjekjaCases  = cases.filter((c: any) => !!c.nextActionDate);
-  const signal90Cases = cases.filter((c: any) => c.collectionStatus === "JURIDIKE" || c.collectionStatus === "NUK_PRANON_MARREVESHJE");
+  const signal90Cases = cases.filter((c: any) => c.status === "LEGAL" || c.status === "SUSPENDED");
 
   const badgeFor = (key: Tab) => {
     if (key === "cases")      return cases.length;

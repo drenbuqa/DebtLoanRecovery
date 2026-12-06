@@ -22,7 +22,6 @@ export class ActivitiesService {
     secondaryOfficerId?: string;
     currentBalance?: number;
     caseCategory?: string;
-    collectionStatus?: string;
   }) {
     const activity = await this.prisma.activity.create({
       data: {
@@ -82,27 +81,6 @@ export class ActivitiesService {
         nextActionNote: ndjekja?.notes ?? null,
       },
     });
-
-    // Derive collectionStatus from outcome when not explicitly set
-    const outcomeStatusMap: Record<string, string> = {
-      PROMISE_RECEIVED: 'ZOTIM_PAGESE',
-      REFUSED:          'NUK_PRANON_MARREVESHJE',
-      DISPUTE:          'KONTESTIM_BORGJI',
-      NO_ANSWER:        'PAKONTAKTUAR',
-      DECEASED:         'TJERA',
-    };
-    const autoStatus = isPromise
-      ? 'ZOTIM_PAGESE'
-      : dto.activityType === 'LEGAL_ACTION'
-        ? 'JURIDIKE'
-        : (dto.outcome ? outcomeStatusMap[dto.outcome] : null) ?? dto.collectionStatus;
-
-    if (autoStatus) {
-      await this.prisma.case.update({
-        where: { id: dto.caseId },
-        data: { collectionStatus: autoStatus as any },
-      });
-    }
 
     // Apply partial case/loan/borrower updates registered alongside the activity
     if (dto.secondaryOfficerId !== undefined) {

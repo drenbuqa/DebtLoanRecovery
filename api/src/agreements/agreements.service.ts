@@ -168,11 +168,6 @@ export class AgreementsService {
       select: AGR_SELECT,
     });
 
-    await this.prisma.case.update({
-      where: { id: dto.caseId },
-      data: { collectionStatus: 'ME_MARREVESHJE' as any },
-    });
-
     return agreement;
   }
 

@@ -371,7 +371,7 @@ export class ReportsService {
       '2. guarantor_personal_id', '2. guarantor_first_last_name', '2. guarantor_phone',
       'co_borrower_personal_id', 'co_borrower_first_last_name', 'co_borrower_phone',
       // DLR status columns (additional, not in import template)
-      'case_reference', 'case_status', 'collection_status', 'borxhi_aktual_eur',
+      'case_reference', 'case_status', 'borxhi_aktual_eur',
     ];
 
     const d = (v: Date | string | null | undefined) => v ? new Date(v).toISOString().slice(0, 10) : '';
@@ -415,7 +415,6 @@ export class ReportsService {
         co?.phones?.[0]?.phoneNumber ?? '',
         c.caseReference,
         c.status,
-        (c as any).collectionStatus ?? '',
         Number(c.loan.currentOutstandingBalance ?? 0),
       ];
     });
@@ -497,7 +496,7 @@ export class ReportsService {
       '1. guarantor_personal_id', '1. guarantor_first_last_name', '1. guarantor_phone',
       '2. guarantor_personal_id', '2. guarantor_first_last_name', '2. guarantor_phone',
       'co_borrower_personal_id', 'co_borrower_first_last_name', 'co_borrower_phone',
-      'case_reference', 'case_status', 'collection_status',
+      'case_reference', 'case_status',
     ];
 
     const d = (v: Date | string | null | undefined) => v ? new Date(v).toISOString().slice(0, 10) : '';
@@ -547,7 +546,6 @@ export class ReportsService {
         co?.phones?.[0]?.phoneNumber ?? '',
         c.caseReference,
         c.status,
-        (c as any).collectionStatus ?? '',
       ];
     });
 
@@ -629,7 +627,7 @@ export class ReportsService {
       '1. guarantor_personal_id', '1. guarantor_first_last_name', '1. guarantor_phone',
       '2. guarantor_personal_id', '2. guarantor_first_last_name', '2. guarantor_phone',
       'co_borrower_personal_id', 'co_borrower_first_last_name', 'co_borrower_phone',
-      'case_reference', 'case_status', 'collection_status',
+      'case_reference', 'case_status',
     ];
 
     const d = (v: Date | string | null | undefined) => v ? new Date(v).toISOString().slice(0, 10) : '';
@@ -689,7 +687,6 @@ export class ReportsService {
         co?.phones?.[0]?.phoneNumber ?? '',
         c.caseReference,
         c.status,
-        (c as any).collectionStatus ?? '',
       ];
     });
 
@@ -770,7 +767,7 @@ export class ReportsService {
       '1. guarantor_personal_id', '1. guarantor_first_last_name', '1. guarantor_phone',
       '2. guarantor_personal_id', '2. guarantor_first_last_name', '2. guarantor_phone',
       'co_borrower_personal_id', 'co_borrower_first_last_name', 'co_borrower_phone',
-      'case_reference', 'case_status', 'collection_status',
+      'case_reference', 'case_status',
     ];
 
     const d = (v: Date | string | null | undefined) => v ? new Date(v).toISOString().slice(0, 10) : '';
@@ -826,7 +823,6 @@ export class ReportsService {
           co?.phones?.[0]?.phoneNumber ?? '',
           c.caseReference,
           c.status,
-          (c as any).collectionStatus ?? '',
         ]);
       }
     }
@@ -911,7 +907,7 @@ export class ReportsService {
       '1. guarantor_personal_id', '1. guarantor_first_last_name', '1. guarantor_phone',
       '2. guarantor_personal_id', '2. guarantor_first_last_name', '2. guarantor_phone',
       'co_borrower_personal_id', 'co_borrower_first_last_name', 'co_borrower_phone',
-      'case_reference', 'case_status', 'collection_status',
+      'case_reference', 'case_status',
     ];
 
     const d = (v: Date | string | null | undefined) => v ? new Date(v).toISOString().slice(0, 10) : '';
@@ -966,7 +962,6 @@ export class ReportsService {
         co?.phones?.[0]?.phoneNumber ?? '',
         c.caseReference,
         c.status,
-        (c as any).collectionStatus ?? '',
       ];
     });
 
@@ -1047,7 +1042,7 @@ export class ReportsService {
       '1. guarantor_personal_id', '1. guarantor_first_last_name', '1. guarantor_phone',
       '2. guarantor_personal_id', '2. guarantor_first_last_name', '2. guarantor_phone',
       'co_borrower_personal_id', 'co_borrower_first_last_name', 'co_borrower_phone',
-      'case_reference', 'case_status', 'collection_status',
+      'case_reference', 'case_status',
     ];
 
     const d = (v: Date | string | null | undefined) => v ? new Date(v).toISOString().slice(0, 10) : '';
@@ -1101,7 +1096,6 @@ export class ReportsService {
         co?.phones?.[0]?.phoneNumber ?? '',
         c.caseReference,
         c.status,
-        (c as any).collectionStatus ?? '',
       ];
     });
 
@@ -1173,7 +1167,7 @@ export class ReportsService {
       'loan_number', 'institution_name',
       'assigned_officer', 'secondary_officer',
       'original_loan_amount', 'current_outstanding_balance',
-      'last_payment_date', 'collection_status',
+      'last_payment_date',
       'oldest_overdue_promise_date', 'oldest_overdue_promise_amount',
       'office_code',
       '1. guarantor_personal_id', '1. guarantor_first_last_name', '1. guarantor_phone',
@@ -1209,7 +1203,6 @@ export class ReportsService {
         Number(c.loan.originalLoanAmount ?? 0),
         Number(c.loan.currentOutstandingBalance ?? 0),
         d(c.loan.lastPaymentDate),
-        (c as any).collectionStatus ?? '',
         oldestPromise ? d(oldestPromise.promiseDate) : '',
         oldestPromise ? Number(oldestPromise.promisedAmount) : '',
         (c.office as any)?.code ?? '',

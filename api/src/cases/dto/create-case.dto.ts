@@ -1,6 +1,4 @@
-import { IsString, IsNumber, IsOptional, IsDateString, IsUUID, IsNotEmpty, MaxLength, Min, Max, IsIn } from 'class-validator';
-
-const COLLECTION_STATUSES = ['KLIENT_I_RI', 'PAKONTAKTUAR', 'ZOTIM_PAGESE', 'ME_MARREVESHJE', 'KONTESTIM_BORGJI', 'NUK_PRANON_MARREVESHJE', 'JURIDIKE', 'TJERA'] as const;
+import { IsString, IsNumber, IsOptional, IsDateString, IsUUID, IsNotEmpty, MaxLength, Min, Max } from 'class-validator';
 
 export class CreateCaseDto {
   // Borrower
@@ -24,6 +22,5 @@ export class CreateCaseDto {
   @IsOptional() @IsString() officeId?: string;
   @IsOptional() @IsString() assignedOfficerId?: string;
   @IsOptional() @IsString() secondaryOfficerId?: string;
-  @IsOptional() @IsIn(COLLECTION_STATUSES, { message: 'Statusi i zgjedhur nuk është i vlefshëm' }) collectionStatus?: string;
   @IsOptional() @IsDateString({}, { message: 'Data e regjistrimit nuk është e vlefshme' }) registrationDate?: string;
 }

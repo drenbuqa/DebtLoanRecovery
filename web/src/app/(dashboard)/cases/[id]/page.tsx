@@ -81,37 +81,6 @@ const STATUS_DOT: Record<string, string> = {
   LEGAL: "bg-red-400", CLOSED: "bg-gray-300", ANKES: "bg-purple-400", AKTGJYKIM: "bg-blue-400",
 };
 
-// ── Faza (CollectionStatus) ──────────────────────────────────
-const FAZA_OPTIONS = [
-  { value: "KLIENT_I_RI",              label: "Klienti i Ri" },
-  { value: "PAKONTAKTUAR",             label: "I Pakontaktuar / I Pagjetur" },
-  { value: "ZOTIM_PAGESE",             label: "Me Zotim për Pagesë" },
-  { value: "ME_MARREVESHJE",           label: "Klient me Marrëveshje" },
-  { value: "KONTESTIM_BORGJI",         label: "Kontestim Borgji" },
-  { value: "NUK_PRANON_MARREVESHJE",   label: "Nuk Pranon Marrëveshje" },
-  { value: "JURIDIKE",                 label: "Juridike" },
-  { value: "TJERA",                    label: "Të Tjera" },
-];
-const FAZA_LABEL: Record<string, string> = {
-  KLIENT_I_RI:              "Klienti i Ri",
-  PAKONTAKTUAR:             "I Pakontaktuar",
-  ZOTIM_PAGESE:             "Zotim Pagese",
-  ME_MARREVESHJE:           "Me Marrëveshje",
-  KONTESTIM_BORGJI:         "Kontestim Borgji",
-  NUK_PRANON_MARREVESHJE:   "Nuk Pranon Marrëveshje",
-  JURIDIKE:                 "Juridike",
-  TJERA:                    "Të Tjera",
-};
-const FAZA_DOT: Record<string, string> = {
-  KLIENT_I_RI:              "bg-blue-300",
-  PAKONTAKTUAR:             "bg-gray-400",
-  ZOTIM_PAGESE:             "bg-amber-400",
-  ME_MARREVESHJE:           "bg-emerald-400",
-  KONTESTIM_BORGJI:         "bg-orange-500",
-  NUK_PRANON_MARREVESHJE:   "bg-red-500",
-  JURIDIKE:                 "bg-red-700",
-  TJERA:                    "bg-gray-300",
-};
 
 // ── Tabs ────────────────────────────────────────────────────
 const TABS = ["Pasqyrë", "Aktivitete", "Pagesa", "Marrëveshjet", "Juridike", "Dokumenta"];
@@ -714,7 +683,7 @@ export default function CaseDetailPage() {
   const [legalSaving, setLegalSaving] = useState(false);
   const [legalError, setLegalError] = useState("");
   const [showStatusUpdate, setShowStatusUpdate] = useState(false);
-  const [statusForm, setStatusForm] = useState({ status: "", collectionStatus: "", note: "" });
+  const [statusForm, setStatusForm] = useState({ status: "", note: "" });
   const [statusSaving, setStatusSaving] = useState(false);
 
   const [showArchive, setShowArchive] = useState(false);
@@ -748,7 +717,6 @@ export default function CaseDetailPage() {
       currentOutstandingBalance: caseData?.loan?.currentOutstandingBalance ?? "",
       interestRate: caseData?.loan?.interestRate ?? "",
       productType: caseData?.loan?.productType ?? "",
-      collectionStatus: caseData?.collectionStatus ?? "",
     });
     setEditError("");
     setShowEditCase(true);
@@ -764,7 +732,6 @@ export default function CaseDetailPage() {
         currentOutstandingBalance: editForm.currentOutstandingBalance !== "" ? parseFloat(editForm.currentOutstandingBalance) : undefined,
         interestRate: editForm.interestRate !== "" ? parseFloat(editForm.interestRate) : undefined,
         productType: editForm.productType || undefined,
-        collectionStatus: editForm.collectionStatus || undefined,
       });
       await loadCase();
       setShowEditCase(false);
@@ -933,12 +900,12 @@ export default function CaseDetailPage() {
   }
 
   async function submitStatusUpdate() {
-    if (!statusForm.status && !statusForm.collectionStatus) return;
+    if (!statusForm.status) return;
     setStatusSaving(true);
     try {
       await casesApi.updateStatus(caseId, statusForm);
       setShowStatusUpdate(false);
-      setStatusForm({ status: "", collectionStatus: "", note: "" });
+      setStatusForm({ status: "", note: "" });
       await loadCase();
       toast("Statusi u përditësua");
     } catch (e: any) { toast(e.message ?? "Gabim gjatë përditësimit të statusit", "error"); } finally { setStatusSaving(false); }
@@ -1045,12 +1012,6 @@ export default function CaseDetailPage() {
                 options={["ACTIVE","SUSPENDED","LEGAL","CLOSED","ANKES","AKTGJYKIM"].map((s) => ({ value: s, label: formatEnum(s) }))} />
             </div>
             <div>
-              <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Faza e Klientit</label>
-              <Select value={statusForm.collectionStatus} onChange={(v) => setStatusForm(f => ({ ...f, collectionStatus: v }))}
-                placeholder="Pa ndryshim" clearable
-                options={FAZA_OPTIONS} />
-            </div>
-            <div>
               <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Shënim</label>
               <textarea value={statusForm.note} onChange={(e) => setStatusForm(f => ({ ...f, note: e.target.value }))} rows={2}
                 placeholder="Arsyeja e ndryshimit…"
@@ -1098,12 +1059,6 @@ export default function CaseDetailPage() {
                   onChange={(e) => setEditForm((f: any) => ({ ...f, interestRate: e.target.value }))}
                   className="w-full px-3 py-2 text-[13px] border border-gray-200 rounded-lg focus:outline-none focus:border-brand-400 transition-colors" />
               </div>
-              <div>
-                <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Faza e Klientit</label>
-                <Select value={editForm.collectionStatus ?? ""} onChange={(v) => setEditForm((f: any) => ({ ...f, collectionStatus: v }))}
-                  dropUp placeholder="Asnjë" clearable
-                  options={FAZA_OPTIONS} />
-              </div>
             </div>
             <div>
               <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Lloji i Produktit</label>
@@ -1130,7 +1085,7 @@ export default function CaseDetailPage() {
           {(can("agreement:create") || can("case:edit") || can("case:delete")) && (
             <MoreMenu
               onEdit={can("case:assign") ? openEditCase : undefined}
-              onStatusUpdate={can("case:edit") ? () => { setStatusForm({ status: status, collectionStatus: caseData?.collectionStatus ?? "", note: "" }); setShowStatusUpdate(true); } : undefined}
+              onStatusUpdate={can("case:edit") ? () => { setStatusForm({ status: status, note: "" }); setShowStatusUpdate(true); } : undefined}
               onAgreement={can("agreement:create") ? () => setShowAgreement(true) : undefined}
               onDelete={can("case:delete") ? () => { setArchiveReason(""); setArchiveError(""); setShowArchive(true); } : undefined}
             />
@@ -1154,13 +1109,6 @@ export default function CaseDetailPage() {
           <div>
             <div className="flex items-center gap-2.5 mb-1.5">
               <h1 className="text-[20px] font-bold text-gray-900">{debtor}</h1>
-              {/* Faza badge */}
-              {caseData?.collectionStatus && (
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold tracking-wide bg-gray-50 text-gray-700 border border-gray-200">
-                  <span className={`w-1.5 h-1.5 rounded-full ${FAZA_DOT[caseData.collectionStatus] ?? "bg-gray-300"}`} />
-                  {FAZA_LABEL[caseData.collectionStatus] ?? caseData.collectionStatus}
-                </span>
-              )}
               {/* Case status badge (only when not ACTIVE) */}
               {status !== "ACTIVE" && (() => {
                 const statusCfg: Record<string, { label: string; color: string }> = {

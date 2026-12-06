@@ -1,12 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { CollectionStatus, CaseStatus } from '@prisma/client';
+import { CaseStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 const CASE_LIST_SELECT = {
   id: true,
   caseReference: true,
   status: true,
-  collectionStatus: true,
   priorityScore: true,
   nextActionDate: true,
   nextActionNote: true,
@@ -77,7 +76,6 @@ const CASE_LIST_SELECT = {
 const CASE_DETAIL_EXTRA = {
   nextActionNote: true,
   secondaryOfficer: { select: { id: true, fullName: true } },
-  collectionStatus: true,
   registrationDate: true,
   loan: {
     select: {
@@ -168,7 +166,6 @@ export class CasesService {
     search?: string;
     status?: string;
     stage?: string;
-    collectionStatus?: string;
     institutionId?: string;
     officeId?: string;
     officerId?: string;
@@ -182,7 +179,6 @@ export class CasesService {
 
     const where: any = { archivedAt: null };
     if (query.status) where.status = query.status;
-    if (query.collectionStatus) where.collectionStatus = query.collectionStatus;
     if (query.from || query.to) {
       where.createdAt = {};
       if (query.from) where.createdAt.gte = new Date(query.from);
@@ -607,7 +603,6 @@ export class CasesService {
     officeId?: string;
     assignedOfficerId?: string;
     secondaryOfficerId?: string;
-    collectionStatus?: string;
     registrationDate?: string;
   }, createdById: string) {
     // Check loan number not already used
@@ -683,7 +678,6 @@ export class CasesService {
           assignedOfficerId: dto.assignedOfficerId,
           secondaryOfficerId: dto.secondaryOfficerId,
           registrationDate: dto.registrationDate ? new Date(dto.registrationDate) : undefined,
-          collectionStatus: dto.collectionStatus ? (dto.collectionStatus as CollectionStatus) : CollectionStatus.KLIENT_I_RI,
           priorityScore: 0,
         },
         select: { ...CASE_LIST_SELECT, ...CASE_DETAIL_EXTRA },
@@ -707,8 +701,8 @@ export class CasesService {
     return result;
   }
 
-  async updateStatus(id: string, dto: { status?: string; collectionStatus?: string; note?: string }, changedById: string) {
-    const current = await this.prisma.case.findUnique({ where: { id }, select: { status: true, collectionStatus: true, assignedOfficerId: true, caseReference: true, loan: { select: { borrower: { select: { fullName: true } } } } } });
+  async updateStatus(id: string, dto: { status?: string; note?: string }, changedById: string) {
+    const current = await this.prisma.case.findUnique({ where: { id }, select: { status: true, assignedOfficerId: true, caseReference: true, loan: { select: { borrower: { select: { fullName: true } } } } } });
     if (!current) throw new NotFoundException('Klienti nuk u gjet');
 
     const updates: any = {};
@@ -717,21 +711,12 @@ export class CasesService {
     if (dto.status && dto.status !== current.status) {
       updates.status = dto.status as CaseStatus;
       historyEntries.push({ field: 'status', oldValue: current.status, newValue: dto.status, note: dto.note });
-      // Auto-set JURIDIKE faza when escalated to LEGAL, restore KLIENT_I_RI when de-escalated back
-      if (dto.status === 'LEGAL' && current.collectionStatus !== CollectionStatus.JURIDIKE) {
-        updates.collectionStatus = CollectionStatus.JURIDIKE;
-        historyEntries.push({ field: 'collectionStatus', oldValue: current.collectionStatus ?? '', newValue: 'JURIDIKE', note: 'Auto: status u bë LEGAL' });
-      }
-    }
-    if (dto.collectionStatus !== undefined && dto.collectionStatus !== current.collectionStatus) {
-      updates.collectionStatus = dto.collectionStatus ? (dto.collectionStatus as CollectionStatus) : null;
-      historyEntries.push({ field: 'collectionStatus', oldValue: current.collectionStatus ?? '', newValue: dto.collectionStatus ?? '', note: dto.note });
     }
 
     if (Object.keys(updates).length === 0) return current;
 
     const [updated] = await this.prisma.$transaction([
-      this.prisma.case.update({ where: { id }, data: updates, select: { id: true, status: true, collectionStatus: true } }),
+      this.prisma.case.update({ where: { id }, data: updates, select: { id: true, status: true } }),
       ...historyEntries.map((e) =>
         this.prisma.caseStatusHistory.create({
           data: { caseId: id, changedById, ...e },
@@ -755,16 +740,6 @@ export class CasesService {
     return updated;
   }
 
-  async setCollectionStatus(caseId: string, status: CollectionStatus, changedById: string) {
-    const current = await this.prisma.case.findUnique({ where: { id: caseId }, select: { collectionStatus: true } });
-    if (!current || current.collectionStatus === status) return;
-    await this.prisma.$transaction([
-      this.prisma.case.update({ where: { id: caseId }, data: { collectionStatus: status } }),
-      this.prisma.caseStatusHistory.create({
-        data: { caseId, changedById, field: 'collectionStatus', oldValue: current.collectionStatus ?? '', newValue: status },
-      }),
-    ]);
-  }
 
   async getHistory(id: string) {
     return this.prisma.caseStatusHistory.findMany({
@@ -862,7 +837,7 @@ export class CasesService {
     }
 
     // Monthly collections + institution outstanding + office collections + aging + activity outcomes
-    const [rawPayments, casesByStatusRaw, loansByInstitution, officePaymentRows, agingLoans, activitiesByOutcomeRaw] = await Promise.all([
+    const [rawPayments, loansByInstitution, officePaymentRows, agingLoans, activitiesByOutcomeRaw] = await Promise.all([
       this.prisma.payment.findMany({
         where: {
           paymentDate: { gte: rangeFrom, lt: rangeTo },
@@ -870,11 +845,6 @@ export class CasesService {
           ...(Object.keys(caseScope).length ? { case: caseScope } : {}),
         },
         select: { paymentDate: true, amount: true },
-      }),
-      this.prisma.case.groupBy({
-        by: ['collectionStatus'],
-        where: { status: 'ACTIVE', ...caseScope },
-        _count: { id: true },
       }),
       this.prisma.loan.groupBy({
         by: ['institutionId'],
@@ -935,11 +905,6 @@ export class CasesService {
         total,
         rate: totalOutstandingNum > 0 ? parseFloat(((total / totalOutstandingNum) * 100).toFixed(3)) : 0,
       }));
-
-    const casesByStatus = casesByStatusRaw.map((r) => ({
-      status: r.collectionStatus,
-      count: r._count.id,
-    }));
 
     const activitiesByOutcome = activitiesByOutcomeRaw.map((r) => ({
       outcome: r.outcome,
@@ -1006,7 +971,6 @@ export class CasesService {
       officeStats: officeStats.map((o) => ({ ...o, activeCases: o._count.cases })),
       monthlyCollections,
       weeklyCollections,
-      casesByStatus,
       activitiesByOutcome,
       outstandingByInstitution,
       officeComparison,

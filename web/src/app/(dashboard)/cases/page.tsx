@@ -118,7 +118,6 @@ function CreateCaseModal({ onClose, onCreated }: { onClose: () => void; onCreate
   const [officerId, setOfficerId] = useState("");
   const [secondaryOfficerId, setSecondaryOfficerId] = useState("");
   const [institutionId, setInstitutionId] = useState("");
-  const [createFaza, setCreateFaza] = useState("");
   const [registrationDate, setRegistrationDate] = useState(today);
 
   const { touch, touchAll, fieldError } = useFormErrors();
@@ -184,7 +183,6 @@ function CreateCaseModal({ onClose, onCreated }: { onClose: () => void; onCreate
         assignedOfficerId: officerId || undefined,
         secondaryOfficerId: secondaryOfficerId || undefined,
         institutionId,
-        collectionStatus: createFaza || undefined,
         registrationDate: registrationDate || undefined,
       });
       toast("Klienti u regjistrua me sukses", "success");
@@ -308,18 +306,6 @@ function CreateCaseModal({ onClose, onCreated }: { onClose: () => void; onCreate
                     <Select value={secondaryOfficerId} onChange={setSecondaryOfficerId} placeholder="Pa caktim" searchable dropUp clearable
                       options={officerOptions} />
                   </FL>
-                  <FL label="Faza" error={null}>
-                    <Select value={createFaza} onChange={setCreateFaza} placeholder="Klienti i Ri (parazgjedhje)" dropUp clearable
-                      options={[
-                        { value: "KLIENT_I_RI",    label: "Klienti i Ri" },
-                        { value: "PAKONTAKTUAR",   label: "I Pakontaktuar / I Pagjetur" },
-                        { value: "ZOTIM_PAGESE",   label: "Me Zotim për Pagesë" },
-                        { value: "ME_MARREVESHJE", label: "Klient me Marrëveshje" },
-                        { value: "KONTESTIM_BORGJI",          label: "Kontestim Borgji" },
-                        { value: "NUK_PRANON_MARREVESHJE",    label: "Nuk Pranon Marrëveshje" },
-                        { value: "TJERA",          label: "Të Tjera" },
-                      ]} />
-                  </FL>
                   <FL label="Data e Regjistrimit" error={null}>
                     <DatePicker value={registrationDate} onChange={setRegistrationDate} placeholder="Zgjidhni datën" />
                   </FL>
@@ -364,11 +350,6 @@ function CaseCard({ c, onClick }: { c: any; onClick: () => void }) {
             {c.caseReference} · {c.loan?.institution?.shortName ?? "—"}
           </div>
         </div>
-        {c.collectionStatus ? (
-          <Badge variant="default" className="shrink-0 text-[11px]">{(({ KLIENT_I_RI: "I Ri", PAKONTAKTUAR: "I Pakontaktuar", ZOTIM_PAGESE: "Zotim", ME_MARREVESHJE: "Marrëveshje", KONTESTIM_BORGJI: "Kontestim", NUK_PRANON_MARREVESHJE: "Nuk Pranon", JURIDIKE: "Juridike", TJERA: "Të Tjera" } as Record<string,string>)[c.collectionStatus]) ?? c.collectionStatus}</Badge>
-        ) : (
-          <Badge variant="default" className="shrink-0 text-[11px]">I Ri</Badge>
-        )}
       </div>
       <div className="h-px bg-gray-100 mb-3" />
       <div className="grid grid-cols-3 gap-2">
@@ -414,8 +395,6 @@ function CasesPageInner() {
   const [stage, setStage] = useState(searchParams.get("stage") ?? "");
   const [stageStatus, setStageStatus] = useState(searchParams.get("stage") ? `stage:${searchParams.get("stage")}` : searchParams.get("status") ? `status:${searchParams.get("status")}` : "");
 
-  const [fazaFilter, setFazaFilter] = useState("");
-
   function applyStageStatus(v: string) {
     setStageStatus(v);
     if (!v) { setStatus(""); setStage(""); }
@@ -425,10 +404,10 @@ function CasesPageInner() {
   const [page, setPage] = useState(1);
 
   const swrKey = useMemo(() => ['cases-list', {
-    page, search, view, status, stage, collectionStatus: fazaFilter || undefined, dateFrom, dateTo,
+    page, search, view, status, stage, dateFrom, dateTo,
     officerId: scopedToSelf && user?.id ? user.id : undefined,
     officeId: scopedToOffice && user?.officeId ? user.officeId : undefined,
-  }], [page, search, view, status, stage, fazaFilter, dateFrom, dateTo, scopedToSelf, scopedToOffice, user?.id, user?.officeId]);
+  }], [page, search, view, status, stage, dateFrom, dateTo, scopedToSelf, scopedToOffice, user?.id, user?.officeId]);
 
   const { data: result, error, isLoading, isValidating, mutate } = useSWR(
     swrKey,
@@ -437,8 +416,8 @@ function CasesPageInner() {
   );
 
   // Track whether only the page changed (safe to show stale data) vs filter changed (show spinner)
-  const filterKey = useMemo(() => JSON.stringify({ search, view, status, stage, fazaFilter, dateFrom, dateTo }),
-    [search, view, status, stage, fazaFilter, dateFrom, dateTo]);
+  const filterKey = useMemo(() => JSON.stringify({ search, view, status, stage, dateFrom, dateTo }),
+    [search, view, status, stage, dateFrom, dateTo]);
   const [lastLoadedFilterKey, setLastLoadedFilterKey] = useState(filterKey);
   useEffect(() => { if (!isValidating) setLastLoadedFilterKey(filterKey); }, [isValidating, filterKey]);
   const filterChanged = filterKey !== lastLoadedFilterKey;
@@ -454,7 +433,7 @@ function CasesPageInner() {
     try {
       const exportParams = {
         search: search || undefined, view: view || undefined, status: status || undefined,
-        stage: stage || undefined, collectionStatus: fazaFilter || undefined,
+        stage: stage || undefined,
         from: dateFrom || undefined, to: dateTo || undefined,
         officerId: scopedToSelf && user?.id ? user.id : undefined,
         officeId: scopedToOffice && user?.officeId ? user.officeId : undefined,
@@ -467,7 +446,6 @@ function CasesPageInner() {
         if (exportPage >= r.meta.pages) break;
         exportPage++;
       }
-      const fazaLabel: Record<string, string> = { KLIENT_I_RI: "Klienti i Ri", PAKONTAKTUAR: "I Pakontaktuar", ZOTIM_PAGESE: "Zotim Pagese", ME_MARREVESHJE: "Me Marrëveshje", KONTESTIM_BORGJI: "Kontestim Borgji", NUK_PRANON_MARREVESHJE: "Nuk Pranon Marrëveshje", JURIDIKE: "Juridike", TJERA: "Të Tjera" };
       const statusLabel: Record<string, string> = { ACTIVE: "Aktive", LEGAL: "Juridike", SUSPENDED: "Pezulluar", CLOSED: "Mbyllur", ANKES: "Ankesë", AKTGJYKIM: "Aktgjykim" };
       const rows = allCases.map((c: any) => {
         const b = c.loan?.borrower;
@@ -488,7 +466,6 @@ function CasesPageInner() {
           "Borxhi Aktual (€)": Number(c.loan?.currentOutstandingBalance ?? 0),
           "Zyrtari Kryesor": c.assignedOfficer?.fullName ?? "",
           "Zyrtari Dytësor": c.secondaryOfficer?.fullName ?? "",
-          "Faza": c.collectionStatus ? (fazaLabel[c.collectionStatus] ?? c.collectionStatus) : "",
           "Garant 1": guarantors[0]?.person?.fullName ?? "",
           "Garant 2": guarantors[1]?.person?.fullName ?? "",
           "Bashkëkreditues": coborrower?.person?.fullName ?? "",
@@ -532,7 +509,6 @@ function CasesPageInner() {
       <Topbar title="Klientët" subtitle={scopedToSelf ? `${meta.total.toLocaleString()} caktuara tek ju` : `${meta.total.toLocaleString()} gjithsej klient`} help={[
         { title: "Si të gjeni një klient", body: `Shkruani emrin e debitorit, numrin personal ose referencën e rastit (p.sh. DLR-00123) në shiritin e kërkimit. Rezultatet shfaqen ndërsa shkruani. Mund të kombinoni kërkimin me filtrat e fazës dhe statusit.${scopedToSelf ? " Shihni vetëm klientët e caktuar tek ju." : " Mund të filtroni edhe sipas oficerit përgjegjës."}` },
         { title: "Si të hapni dhe punoni me një klient", body: "Klikoni mbi çdo rresht të listës për të hapur faqen e plotë të klientit. Atje do të gjeni të gjitha të dhënat, aktivitetet, pagesat, marrëveshjet dhe dokumentet. Nga faqja e klientit mund të regjistroni kontakte, pagesa dhe të ndryshoni statusin." },
-        { title: "Fazat e arkëtimit të shpjeguara", body: "I Pakontaktuar — klienti nuk është gjetur ende. Kontakt i Bërë — është folur por pa rezultat. Zotim Pagese — klienti ka premtuar pagesë. Me Marrëveshje — ka plan pagese aktiv. Kontestim — klienti konteston borxhin. Nuk Pranon — refuzon çdo marrëveshje. Procedura Ligjore — rasti i është dërguar departamentit juridik." },
         { title: "Statusi aktiv, juridik ose mbyllur", body: `Aktiv = rasti është në proces aktiv arkëtimi. Juridik = i kaluar departamentit ligjor. Mbyllur = zgjidhur (pagesa e plotë ose fshirje).${can("case:assign") ? " Mund të ndryshoni statusin dhe të caktoni oficerë nga faqja e klientit." : " Ndryshimi i statusit bëhet nga menaxheri ose administratori."}` },
         ...( can("case:create") ? [{ title: "Si të regjistroni një klient të ri", body: "Klikoni butonin 'Regjistro' në krye djathtas. Plotësoni emrin e debitorit, referencën, shumën e borxhit dhe ofcerin përgjegjës. Pas ruajtjes, klienti shfaqet menjëherë në listë." }] : [] ),
       ]} />
@@ -563,22 +539,6 @@ function CasesPageInner() {
           <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-0.5">
             <MobileFilterSheet
               groups={[
-                {
-                  key: "faza",
-                  label: "Faza",
-                  value: fazaFilter,
-                  onChange: (v) => { setFazaFilter(v); setPage(1); },
-                  allLabel: "Të gjitha",
-                  options: [
-                    { value: "KLIENT_I_RI",    label: "Klienti i Ri" },
-                    { value: "PAKONTAKTUAR",   label: "I Pakontaktuar" },
-                    { value: "ZOTIM_PAGESE",   label: "Zotim Pagese" },
-                    { value: "ME_MARREVESHJE", label: "Me Marrëveshje" },
-                    { value: "KONTESTIM_BORGJI",       label: "Kontestim Borgji" },
-                    { value: "NUK_PRANON_MARREVESHJE", label: "Nuk Pranon Marrëveshje" },
-                    { value: "TJERA",                  label: "Të Tjera" },
-                  ],
-                },
                 {
                   key: "stageStatus",
                   label: "Statusi",
@@ -672,17 +632,6 @@ function CasesPageInner() {
 
           <DatePresetPicker label="Periudha" value={datePreset} onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); setPage(1); }} />
 
-          <Select value={fazaFilter} onChange={(v) => { setFazaFilter(v); setPage(1); }} label="Faza" placeholder="Të gjitha" clearable
-            className="w-52"
-            options={[
-              { value: "KLIENT_I_RI",    label: "Klienti i Ri" },
-              { value: "PAKONTAKTUAR",   label: "I Pakontaktuar" },
-              { value: "ZOTIM_PAGESE",   label: "Zotim Pagese" },
-              { value: "ME_MARREVESHJE", label: "Me Marrëveshje" },
-              { value: "KONTESTIM_BORGJI",       label: "Kontestim Borgji" },
-              { value: "NUK_PRANON_MARREVESHJE", label: "Nuk Pranon Marrëveshje" },
-              { value: "TJERA",                  label: "Të Tjera" },
-            ]} />
           <Select value={stageStatus} onChange={applyStageStatus} label="Statusi" placeholder="Të gjitha" clearable
             className="w-40"
             options={[
@@ -762,7 +711,6 @@ function CasesPageInner() {
                   <th className="w-[115px] px-3 py-2 text-left text-[10px] font-semibold text-gray-400 uppercase tracking-wide bg-gray-50/50">Zyrtari 1</th>
                   <th className="w-[105px] px-3 py-2 text-left text-[10px] font-semibold text-gray-400 uppercase tracking-wide bg-gray-50/50">Zyrtari 2</th>
                   <th className="w-[80px]  px-3 py-2 text-left text-[10px] font-semibold text-gray-400 uppercase tracking-wide bg-gray-50/50">Qyteti</th>
-                  <th className="w-[90px]  px-3 py-2 text-left text-[10px] font-semibold text-gray-400 uppercase tracking-wide bg-gray-50/50">Faza</th>
                   <th className="w-[120px] px-3 py-2 text-left text-[10px] font-semibold text-gray-400 uppercase tracking-wide bg-gray-50/50">Garant 1</th>
                   <th className="w-[110px] px-3 py-2 text-left text-[10px] font-semibold text-gray-400 uppercase tracking-wide bg-gray-50/50">Garant 2</th>
                   <th className="w-[120px] px-3 py-2 text-left text-[10px] font-semibold text-gray-400 uppercase tracking-wide bg-gray-50/50">Bashkëkreditues</th>
@@ -778,7 +726,6 @@ function CasesPageInner() {
                   const guarantors = parties.filter((p: any) => p.role === "GUARANTOR");
                   const coborrower = parties.find((p: any) => p.role === "CO_BORROWER");
                   const phone = b?.phones?.[0]?.phoneNumber;
-                  const fazaLabel: Record<string, string> = { KLIENT_I_RI: "Klienti i Ri", PAKONTAKTUAR: "I Pakontaktuar", ZOTIM_PAGESE: "Zotim Pagese", ME_MARREVESHJE: "Me Marrëveshje", KONTESTIM_BORGJI: "Kontestim Borgji", NUK_PRANON_MARREVESHJE: "Nuk Pranon Marrëveshje", JURIDIKE: "Juridike", TJERA: "Të Tjera" };
                   const latestPromise = c.latestPromise ?? (c.promises ?? c.promisesToPay)?.[0];
                   const showFollowUp = !!c.nextActionDate;
                   const promiseDaysOverdue = (() => {
@@ -830,9 +777,6 @@ function CasesPageInner() {
                       </td>
                       <td className="px-3 py-2 overflow-hidden">
                         <div className="text-[11px] text-gray-500 truncate" title={b?.city ?? undefined}>{b?.city ?? "—"}</div>
-                      </td>
-                      <td className="px-3 py-2 overflow-hidden">
-                        <div className="text-[10px] text-gray-600 truncate">{c.collectionStatus ? (fazaLabel[c.collectionStatus] ?? c.collectionStatus) : "—"}</div>
                       </td>
                       <td className="px-3 py-2 overflow-hidden">
                         <div className="text-[11px] text-gray-600 truncate" title={guarantors[0]?.person?.fullName ?? undefined}>{guarantors[0]?.person?.fullName ?? "—"}</div>
