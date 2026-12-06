@@ -906,9 +906,11 @@ export class CasesService {
         rate: totalOutstandingNum > 0 ? parseFloat(((total / totalOutstandingNum) * 100).toFixed(3)) : 0,
       }));
 
-    const activitiesByOutcome = activitiesByOutcomeRaw.map((r) => ({
-      outcome: r.outcome,
-      count: r._count.id,
+    const ALL_OUTCOMES = ['CONTACTED', 'NO_ANSWER', 'PROMISE_RECEIVED', 'REFUSED', 'PARTIAL_PAYMENT', 'FULL_PAYMENT', 'DISPUTE', 'DECEASED', 'OTHER'];
+    const outcomeCountMap = new Map(activitiesByOutcomeRaw.map((r) => [r.outcome as string, r._count.id]));
+    const activitiesByOutcome = ALL_OUTCOMES.map((outcome) => ({
+      outcome,
+      count: outcomeCountMap.get(outcome) ?? 0,
     }));
 
     // Outstanding by institution
