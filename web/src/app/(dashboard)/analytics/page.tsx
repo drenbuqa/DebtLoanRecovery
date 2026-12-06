@@ -36,16 +36,27 @@ function computeNiceAxis(maxRaw: number): { max: number; ticks: number[] } {
   return { max, ticks: Array.from({ length: nTicks }, (_, i) => step * (i + 1)) };
 }
 
-const PHASE_COLORS: Record<string, string> = {
-  KLIENT_I_RI: "#6366f1", PAKONTAKTUAR: "#f59e0b", ZOTIM_PAGESE: "#10b981",
-  ME_MARREVESHJE: "#3b82f6", KONTESTIM_BORGJI: "#ef4444",
-  NUK_PRANON_MARREVESHJE: "#f97316", JURIDIKE: "#7c3aed", TJERA: "#9ca3af",
+const OUTCOME_COLORS: Record<string, string> = {
+  CONTACTED:        "#10b981",
+  NO_ANSWER:        "#f59e0b",
+  PROMISE_RECEIVED: "#6366f1",
+  REFUSED:          "#ef4444",
+  PARTIAL_PAYMENT:  "#3b82f6",
+  FULL_PAYMENT:     "#059669",
+  DISPUTE:          "#f97316",
+  DECEASED:         "#9ca3af",
+  OTHER:            "#a78bfa",
 };
-const PHASE_LABEL: Record<string, string> = {
-  KLIENT_I_RI: "Klienti i Ri", PAKONTAKTUAR: "I Pakontaktuar",
-  ZOTIM_PAGESE: "Zotim Pagese", ME_MARREVESHJE: "Me Marrëveshje",
-  KONTESTIM_BORGJI: "Kontestim Borgji", NUK_PRANON_MARREVESHJE: "Nuk Pranon",
-  JURIDIKE: "Juridike", TJERA: "Të Tjera",
+const OUTCOME_LABEL: Record<string, string> = {
+  CONTACTED:        "Kontaktuar",
+  NO_ANSWER:        "Nuk Është Përgjigjur",
+  PROMISE_RECEIVED: "Me Premtim",
+  REFUSED:          "Ka Refuzuar",
+  PARTIAL_PAYMENT:  "Pagesë Parciale",
+  FULL_PAYMENT:     "Pagesë e Plotë",
+  DISPUTE:          "Ka Kundërshtuar",
+  DECEASED:         "I/E Ndjerë",
+  OTHER:            "Të Tjera",
 };
 
 function presetToNMonths(preset: DatePreset): number {
@@ -374,41 +385,42 @@ function CollectionRateChart({
   );
 }
 
-// ── Cases by collection phase (horizontal bars) ───────────────────────────────
+// ── Activities by outcome (horizontal bars) ───────────────────────────────────
 
-function PhaseChart({ data, total, loading }: { data: { status: string; count: number }[]; total: number; loading: boolean }) {
+function OutcomeChart({ data, loading, dateLabel }: { data: { outcome: string | null; count: number }[]; loading: boolean; dateLabel: string }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const [tooltip, setTooltip] = useState<{ x: number; y: number; label: string; count: number; pct: number } | null>(null);
   const sorted = [...data].sort((a, b) => b.count - a.count);
+  const total = sorted.reduce((s, r) => s + r.count, 0);
   const maxCount = sorted[0]?.count ?? 1;
 
   return (
     <ChartCard
-      title="Klientë sipas Fazës"
-      subtitle={`Portofoli aktiv · ${new Date().toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })}`}
+      title="Rezultatet e Aktiviteteve"
+      subtitle={dateLabel}
       kpiValue={loading ? "—" : total.toLocaleString()}
-      kpiLabel="klientë aktiv"
+      kpiLabel="aktivitete"
     >
       {loading ? (
         <div className="p-5 space-y-4">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="flex items-center gap-3">
-              <div className="h-3 bg-gray-100 animate-pulse rounded shrink-0" style={{ width: 100 }} />
+              <div className="h-3 bg-gray-100 animate-pulse rounded shrink-0" style={{ width: 110 }} />
               <div className="flex-1 h-5 bg-gray-100 animate-pulse rounded" />
               <div className="h-3 w-20 bg-gray-100 animate-pulse rounded shrink-0" />
             </div>
           ))}
         </div>
       ) : sorted.length === 0 ? (
-        <div className="py-10 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>
+        <div className="py-10 text-center text-[12.5px] text-gray-400">Nuk ka aktivitete për periudhën e zgjedhur</div>
       ) : (
         <div className="px-5 py-4 flex flex-col flex-1 justify-around">
           {sorted.map((r) => {
             const pct = total > 0 ? (r.count / total) * 100 : 0;
             const barPct = maxCount > 0 ? (r.count / maxCount) * 100 : 0;
-            const color = (r.status && PHASE_COLORS[r.status]) ?? "#6366f1";
-            const label = (r.status && PHASE_LABEL[r.status]) ?? (r.status || "Normal");
-            const key = r.status ?? "__null__";
+            const key = r.outcome ?? "OTHER";
+            const color = OUTCOME_COLORS[key] ?? "#9ca3af";
+            const label = OUTCOME_LABEL[key] ?? key;
             const isHov = hovered === key;
 
             return (
@@ -417,7 +429,7 @@ function PhaseChart({ data, total, loading }: { data: { status: string; count: n
                 onMouseLeave={() => { setHovered(null); setTooltip(null); }}
                 style={{ cursor: "default" }}>
                 <div className="text-[11.5px] text-gray-600 shrink-0 truncate text-right"
-                  style={{ width: 90, fontWeight: isHov ? 500 : 400, color: isHov ? "#374151" : "#6b7280", transition: "color 0.1s" }}>
+                  style={{ width: 110, fontWeight: isHov ? 500 : 400, color: isHov ? "#374151" : "#6b7280", transition: "color 0.1s" }}>
                   {label}
                 </div>
                 <div className="flex-1 relative h-5 overflow-hidden rounded-sm bg-gray-100">
@@ -437,8 +449,8 @@ function PhaseChart({ data, total, loading }: { data: { status: string; count: n
         <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x, top: tooltip.y - 8, transform: "translate(-50%, -100%)" }}>
           <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
             <div className="font-semibold text-[11.5px]">{tooltip.label}</div>
-            <div className="text-gray-300">{tooltip.count.toLocaleString()} klientë</div>
-            <div className="text-gray-400">{tooltip.pct.toFixed(1)}% e portofolit</div>
+            <div className="text-gray-300">{tooltip.count.toLocaleString()} aktivitete</div>
+            <div className="text-gray-400">{tooltip.pct.toFixed(1)}% e totalit</div>
           </div>
         </div>
       )}
@@ -748,8 +760,7 @@ function AnalyticsPageInner() {
   const prevMonthRate  = prevMonthData?.rate  ?? 0;
   const prevMonthLabel = `${MONTHS[mo === 0 ? 11 : mo - 1]} ${mo === 0 ? yr - 1 : yr}`;
 
-  const phaseData: { status: string; count: number }[] = stats?.casesByStatus ?? [];
-  const totalPhase = phaseData.reduce((s, r) => s + r.count, 0);
+  const outcomeData: { outcome: string | null; count: number }[] = stats?.activitiesByOutcome ?? [];
 
   const institutionData: { institutionId: string; name: string; shortName: string; outstanding: number }[] =
     stats?.outstandingByInstitution ?? [];
@@ -859,7 +870,7 @@ function AnalyticsPageInner() {
 
         {/* Phase breakdown + Institution outstanding */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-          <PhaseChart data={phaseData} total={totalPhase} loading={loading} />
+          <OutcomeChart data={outcomeData} loading={loading} dateLabel={dateFrom && dateTo ? `${new Date(dateFrom).toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })} – ${new Date(dateTo).toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })}` : "Periudha e zgjedhur"} />
           <InstitutionChart
             data={institutionData}
             totalOutstanding={stats?.totalOutstanding ?? 0}

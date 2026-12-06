@@ -849,8 +849,20 @@ export class CasesService {
       }),
     ]);
 
-    // Monthly collections + institution outstanding + office collections + aging
-    const [rawPayments, casesByStatusRaw, loansByInstitution, officePaymentRows, agingLoans] = await Promise.all([
+    // Activity scope: officer → their own activities; manager → activities on cases in their office
+    const activityWhere: any = {
+      deletedAt: null,
+      occurredAt: { gte: rangeFrom, lt: rangeTo },
+      outcome: { not: null },
+    };
+    if (officerId) {
+      activityWhere.officerId = officerId;
+    } else if (officeId) {
+      activityWhere.case = { officeId };
+    }
+
+    // Monthly collections + institution outstanding + office collections + aging + activity outcomes
+    const [rawPayments, casesByStatusRaw, loansByInstitution, officePaymentRows, agingLoans, activitiesByOutcomeRaw] = await Promise.all([
       this.prisma.payment.findMany({
         where: {
           paymentDate: { gte: rangeFrom, lt: rangeTo },
@@ -884,6 +896,11 @@ export class CasesService {
       this.prisma.loan.findMany({
         where: { case: { status: { in: ['ACTIVE', 'LEGAL'] as any[] }, ...caseScope } },
         select: { currentOutstandingBalance: true, lastPaymentDate: true, disbursementDate: true, case: { select: { createdAt: true } } },
+      }),
+      this.prisma.activity.groupBy({
+        by: ['outcome'],
+        where: activityWhere,
+        _count: { id: true },
       }),
     ]);
 
@@ -921,6 +938,11 @@ export class CasesService {
 
     const casesByStatus = casesByStatusRaw.map((r) => ({
       status: r.collectionStatus,
+      count: r._count.id,
+    }));
+
+    const activitiesByOutcome = activitiesByOutcomeRaw.map((r) => ({
+      outcome: r.outcome,
       count: r._count.id,
     }));
 
@@ -985,6 +1007,7 @@ export class CasesService {
       monthlyCollections,
       weeklyCollections,
       casesByStatus,
+      activitiesByOutcome,
       outstandingByInstitution,
       officeComparison,
       agingAnalysis,
