@@ -7,6 +7,7 @@ export class HealthController {
   @Get()
   @Public()
   check() { return { status: 'ok' }; }
+
 }
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
