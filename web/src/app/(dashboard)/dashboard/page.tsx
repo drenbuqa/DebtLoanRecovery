@@ -6,10 +6,9 @@ import { useRouter } from "next/navigation";
 import Topbar from "@/components/layout/Topbar";
 import { Table, Thead, Tbody, Th, Td, Tr } from "@/components/ui/Table";
 import { formatCurrency } from "@/lib/utils";
-import { cases as casesApi, payments as paymentsApi, performance as perfApi, activities as activitiesApi } from "@/lib/api";
+import { cases as casesApi, payments as paymentsApi, performance as perfApi, activities as activitiesApi, reports as reportsApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatEnum } from "@/lib/utils";
-import { downloadExcel } from "@/lib/exportExcel";
 import {
   ArrowUpRight, FolderOpen, ChevronRight,
   BarChart3, AlertCircle, FileCheck,
@@ -18,6 +17,13 @@ import {
 } from "lucide-react";
 
 const MONTHS = ["Janar","Shkurt","Mars","Prill","Maj","Qershor","Korrik","Gusht","Shtator","Tetor","Nëntor","Dhjetor"];
+
+function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
 
 function fmtShort(v: number) {
   if (v >= 1_000_000) return `€${(v / 1_000_000).toFixed(1)}M`;
@@ -356,29 +362,10 @@ function OfficerDashboard({ user }: { user: any }) {
             id: "my-clients",
             icon: FolderOpen,
             title: "Klientët e Mi",
-            desc: "Të gjithë klientët aktive të caktuar tek ju — me borxhin, fazën dhe oficerin",
+            desc: "Të gjithë klientët aktive të caktuar tek ju — me borxhin, statusin dhe oficerin",
             run: async () => {
-              const all: any[] = [];
-              let p = 1;
-              while (true) {
-                const r = await casesApi.list({ officerId: user.id, page: p, limit: 500 });
-                all.push(...r.data);
-                if (p >= r.meta.pages) break; p++;
-              }
-              const today = new Date().toISOString().slice(0, 10);
-              downloadExcel(all.map((c: any) => ({
-                "Ref. Klientit":      c.caseReference ?? "",
-                "Emri i Plotë":       c.loan?.borrower?.fullName ?? "",
-                "Nr. Personal":       (c.loan?.borrower?.personalId?.startsWith("NOID-") ? "" : c.loan?.borrower?.personalId) ?? "",
-                "Telefon":            c.loan?.borrower?.phones?.[0]?.phoneNumber ?? "",
-                "Banka":              c.loan?.institution?.name ?? "",
-                "Nr. Kredie":         c.loan?.loanNumber ?? "",
-                "Borxhi Aktual (€)":  Number(c.loan?.currentOutstandingBalance ?? 0),
-                "Statusi":            STATUS_LABEL[c.status] ?? c.status ?? "",
-                "Data Premtimit":     c.latestPromise?.promiseDate ? new Date(c.latestPromise.promiseDate).toLocaleDateString("sq-AL") : "",
-                "Shuma Premtimit (€)":c.latestPromise?.promisedAmount ? Number(c.latestPromise.promisedAmount) : "",
-                "Data Veprimit":      c.nextActionDate ? new Date(c.nextActionDate).toLocaleDateString("sq-AL") : "",
-              })), `DLR-Klientet-e-Mi-${today}`);
+              const blob = await reportsApi.downloadCaseStatusXlsx({ officerId: user.id });
+              triggerBlobDownload(blob, `DLR-Klientet-e-Mi-${new Date().toISOString().slice(0, 10)}.xlsx`);
             },
           },
           {
@@ -389,31 +376,10 @@ function OfficerDashboard({ user }: { user: any }) {
             run: async () => {
               const now2 = new Date();
               const mo2 = now2.getMonth(); const yr2 = now2.getFullYear();
-              const from = `${yr2}-${String(mo2 + 1).padStart(2, "0")}-01`;
-              const to   = new Date(yr2, mo2 + 1, 0).toISOString().slice(0, 10);
-              const all: any[] = [];
-              let p = 1;
-              while (true) {
-                const r = await activitiesApi.listAll({ officerId: user.id, from, to, page: p, limit: 500 });
-                all.push(...r.data);
-                if (p >= r.meta.pages) break; p++;
-              }
-              const actLabel: Record<string, string> = {
-                CALL: "Telefonatë", CALL_BORROWER: "Telefonatë", CALL_GUARANTOR: "Telefonatë",
-                VISIT: "Vizitë", FIELD_VISIT: "Vizitë", VISIT_BORROWER: "Vizitë",
-                MEETING_BORROWER: "Takim", PROMISE_TO_PAY: "Premtim", PAYMENT_RECEIVED: "Pagesë",
-                SMS: "SMS", WARNING_LETTER: "Letër", LEGAL_ACTION: "Juridike",
-              };
-              const today = new Date().toISOString().slice(0, 10);
-              downloadExcel(all.map((a: any) => ({
-                "Data":          a.occurredAt ? new Date(a.occurredAt).toLocaleDateString("sq-AL") : "",
-                "Ora":           a.occurredAt ? new Date(a.occurredAt).toLocaleTimeString("sq-AL", { hour: "2-digit", minute: "2-digit" }) : "",
-                "Lloji":         actLabel[a.activityType] ?? formatEnum(a.activityType ?? ""),
-                "Debitori":      a.case?.loan?.borrower?.fullName ?? "",
-                "Ref. Klientit": a.case?.caseReference ?? "",
-                "Shënime":       a.notes ?? "",
-                "Oficeri":       a.officer?.fullName ?? "",
-              })), `DLR-Aktivitetet-${MONTHS[mo2]}-${yr2}`);
+              const dateFrom = `${yr2}-${String(mo2 + 1).padStart(2, "0")}-01`;
+              const dateTo   = new Date(yr2, mo2 + 1, 0).toISOString().slice(0, 10);
+              const blob = await reportsApi.downloadActivityLogXlsx({ officerId: user.id, dateFrom, dateTo });
+              triggerBlobDownload(blob, `DLR-Aktivitetet-${MONTHS[mo2]}-${yr2}.xlsx`);
             },
           },
         ]} />
@@ -617,12 +583,6 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
           const monthTo2   = new Date(yr2, mo2 + 1, 0).toISOString().slice(0, 10);
           const today2     = now2.toISOString().slice(0, 10);
           const officeParam = officeId ? { officeId } : {};
-          const actLabel: Record<string, string> = {
-            CALL: "Telefonatë", CALL_BORROWER: "Telefonatë", CALL_GUARANTOR: "Telefonatë",
-            VISIT: "Vizitë", FIELD_VISIT: "Vizitë", VISIT_BORROWER: "Vizitë",
-            MEETING_BORROWER: "Takim", PROMISE_TO_PAY: "Premtim", PAYMENT_RECEIVED: "Pagesë",
-            SMS: "SMS", WARNING_LETTER: "Letër", LEGAL_ACTION: "Juridike",
-          };
           return (
             <ReportsSection reports={[
               {
@@ -630,41 +590,11 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
                 icon: FolderOpen,
                 title: isAdmin ? "Të gjithë Klientët Aktive" : "Klientët e Zyrës",
                 desc: isAdmin
-                  ? "Portofoli i plotë — borxhi, faza, oficeri dhe kontaktet"
-                  : "Klientët aktive të zyrës suaj me borxhin, fazën dhe oficerin",
+                  ? "Portofoli i plotë — borxhi, statusi, oficeri dhe kontaktet"
+                  : "Klientët aktive të zyrës suaj me borxhin, statusin dhe oficerin",
                 run: async () => {
-                  const all: any[] = [];
-                  let p = 1;
-                  while (true) {
-                    const r = await casesApi.list({ ...officeParam, page: p, limit: 500 });
-                    all.push(...r.data);
-                    if (p >= r.meta.pages) break; p++;
-                  }
-                  downloadExcel(all.map((c: any) => {
-                    const b = c.loan?.borrower;
-                    const parties = c.loan?.relatedParties ?? [];
-                    const guarantors = parties.filter((x: any) => x.role === "GUARANTOR");
-                    const coborrower = parties.find((x: any) => x.role === "CO_BORROWER");
-                    return {
-                      "Ref. Klientit":      c.caseReference ?? "",
-                      "Emri i Plotë":       b?.fullName ?? "",
-                      "Nr. Personal":       (b?.personalId?.startsWith("NOID-") ? "" : b?.personalId) ?? "",
-                      "Telefon":            b?.phones?.[0]?.phoneNumber ?? "",
-                      "Adresa":             b?.address ?? "",
-                      "Qyteti":             b?.city ?? "",
-                      "Banka":              c.loan?.institution?.name ?? "",
-                      "Nr. Kredie":         c.loan?.loanNumber ?? "",
-                      "Borxhi Aktual (€)":  Number(c.loan?.currentOutstandingBalance ?? 0),
-                      "Statusi":            STATUS_LABEL[c.status] ?? c.status ?? "",
-                      "Zyrtari Kryesor":    c.assignedOfficer?.fullName ?? "",
-                      "Zyrtari Dytësor":    c.secondaryOfficer?.fullName ?? "",
-                      "Garant 1":           guarantors[0]?.person?.fullName ?? "",
-                      "Garant 2":           guarantors[1]?.person?.fullName ?? "",
-                      "Bashkëkreditues":    coborrower?.person?.fullName ?? "",
-                      "Data Premtimit":     c.latestPromise?.promiseDate ? new Date(c.latestPromise.promiseDate).toLocaleDateString("sq-AL") : "",
-                      "Data Veprimit":      c.nextActionDate ? new Date(c.nextActionDate).toLocaleDateString("sq-AL") : "",
-                    };
-                  }), `DLR-Lista-Klienteve-${today2}`);
+                  const blob = await reportsApi.downloadCaseStatusXlsx(officeParam);
+                  triggerBlobDownload(blob, `DLR-Lista-Klienteve-${today2}.xlsx`);
                 },
               },
               {
@@ -673,24 +603,8 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
                 title: `Pagesat — ${MONTHS[mo2]} ${yr2}`,
                 desc: "Të gjitha pagesat e regjistruara këtë muaj",
                 run: async () => {
-                  const all: any[] = [];
-                  let p = 1;
-                  while (true) {
-                    const r = await paymentsApi.listAll({ ...officeParam, dateFrom: monthFrom2, dateTo: monthTo2, page: p, limit: 500 });
-                    all.push(...r.data);
-                    if (p >= r.meta.pages) break; p++;
-                  }
-                  downloadExcel(all.map((pay: any) => ({
-                    "Referenca":       pay.paymentReference ?? "",
-                    "Data":            pay.paymentDate ? new Date(pay.paymentDate).toLocaleDateString("sq-AL") : "",
-                    "Debitori":        pay.case?.loan?.borrower?.fullName ?? "",
-                    "Ref. Klientit":   pay.case?.caseReference ?? "",
-                    "Nr. Kredie":      pay.case?.loan?.loanNumber ?? "",
-                    "Institucioni":    pay.case?.loan?.institution?.shortName ?? "",
-                    "Shuma (€)":       pay.amount ? Number(pay.amount) : "",
-                    "Oficeri":         pay.officer?.fullName ?? "",
-                    "Shënime":         pay.notes ?? "",
-                  })), `DLR-Pagesat-${MONTHS[mo2]}-${yr2}`);
+                  const blob = await reportsApi.downloadCollectionsXlsx({ ...officeParam, dateFrom: monthFrom2, dateTo: monthTo2 });
+                  triggerBlobDownload(blob, `DLR-Pagesat-${MONTHS[mo2]}-${yr2}.xlsx`);
                 },
               },
               {
@@ -699,23 +613,8 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
                 title: "Klientët me Vonesë",
                 desc: "Klientët me premtim të kaluar pa pagesë — kërkojnë vëmendje urgjente",
                 run: async () => {
-                  const all: any[] = [];
-                  let p = 1;
-                  while (true) {
-                    const r = await casesApi.list({ ...officeParam, view: "vonesa", page: p, limit: 500 });
-                    all.push(...r.data);
-                    if (p >= r.meta.pages) break; p++;
-                  }
-                  downloadExcel(all.map((c: any) => ({
-                    "Ref. Klientit":       c.caseReference ?? "",
-                    "Emri i Plotë":        c.loan?.borrower?.fullName ?? "",
-                    "Telefon":             c.loan?.borrower?.phones?.[0]?.phoneNumber ?? "",
-                    "Borxhi Aktual (€)":   Number(c.loan?.currentOutstandingBalance ?? 0),
-                    "Data Premtimit":      c.latestPromise?.promiseDate ? new Date(c.latestPromise.promiseDate).toLocaleDateString("sq-AL") : "",
-                    "Shuma Premtimit (€)": c.latestPromise?.promisedAmount ? Number(c.latestPromise.promisedAmount) : "",
-                    "Ditë Vonesë":         c.latestPromise?.promiseDate ? (() => { const t = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Belgrade' }).format(new Date()); const p = new Date(c.latestPromise.promiseDate).toISOString().slice(0,10); return p >= t ? 0 : Math.round((new Date(t).getTime() - new Date(p).getTime()) / 86400000); })() : "",
-                    "Zyrtari Kryesor":     c.assignedOfficer?.fullName ?? "",
-                  })), `DLR-Klientet-me-Vonese-${today2}`);
+                  const blob = await reportsApi.downloadOverdueClientsXlsx(officeParam);
+                  triggerBlobDownload(blob, `DLR-Klientet-me-Vonese-${today2}.xlsx`);
                 },
               },
               {
@@ -724,23 +623,8 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
                 title: `Aktivitetet — ${MONTHS[mo2]} ${yr2}`,
                 desc: isAdmin ? "Të gjitha aktivitetet e regjistruara këtë muaj" : "Aktivitetet e ekipit tuaj këtë muaj",
                 run: async () => {
-                  const all: any[] = [];
-                  let p = 1;
-                  while (true) {
-                    const r = await activitiesApi.listAll({ ...officeParam, from: monthFrom2, to: monthTo2, page: p, limit: 500 });
-                    all.push(...r.data);
-                    if (p >= r.meta.pages) break; p++;
-                  }
-                  downloadExcel(all.map((a: any) => ({
-                    "Data":          a.occurredAt ? new Date(a.occurredAt).toLocaleDateString("sq-AL") : "",
-                    "Ora":           a.occurredAt ? new Date(a.occurredAt).toLocaleTimeString("sq-AL", { hour: "2-digit", minute: "2-digit" }) : "",
-                    "Lloji":         actLabel[a.activityType] ?? formatEnum(a.activityType ?? ""),
-                    "Debitori":      a.case?.loan?.borrower?.fullName ?? "",
-                    "Ref. Klientit": a.case?.caseReference ?? "",
-                    "Oficeri":       a.officer?.fullName ?? "",
-                    "Zyra":          a.officer?.office?.name ?? "",
-                    "Shënime":       a.notes ?? "",
-                  })), `DLR-Aktivitetet-${MONTHS[mo2]}-${yr2}`);
+                  const blob = await reportsApi.downloadActivityLogXlsx({ ...officeParam, dateFrom: monthFrom2, dateTo: monthTo2 });
+                  triggerBlobDownload(blob, `DLR-Aktivitetet-${MONTHS[mo2]}-${yr2}.xlsx`);
                 },
               },
             ]} />
