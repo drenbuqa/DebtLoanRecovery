@@ -111,7 +111,7 @@ function NewAgreementModal({ onClose, onCreated }: { onClose: () => void; onCrea
           {selectedCase ? (
             <div className="flex items-center justify-between px-3 py-2.5 border border-brand-300 bg-brand-50 rounded-xl">
               <div>
-                <span className="text-[12px] font-semibold text-brand-700 font-mono">{selectedCase.caseReference}</span>
+                <span className="text-[12px] font-semibold text-brand-700 font-mono">{selectedCase.loan?.loanNumber ?? "—"}</span>
                 <span className="text-[12px] text-gray-600 ml-2">
                   {selectedCase.loan?.borrower ? `${selectedCase.loan.borrower.fullName}` : ""}
                 </span>
@@ -122,14 +122,14 @@ function NewAgreementModal({ onClose, onCreated }: { onClose: () => void; onCrea
           ) : (
             <div className="relative">
               <input value={caseSearch} onChange={(e) => searchCases(e.target.value)}
-                placeholder="Kërko sipas referencës ose emrit të debitorit…"
+                placeholder="Kërko emër, mbiemër ose nr. kredie…"
                 className={inp(!!caseError)} />
               {caseResults.length > 0 && (
                 <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-20 overflow-hidden">
                   {caseResults.map((c) => (
                     <button key={c.id} onClick={() => { setSelectedCase(c); setCaseSearch(""); setCaseResults([]); }}
                       className="flex items-center gap-3 w-full px-4 py-2.5 text-left hover:bg-gray-50 border-b border-gray-50 last:border-0">
-                      <span className="text-[11px] font-mono font-semibold text-brand-600">{c.caseReference}</span>
+                      <span className="text-[11px] font-mono font-semibold text-brand-600">{c.loan?.loanNumber ?? "—"}</span>
                       <span className="text-[12px] text-gray-700">
                         {c.loan?.borrower ? `${c.loan.borrower.fullName}` : "—"}
                       </span>
@@ -194,16 +194,23 @@ export default function AgreementsPage() {
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  // Search runs on the server (all rows, not only the 100 loaded): name, surname, bank loan number…
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => { setSearch(searchQuery.trim()); setPage(1); }, 300);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
   const [datePreset, setDatePreset] = useState<DatePreset>("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
   const swrKey = useMemo(() => ['agreements-list', {
-    page, status: statusFilter || undefined,
+    page, search: search || undefined, status: statusFilter || undefined,
     dateFrom: dateFrom || undefined, dateTo: dateTo || undefined,
     officerId: scopedToSelf && user?.id ? user.id : undefined,
     officeId: scopedToOffice && user?.officeId ? user.officeId : undefined,
-  }], [page, statusFilter, dateFrom, dateTo, scopedToSelf, scopedToOffice, user?.id, user?.officeId]);
+  }], [page, search, statusFilter, dateFrom, dateTo, scopedToSelf, scopedToOffice, user?.id, user?.officeId]);
 
   const { data: result, error, isLoading, mutate } = useSWR(
     swrKey,
@@ -225,13 +232,7 @@ export default function AgreementsPage() {
     { key: "COMPLETED", label: "E Përfunduar" },
   ];
 
-  const q = searchQuery.trim().toLowerCase();
-  const filtered = q ? data.filter((a) => {
-    const borrower = a.case?.loan?.borrower;
-    const name = borrower ? `${borrower.fullName}`.toLowerCase() : "";
-    const ref = (a.case?.caseReference ?? "").toLowerCase();
-    return name.includes(q) || ref.includes(q);
-  }) : data;
+  const filtered = data; // already filtered by the server
 
   return (
     <div className="flex flex-col">
@@ -252,7 +253,7 @@ export default function AgreementsPage() {
               <div className="relative flex-1">
                 <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                 <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Kërko debitor ose klient…"
+                  placeholder="Kërko emër, mbiemër ose nr. kredie…"
                   className="w-full pl-9 pr-3 py-2 text-[14px] border border-gray-200 rounded-xl bg-white focus:outline-none focus:border-brand-400" />
               </div>
               {can("agreement:create") && (
@@ -289,7 +290,7 @@ export default function AgreementsPage() {
               <div className="relative flex-1 max-w-xs">
                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                 <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Kërko debitor ose klient…"
+                  placeholder="Kërko emër, mbiemër ose nr. kredie…"
                   className="w-full pl-9 pr-3 py-1.5 text-[13px] border border-gray-200 rounded-lg bg-white focus:outline-none focus:border-brand-400" />
               </div>
               <DatePresetPicker label="Periudha" value={datePreset} onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); }} presets={TREND_PRESETS} />
@@ -353,7 +354,7 @@ export default function AgreementsPage() {
                   <tr>
                     <Th>Referenca</Th>
                     <Th>Debitori</Th>
-                    <Th>Rasti</Th>
+                    <Th>Nr. Kredisë</Th>
                     <Th>Shuma Totale</Th>
                     <Th>Këste</Th>
                     <Th>Kësti i Ardhshëm</Th>
@@ -384,7 +385,7 @@ export default function AgreementsPage() {
                             <div className="text-[11px] text-gray-400 italic mt-0.5 line-clamp-1">{a.notes}</div>
                           )}
                         </Td>
-                        <Td><span className="font-mono text-[12px] text-gray-500">{a.case?.caseReference ?? "—"}</span></Td>
+                        <Td><span className="font-mono text-[12px] text-gray-500">{a.case?.loan?.loanNumber ?? "—"}</span></Td>
                         <Td><span className="font-semibold tabular text-gray-900">{formatCurrency(Number(a.totalAmount))}</span></Td>
                         <Td>
                           <div className="flex items-center gap-2">

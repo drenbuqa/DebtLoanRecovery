@@ -71,7 +71,7 @@ function GlobalSearch() {
         onChange={(e) => setQuery(e.target.value)}
         onFocus={() => results.length > 0 && setOpen(true)}
         onKeyDown={onKey}
-        placeholder="Kërko klient, debitorë…"
+        placeholder="Kërko emër, mbiemër ose nr. kredie…"
         data-global-search
         className="w-full h-8 pl-8 pr-8 bg-gray-50 border border-gray-200 rounded-md text-[13px] text-gray-700 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-400 focus:border-brand-400 transition"
       />
@@ -102,7 +102,7 @@ function GlobalSearch() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-[13px] font-medium text-gray-900 truncate">{name}</div>
-                      <div className="text-[11px] text-gray-400 font-mono">{c.caseReference}</div>
+                      <div className="text-[11px] text-gray-400 font-mono">{c.loan?.loanNumber ?? "—"}</div>
                     </div>
                     <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded uppercase ${
                       c.status === "ACTIVE" ? "bg-emerald-100 text-emerald-700" :
@@ -431,7 +431,7 @@ function MobileSearchOverlay({ onClose }: { onClose: () => void }) {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Kërko klient, debitorë, kredi…"
+              placeholder="Kërko emër, mbiemër ose nr. kredie…"
               className="flex-1 text-[15px] text-gray-900 placeholder:text-gray-400 bg-transparent outline-none"
             />
             {query && (
@@ -483,7 +483,7 @@ function MobileSearchOverlay({ onClose }: { onClose: () => void }) {
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-[14px] font-semibold text-gray-900 truncate">{name}</div>
-                      <div className="text-[12px] text-gray-400 font-mono mt-0.5">{c.caseReference}</div>
+                      <div className="text-[12px] text-gray-400 font-mono mt-0.5">{c.loan?.loanNumber ?? "—"}</div>
                     </div>
                     <span className={`text-[10px] font-bold px-2 py-1 rounded-lg uppercase shrink-0 ${stageColor[c.status] ?? "bg-gray-100 text-gray-500"}`}>
                       {statusLabel[c.status] ?? c.status}
@@ -505,7 +505,7 @@ function MobileSearchOverlay({ onClose }: { onClose: () => void }) {
               </div>
               <div className="text-[14px] font-medium text-gray-600">Kërko klient</div>
               <div className="text-[12px] text-gray-400 mt-1 leading-relaxed">
-                Shkruani emrin e debitorit,<br />numrin e klientit ose kredisë
+                Shkruani emrin dhe mbiemrin<br />ose numrin e kredisë së bankës
               </div>
             </div>
           )}

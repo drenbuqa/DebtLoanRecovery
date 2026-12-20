@@ -150,7 +150,7 @@ function NewProceedingModal({ onClose, onCreated }: { onClose: () => void; onCre
             {selectedCase ? (
               <div className="flex items-center justify-between px-3 py-2.5 border border-brand-300 bg-brand-50 rounded-xl">
                 <div>
-                  <span className="text-[12px] font-semibold text-brand-700 font-mono">{selectedCase.caseReference}</span>
+                  <span className="text-[12px] font-semibold text-brand-700 font-mono">{selectedCase.loan?.loanNumber ?? "—"}</span>
                   <span className="text-[12px] text-gray-600 ml-2">
                     {selectedCase.loan?.borrower ? `${selectedCase.loan.borrower.fullName}` : ""}
                   </span>
@@ -161,14 +161,14 @@ function NewProceedingModal({ onClose, onCreated }: { onClose: () => void; onCre
             ) : (
               <div className="relative">
                 <input value={caseSearch} onChange={(e) => searchCases(e.target.value)}
-                  placeholder="Kërko sipas referencës së klientit ose emrit të debitorit…"
+                  placeholder="Kërko emër, mbiemër, nr. kredie ose gjykatë…"
                   className={inp(!!caseError)} />
                 {caseResults.length > 0 && (
                   <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-20 overflow-hidden">
                     {caseResults.map((c) => (
                       <button key={c.id} onClick={() => selectCase(c)}
                         className="flex items-center gap-3 w-full px-4 py-2.5 text-left hover:bg-gray-50 border-b border-gray-50 last:border-0">
-                        <span className="text-[11px] font-mono font-semibold text-brand-600">{c.caseReference}</span>
+                        <span className="text-[11px] font-mono font-semibold text-brand-600">{c.loan?.loanNumber ?? "—"}</span>
                         <span className="text-[12px] text-gray-700">
                           {c.loan?.borrower ? `${c.loan.borrower.fullName}` : "—"}
                         </span>
@@ -243,6 +243,13 @@ export default function LegalPage() {
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("INITIATED");
   const [searchQuery, setSearchQuery] = useState("");
+  // Search runs on the server (all rows, not only the 100 loaded): name, surname, bank loan number…
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => { setSearch(searchQuery.trim()); setPage(1); }, 300);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
   const [datePreset, setDatePreset] = useState<DatePreset>("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -286,7 +293,7 @@ export default function LegalPage() {
 
   const swrKey = useMemo(() => {
     const params: any = {
-      page, limit: 100,
+      page, limit: 100, search: search || undefined,
       dateFrom: dateFrom || undefined, dateTo: dateTo || undefined,
       officerId: scopedToSelf && user?.id ? user.id : undefined,
       officeId: scopedToOffice && user?.officeId ? user.officeId : undefined,
@@ -297,7 +304,7 @@ export default function LegalPage() {
     else if (statusFilter === "INITIATED") params.view = "initiated";
     else if (statusFilter) params.status = statusFilter;
     return ['legal-list', params];
-  }, [page, statusFilter, dateFrom, dateTo, scopedToSelf, scopedToOffice, user?.id, user?.officeId]);
+  }, [page, search, statusFilter, dateFrom, dateTo, scopedToSelf, scopedToOffice, user?.id, user?.officeId]);
 
   const { data: result, error, isLoading, mutate } = useSWR(
     swrKey,
@@ -321,14 +328,7 @@ export default function LegalPage() {
     { key: "CLOSED", label: "Mbyllur" },
   ];
 
-  const q = searchQuery.trim().toLowerCase();
-  const filtered = q ? data.filter((lp) => {
-    const borrower = lp.case?.loan?.borrower;
-    const name = borrower ? `${borrower.fullName}`.toLowerCase() : "";
-    const ref = (lp.case?.caseReference ?? "").toLowerCase();
-    const court = (lp.court ?? "").toLowerCase();
-    return name.includes(q) || ref.includes(q) || court.includes(q);
-  }) : data;
+  const filtered = data; // already filtered by the server
 
   return (
     <div className="flex flex-col">
@@ -353,7 +353,7 @@ export default function LegalPage() {
               <div className="relative flex-1">
                 <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                 <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Kërko debitor ose klient…"
+                  placeholder="Kërko emër, mbiemër, nr. kredie ose gjykatë…"
                   className="w-full pl-9 pr-3 py-2 text-[14px] border border-gray-200 rounded-xl bg-white focus:outline-none focus:border-brand-400" />
               </div>
               {can("legal:create") && (
@@ -397,7 +397,7 @@ export default function LegalPage() {
               <div className="relative flex-1 max-w-xs">
                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                 <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Kërko debitor ose klient…"
+                  placeholder="Kërko emër, mbiemër, nr. kredie ose gjykatë…"
                   className="w-full pl-9 pr-3 py-1.5 text-[13px] border border-gray-200 rounded-lg bg-white focus:outline-none focus:border-brand-400" />
               </div>
               <DatePresetPicker label="Periudha" value={datePreset} onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); }} />
@@ -462,7 +462,7 @@ export default function LegalPage() {
               <Table>
                 <Thead>
                   <tr>
-                    <Th>Ref. Klientit</Th>
+                    <Th>Nr. Kredisë</Th>
                     <Th>Debitor</Th>
                     <Th>Institucioni</Th>
                     <Th>Gjykata/Përmbaruesi</Th>
@@ -481,7 +481,7 @@ export default function LegalPage() {
                     return (
                       <Tr key={lp.id} className="group" onClick={() => window.location.href = `/cases/${lp.case?.id}?tab=Legal`}>
                         <Td className="whitespace-nowrap">
-                          <span className="font-mono text-[12px] text-brand-600">{lp.case?.caseReference ?? "—"}</span>
+                          <span className="font-mono text-[12px] text-brand-600">{lp.case?.loan?.loanNumber ?? "—"}</span>
                           {lp.legalCaseNumber && <div className="text-[11px] text-gray-400 mt-0.5 font-mono">{lp.legalCaseNumber}</div>}
                         </Td>
                         <Td className="max-w-[200px]">
@@ -549,7 +549,7 @@ export default function LegalPage() {
       {/* ── Edit Legal Proceeding modal ── */}
       {editLp && (
         <Modal onClose={() => setEditLp(null)} maxWidth="max-w-md">
-          <ModalHeader title="Ndrysho Procedimin" subtitle={`${editLp.case?.caseReference} · ${editLp.case?.loan?.borrower ? `${editLp.case.loan.borrower.fullName}` : ""}`} onClose={() => setEditLp(null)} />
+          <ModalHeader title="Ndrysho Procedimin" subtitle={`${editLp.case?.loan?.loanNumber ?? ""} · ${editLp.case?.loan?.borrower ? `${editLp.case.loan.borrower.fullName}` : ""}`} onClose={() => setEditLp(null)} />
           <ModalBody className="space-y-4">
             {editError && <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-[13px] text-red-700">{editError}</div>}
             <div>

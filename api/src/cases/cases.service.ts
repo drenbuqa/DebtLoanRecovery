@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { CaseStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { findCaseIdsBySearch } from '../common/case-search';
 import { ACTIVE_PROMISE_FILTER, currentPromise, promiseBucket } from '../promises/promise-logic';
 
 const PROMISE_VIEWS = ['all_promises', 'promises_today', 'promises_soon', 'vonesa', 'premtime_thyera'];
@@ -265,14 +266,9 @@ export class CasesService {
       where.AND.push({ NOT: { payments: { some: { paymentDate: { gte: ninetyDaysAgo }, voidedAt: null } } } });
     }
 
-    if (query.search) {
-      where.OR = [
-        { caseReference: { contains: query.search, mode: 'insensitive' } },
-        { loan: { loanNumber: { contains: query.search, mode: 'insensitive' } } },
-        { loan: { borrower: { fullName: { contains: query.search, mode: 'insensitive' } } } },
-        { loan: { borrower: { personalId: { contains: query.search, mode: 'insensitive' } } } },
-      ];
-    }
+    // Search: name + surname, bank loan number, DLR reference or personal ID (see common/case-search.ts)
+    const searchIds = await findCaseIdsBySearch(this.prisma, query.search);
+    if (searchIds) where.id = { in: searchIds };
 
     // Views that sort by promiseDate must fetch all rows so sorting is global across pages
     const needsPromiseSort = isPromiseView;

@@ -359,7 +359,7 @@ function CaseCard({ c, onClick, view }: { c: any; onClick: () => void; view: str
         <div className="min-w-0">
           <div className="text-[14px] font-semibold text-gray-900 truncate">{debtor}</div>
           <div className="text-[11px] text-gray-400 font-mono mt-0.5">
-            {c.caseReference} · {c.loan?.institution?.shortName ?? "—"}
+            {c.loan?.loanNumber ?? "—"} · {c.loan?.institution?.shortName ?? "—"}
           </div>
         </div>
       </div>
@@ -557,7 +557,7 @@ function CasesPageInner() {
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
               <input
                 className="w-full pl-9 pr-3 py-2 text-[14px] border border-gray-200 rounded-xl bg-white focus:outline-none focus:border-brand-400"
-                placeholder="Kërko debitor, klient…"
+                placeholder="Kërko emër, mbiemër ose nr. kredie…"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
               />
@@ -659,7 +659,7 @@ function CasesPageInner() {
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
               className="w-full pl-9 pr-3 py-1.5 text-[13px] border border-gray-200 rounded-lg bg-white focus:outline-none focus:border-brand-400"
-              placeholder="Kërko debitor, ref. klient, kredi…"
+              placeholder="Kërko emër, mbiemër ose nr. kredie…"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
             />
@@ -775,7 +775,7 @@ function CasesPageInner() {
                       <td className="px-3 py-2 overflow-hidden">
                         <div className="text-[12px] font-semibold text-gray-900 truncate" title={b?.fullName ?? undefined}>{b?.fullName ?? "—"}</div>
                         <div className="flex items-center gap-1.5 mt-0.5">
-                          <span className="text-[10px] text-gray-400 font-mono">{b?.personalId?.startsWith("NOID-") ? "—" : (b?.personalId ?? c.caseReference)}</span>
+                          <span className="text-[10px] text-gray-400 font-mono">{b?.personalId?.startsWith("NOID-") ? "—" : (b?.personalId ?? "—")}</span>
                           {c.status && c.status !== "ACTIVE" && (() => {
                             const cfg: Record<string, { label: string; color: string }> = {
                               LEGAL:      { label: "Juridike",  color: "bg-red-100 text-red-700" },

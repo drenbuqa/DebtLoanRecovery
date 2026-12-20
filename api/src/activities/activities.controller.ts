@@ -14,7 +14,7 @@ export class ActivitiesController {
     let { officerId, officeId } = q;
     if (user?.role === 'OFFICER') { officerId = user.id; officeId = undefined; }
     else if (user?.role === 'MANAGER') { officeId = user.officeId ?? undefined; officerId = undefined; }
-    return this.svc.findAll({ page: +q.page || 1, limit: +q.limit || 50, officerId, officeId, activityType: q.activityType, from: q.from, to: q.to });
+    return this.svc.findAll({ page: +q.page || 1, limit: +q.limit || 50, officerId, officeId, activityType: q.activityType, from: q.from, to: q.to, search: q.search });
   }
 
   @Post('cases/:caseId/activities')

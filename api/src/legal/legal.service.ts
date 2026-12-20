@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { escapeLike, findCaseIdsBySearch } from '../common/case-search';
 
 const LP_SELECT = {
   id: true, caseId: true, proceedingRef: true, court: true,
@@ -25,7 +26,7 @@ const LP_SELECT = {
 export class LegalService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll(query: { page?: number; limit?: number; status?: string; view?: string; officeId?: string; officerId?: string }) {
+  async findAll(query: { page?: number; limit?: number; status?: string; view?: string; officeId?: string; officerId?: string; search?: string }) {
     const page = query.page ?? 1;
     const limit = Math.min(query.limit ?? 25, 100);
     const skip = (page - 1) * limit;
@@ -42,6 +43,15 @@ export class LegalService {
       where.case = officerIds.length > 0
         ? { OR: [{ officeId: query.officeId }, { assignedOfficerId: { in: officerIds } }, { secondaryOfficerId: { in: officerIds } }] }
         : { officeId: query.officeId };
+    }
+    // Search: client (name, loan number, DLR ref, ID), court, or legal case number
+    if (query.search?.trim()) {
+      const searchIds = await findCaseIdsBySearch(this.prisma, query.search);
+      where.AND = [...(where.AND ?? []), { OR: [
+        { caseId: { in: searchIds ?? [] } },
+        { court: { contains: escapeLike(query.search.trim()), mode: 'insensitive' } },
+        { legalCaseNumber: { contains: escapeLike(query.search.trim()), mode: 'insensitive' } },
+      ]}];
     }
     // "initiated" view: INITIATED + IN_PROGRESS (active cases not yet in hearing phase)
     if (query.view === 'initiated') {

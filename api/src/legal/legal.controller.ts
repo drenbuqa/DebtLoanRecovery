@@ -15,7 +15,7 @@ export class LegalController {
     let { officeId } = q;
     if (user?.role === 'OFFICER') { officerId = user.id; officeId = undefined; }
     else if (user?.role === 'MANAGER') { officeId = user.officeId ?? undefined; }
-    return this.svc.findAll({ page: +q.page || 1, limit: +q.limit || 25, status: q.status, view: q.view, officeId, officerId });
+    return this.svc.findAll({ page: +q.page || 1, limit: +q.limit || 25, status: q.status, view: q.view, officeId, officerId, search: q.search });
   }
 
   @Get('by-case/:caseId')
