@@ -29,10 +29,6 @@ export class UsersService {
     return u;
   }
 
-  findByUsername(username: string) {
-    return this.prisma.user.findUnique({ where: { username } });
-  }
-
   async create(dto: { username: string; password: string; fullName: string; role: string; officeId?: string }) {
     const exists = await this.prisma.user.findUnique({ where: { username: dto.username } });
     if (exists) throw new ConflictException('Ky emër përdoruesi është i zënë');

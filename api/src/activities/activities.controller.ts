@@ -58,9 +58,4 @@ export class ActivitiesController {
     return result;
   }
 
-  @Post('activities/backfill-promise-received')
-  @RequireRoles('ADMIN')
-  backfill() {
-    return this.svc.backfillPromiseReceivedActivities();
-  }
 }

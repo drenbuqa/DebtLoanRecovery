@@ -12,21 +12,6 @@ export function formatCurrency(amount: number, currency = "EUR") {
   }).format(amount);
 }
 
-export function formatDate(date: string | Date) {
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  }).format(new Date(date));
-}
-
-export function formatDateShort(date: string | Date) {
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit",
-    month: "long",
-  }).format(new Date(date));
-}
-
 const ENUM_SQ: Record<string, string> = {
   // Statuset e klientit
   ACTIVE: "Aktive", SUSPENDED: "Pezulluar", CLOSED: "Mbyllur", ANKES: "Ankesë", AKTGJYKIM: "Aktgjykim", INACTIVE: "Joaktive",
@@ -35,7 +20,7 @@ const ENUM_SQ: Record<string, string> = {
   FIELD_VISIT: "Vizitë në Terren", PROMISE_TO_PAY: "Premtim Pagese",
   PAYMENT_RECEIVED: "Pagesë e Marrë", DISPUTE: "Ankesë", OTHER: "Tjetër",
   // Rezultatet e aktivitetit
-  KEPT: "E Mbajtur", BROKEN: "E Thyer", PARTIAL: "Pjesërisht",
+  KEPT: "E Mbajtur", BROKEN: "E Thyer", PARTIAL: "Pjesërisht", RESCHEDULED: "E Ricaktuar",
   PENDING: "Në Pritje", NO_ANSWER: "Pa Përgjigje", DECLINED: "E Refuzuar", AGREED: "E Dakorduar",
   // Statusi ligjor
   JUDGMENT_OBTAINED: "Vendim i Marrë", ENFORCEMENT: "Ekzekutim", APPEALED: "E Ankimuar",

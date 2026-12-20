@@ -321,6 +321,12 @@ function CreateCaseModal({ onClose, onCreated }: { onClose: () => void; onCreate
 }
 
 
+// Sections that do not get the "this month" default (they show clients regardless of month).
+// Vonesat / Dështimet are backlogs of unresolved late promises — hiding last month's would hide clients who still owe.
+const NO_MONTH_DEFAULT_VIEWS = ["signal_90", "inactive", "vonesa", "premtime_thyera"];
+// Sections that look forward in time: "this month" includes the days still to come
+const FORWARD_VIEWS = ["ndjekja_radhes", "all_promises"];
+
 const VIEWS = [
   { key: "",                label: "Të gjitha" },
   { key: "ndjekja_radhes",  label: "Ndjekja e Radhës" },
@@ -382,9 +388,12 @@ function CasesPageInner() {
   const initialSearch = searchParams.get("search") ?? "";
   const [search, setSearch] = useState(initialSearch);
   const [searchInput, setSearchInput] = useState(initialSearch);
+  // Period ("Periudha"): by default every section shows THIS MONTH only (each section by its own date — see
+  // docs/BUSINESS_LOGIC.md). Until the user picks a period themselves, the default follows the section.
+  const [periodTouched, setPeriodTouched] = useState(false);
   const [datePreset, setDatePreset] = useState<DatePreset>("");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [pickedFrom, setPickedFrom] = useState("");
+  const [pickedTo, setPickedTo] = useState("");
 
   useEffect(() => {
     const t = setTimeout(() => { setSearch(searchInput); setPage(1); }, 300);
@@ -402,6 +411,20 @@ function CasesPageInner() {
     setPage(1);
   }
   const [page, setPage] = useState(1);
+
+  const { dateFrom, dateTo, pickerValue } = useMemo(() => {
+    // Sections without a month rule (no month limit by default)
+    if (!periodTouched && NO_MONTH_DEFAULT_VIEWS.includes(view)) return { dateFrom: "", dateTo: "", pickerValue: "" as DatePreset };
+    const preset: DatePreset = periodTouched ? datePreset : "month";
+    let { from, to } = periodTouched ? { from: pickedFrom, to: pickedTo } : presetToRange("month");
+    // Sections that look forward (follow-ups, upcoming promises): "this month" runs to the end of the month
+    if (preset === "month" && FORWARD_VIEWS.includes(view)) {
+      const n = new Date();
+      const end = new Date(n.getFullYear(), n.getMonth() + 1, 0);
+      to = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, "0")}-${String(end.getDate()).padStart(2, "0")}`;
+    }
+    return { dateFrom: from, dateTo: to, pickerValue: preset };
+  }, [periodTouched, datePreset, pickedFrom, pickedTo, view]);
 
   const swrKey = useMemo(() => ['cases-list', {
     page, search, view, status, stage, dateFrom, dateTo,
@@ -477,7 +500,7 @@ function CasesPageInner() {
           row["Data e Ndjekjes së Radhës"] = c.nextActionDate ? new Date(c.nextActionDate).toLocaleDateString("sq-AL") : "";
         }
         if (view === "all_promises" || view === "vonesa" || view === "premtime_thyera") {
-          const promise = c.promises?.[0];
+          const promise = c.latestPromise;
           row["Data e Aktivitetit të Fundit"] = lastAct?.occurredAt ? new Date(lastAct.occurredAt).toLocaleDateString("sq-AL") : "";
           row["Shënimet"] = lastAct?.notes ?? "";
           row["Data e Premtimit"] = promise?.promiseDate ? new Date(promise.promiseDate).toLocaleDateString("sq-AL") : "";
@@ -630,7 +653,7 @@ function CasesPageInner() {
             />
           </div>
 
-          <DatePresetPicker label="Periudha" value={datePreset} onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); setPage(1); }} />
+          <DatePresetPicker label="Periudha" value={pickerValue} onChange={(p, r) => { setPeriodTouched(true); setDatePreset(p); setPickedFrom(r.from); setPickedTo(r.to); setPage(1); }} />
 
           <Select value={stageStatus} onChange={applyStageStatus} label="Statusi" placeholder="Të gjitha" clearable
             className="w-40"
@@ -726,7 +749,7 @@ function CasesPageInner() {
                   const guarantors = parties.filter((p: any) => p.role === "GUARANTOR");
                   const coborrower = parties.find((p: any) => p.role === "CO_BORROWER");
                   const phone = b?.phones?.[0]?.phoneNumber;
-                  const latestPromise = c.latestPromise ?? (c.promises ?? c.promisesToPay)?.[0];
+                  const latestPromise = c.latestPromise;
                   const showFollowUp = !!c.nextActionDate;
                   const promiseDaysOverdue = (() => {
                     if (!latestPromise) return 0;

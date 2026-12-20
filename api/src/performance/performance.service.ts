@@ -103,6 +103,7 @@ export class PerformanceService {
           SELECT a.case_id, a.promise_amount AS amount
           FROM activities a
           WHERE (a.activity_type = 'PROMISE_TO_PAY' OR a.outcome = 'PROMISE_RECEIVED')
+            AND a.deleted_at IS NULL
             AND a.occurred_at >= ${from} AND a.occurred_at <= ${to}
           UNION ALL
           SELECT ag.case_id, ai.amount
@@ -124,6 +125,7 @@ export class PerformanceService {
           SELECT a.case_id, a.promise_amount AS amount
           FROM activities a
           WHERE (a.activity_type = 'PROMISE_TO_PAY' OR a.outcome = 'PROMISE_RECEIVED')
+            AND a.deleted_at IS NULL
             AND a.occurred_at >= ${from} AND a.occurred_at <= ${to}
           UNION ALL
           SELECT ag.case_id, ai.amount
@@ -567,62 +569,6 @@ export class PerformanceService {
     }).filter((o) => o.total > 0).sort((a, b) => b.total - a.total);
   }
 
-  async promiseStats() {
-    const rows = await this.prisma.$queryRaw<{ status: string; cnt: string; min_date: string; max_date: string }[]>`
-      SELECT status, COUNT(*)::text AS cnt,
-             MIN(promise_date)::text AS min_date,
-             MAX(promise_date)::text AS max_date
-      FROM promises_to_pay
-      GROUP BY status
-      ORDER BY cnt DESC
-    `;
-    const payments = await this.prisma.payment.count({ where: { voidedAt: null } });
-    const paymentDates = await this.prisma.$queryRaw<{ min_date: string; max_date: string }[]>`
-      SELECT MIN(payment_date)::text AS min_date, MAX(payment_date)::text AS max_date
-      FROM payments WHERE voided_at IS NULL
-    `;
-    const matchCount = await this.prisma.$queryRaw<{ cnt: string }[]>`
-      SELECT COUNT(DISTINCT pt.id)::text AS cnt
-      FROM promises_to_pay pt
-      JOIN payments p ON p.case_id = pt.case_id AND p.voided_at IS NULL
-      WHERE pt.status IN ('PENDING', 'BROKEN')
-    `;
-    return {
-      statuses: rows,
-      totalPayments: payments,
-      paymentDateRange: paymentDates[0],
-      promisesWithAnyPaymentOnSameCase: matchCount[0]?.cnt ?? '0',
-    };
-  }
-
-  async retroactiveFulfillPromises(): Promise<{ updated: number }> {
-    // For every PENDING promise where a payment exists for the same case on or after the promise date,
-    // mark it as KEPT or PARTIAL — mirrors the auto-fulfill that runs on manual payment registration.
-    const result = await this.prisma.$executeRaw`
-      UPDATE promises_to_pay pt
-      SET
-        status      = (CASE WHEN sub.amount::numeric >= pt.promised_amount THEN 'KEPT' ELSE 'PARTIAL' END)::"PromiseStatus",
-        fulfilled_amount = sub.amount::numeric,
-        fulfilled_at     = sub.payment_date::date,
-        updated_at       = NOW()
-      FROM (
-        SELECT DISTINCT ON (pt2.id)
-          pt2.id,
-          p.amount,
-          p.payment_date
-        FROM promises_to_pay pt2
-        JOIN payments p ON p.case_id = pt2.case_id
-          AND p.voided_at IS NULL
-          AND p.payment_date::date >= pt2.promise_date - INTERVAL '90 days'
-          AND p.payment_date::date <= pt2.promise_date + INTERVAL '90 days'
-        WHERE pt2.status IN ('PENDING', 'BROKEN')
-        ORDER BY pt2.id, ABS(p.payment_date::date - pt2.promise_date) ASC
-      ) sub
-      WHERE pt.id = sub.id
-    `;
-    return { updated: result as unknown as number };
-  }
-
   async promiseFulfillment(query: { from?: string; to?: string; officeId?: string; officerId?: string }) {
     const from = query.from ? new Date(query.from) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
     const to   = query.to   ? new Date(query.to)   : new Date();
@@ -650,12 +596,14 @@ export class PerformanceService {
         c.assigned_officer_id AS officer_id,
         COUNT(pt.id)::text AS made,
         COUNT(CASE WHEN pt.status IN ('KEPT','PARTIAL') THEN 1 END)::text AS kept,
-        COUNT(CASE WHEN pt.status IN ('BROKEN','CANCELLED')
+        COUNT(CASE WHEN pt.status = 'BROKEN'
                      OR (pt.status = 'PENDING' AND pt.promise_date < ${today}::date) THEN 1 END)::text AS missed
       FROM promises_to_pay pt
       JOIN cases c ON c.id = pt.case_id
       WHERE pt.created_at::date >= ${fromDate}::date AND pt.created_at::date <= ${toDate}::date
         AND c.assigned_officer_id = ANY(${officerIds}::uuid[])
+        -- RESCHEDULED (client gave a new date) and CANCELLED (entered by mistake) are neutral
+        AND pt.status NOT IN ('RESCHEDULED','CANCELLED')
       GROUP BY c.assigned_officer_id
     `;
 

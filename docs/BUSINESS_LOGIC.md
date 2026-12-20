@@ -1,0 +1,104 @@
+# DLR — How the dashboard works (business logic)
+
+Internal debt-collection dashboard (NestJS API in `api/`, Next.js frontend in `web/`, PostgreSQL on Neon, hosted on Hetzner). Employees only.
+**This file is the source of truth for business rules. If code and this file disagree, ask before changing either.**
+Status markers: ✅ verified against the code on 2026-12-20 · ❓ not yet verified / needs confirmation from the owner.
+
+---
+
+## 1. Core objects
+| Object | Meaning |
+|---|---|
+| **Case** (`cases`, "klient/rast") | One debt file = one loan = one borrower. Has a primary officer (`assignedOfficer`), optional secondary officer, an office, a status. |
+| **Activity** | One thing an employee did (call, visit, SMS, note …) with an optional outcome. Never hard-deleted — soft-deleted with a reason (admin only). |
+| **Promise** (`promises_to_pay`) | "Client says he will pay €X on date D". Always created from an activity or from the payment form. |
+| **Payment** | Money received. Never deleted — **voided** with a reason. Voiding restores the loan balance. |
+| **Agreement** | Monthly installment plan (N installments). Installments are PENDING / PAID / OVERDUE / WAIVED. |
+| **Legal proceeding** | Court file attached to a case. |
+
+All amounts are EUR. There is no payment method/channel, no collection stage/phase (D1–D4) and no "collection status" any more — these were removed.
+
+## 2. Roles ✅
+- **ADMIN**: everything, incl. users, offices, import, monitoring, deleting activities/documents, archiving cases.
+- **MANAGER**: sees only **their own office's** data; can create/assign cases, log activities/payments/agreements, reset passwords, upload HR docs. Cannot create users, import, or see monitoring.
+- **OFFICER**: sees only **their own** cases/activities/payments; can log activities, payments, agreements, legal entries, edit cases.
+- **VIEWER**: read-only (dashboard, cases, reports, performance …).
+Scoping is enforced on the server (controllers), not just hidden in the UI. Permission lists: `web/src/lib/permissions.ts`.
+
+## 3. Promises ✅ (decided by the owner, implemented in `api/src/promises/promise-logic.ts`)
+**A case shows exactly one current promise.**
+1. A promise is created when an activity is `PROMISE_TO_PAY`, or has outcome `PROMISE_RECEIVED`, or when the payment form is filled with a "next payment" date+amount. A promise **must have a date**.
+2. **Latest conversation wins**, even if its date is earlier than the previous promise. (Latest = the activity's date; for the payment form, the time it was saved.)
+3. The replaced promise stays in the client's history:
+   - was `PENDING` → becomes **`RESCHEDULED`** (neutral: not made / kept / missed in performance, no "broken" notification).
+   - was already `BROKEN` → stays BROKEN (a real miss) but is no longer the current one.
+4. A refusal, no-answer or dispute activity does **not** touch the current promise. When its date passes the case is *late*; the nightly job (01:45) marks it `BROKEN` and notifies the officer, manager and admin.
+5. A payment on/after the promise date marks the oldest due pending promise `KEPT` (amount ≥ promised) or `PARTIAL`. ❓ A payment made *before* the promise date does not mark it kept (not yet decided).
+6. Deleting a promise activity (admin) cancels its promise (`CANCELLED`, ignored by all stats) and, if it was the current one, **revives the one it had replaced**.
+7. Excel import of activities: rows are applied oldest-conversation-first, so the newest conversation of each case ends up current; rolling the import back cancels its promises and revives earlier ones.
+
+### Agreements + promises ✅
+Unpaid installments are also obligations. The current promise **takes the place of the nearest unpaid installment**; the following installments keep their normal dates. The case shows **whichever of these is due next**.
+Example: installments 1 Jan / 1 Feb / 1 Mar. Client postpones January to 10 Jan → list shows 10 Jan; after it is resolved it shows 1 Feb.
+
+### Which list a case appears in (based on its one current date) ✅
+| View ("Premtimet" tabs) | Rule |
+|---|---|
+| `promises_today` | current date = today |
+| `promises_soon` | today … today+7 days |
+| `all_promises` ("Premtimet") | current date ≥ today (on time) |
+| `vonesa` ("Vonesat") | late by 1–30 days |
+| `premtime_thyera` ("Dështimet") | late by more than 30 days |
+Day boundary = Kosovo date (Europe/Belgrade). Dashboard "promises today" uses the same rule.
+
+### Promise statuses
+`PENDING` (waiting) · `KEPT` · `PARTIAL` · `BROKEN` (date passed, unpaid) · `RESCHEDULED` (replaced by a newer promise) · `CANCELLED` (activity deleted/import rolled back).
+
+## 4. Follow-up date ("Ndjekja e radhës") ✅
+Separate from promises. `case.nextActionDate` = earliest future follow-up date among the case's **non-promise** activities. Recomputed after every new activity. Promises never write to it (the payment form used to; fixed).
+
+## 5. Activities ✅
+- Selectable types in forms: calls/visits/meetings with borrower or guarantor, SMS, warning letter, promise to pay, note. Calls/visits/meetings require an outcome (no answer, contacted without promise, contacted with promise, refused, dispute, deceased — meetings: successful with/without promise, refused, dispute).
+- `PAYMENT_RECEIVED` activities are created automatically by payments/installment payments (their `promiseAmount` column holds the payment amount — naming quirk).
+- Legacy types (`CALL`, `VISIT`, `EMAIL`, `LETTER`, `FIELD_VISIT`, `LEGAL_ACTION`) and outcomes (`PARTIAL_PAYMENT`, `FULL_PAYMENT`, `OTHER`) exist only for old/imported data; no form offers them.
+- Only ADMIN/MANAGER can edit notes/channel/date of an activity; only ADMIN can delete (with reason).
+
+## 6. Payments ✅
+Registering: creates the payment, a `PAYMENT_RECEIVED` activity, lowers the loan balance (never below 0), sets `lastPaymentDate`, writes balance history, completes an active agreement if total paid ≥ agreement total (remaining installments → WAIVED), fulfils the due promise (§3.5), optionally creates the next promise. Void restores the balance.
+
+## 7. Agreements ✅
+Created with total, number of installments, start date → equal monthly installments. Paying an installment (full or partial ≤ amount) creates a payment + activity and lowers the balance. Nightly job (01:30) marks past-due PENDING installments OVERDUE; at 01:40 officers/managers/admins are notified of newly broken agreements. Agreement becomes BROKEN when an installment is overdue, COMPLETED when all are paid/waived.
+
+## 8. Case statuses ✅
+`ACTIVE`, `SUSPENDED`, `CLOSED`, `LEGAL` (setting LEGAL notifies the officer), `ANKES` (debtor appeal), `AKTGJYKIM` (court judgment). Status changes are written to case history. "Joaktive" view = CLOSED/SUSPENDED/ANKES/AKTGJYKIM. "Sinjal 90+" = ACTIVE cases with no activity and no payment in 90 days.
+Changing the primary officer (case edit screen) closes the previous assignment, records the new one in assignment history and notifies the new officer (unless they did it themselves). ✅
+
+## 9. Performance & monitoring
+- Promise fulfilment rate per officer = kept ÷ (kept + missed), counting promises *recorded* in the period for the case's primary officer; RESCHEDULED and CANCELLED excluded; installments due in the period count as implicit promises. ✅
+- "Promises made" counts on the performance page come from activities (not deleted). ✅
+- Primary officer gets full credit; secondary officer also sees the case in their stats (Primar/Sekondar tabs). ❓
+- Monitoring page: admin only. ✅
+- Days past due: ❓ (rules in the old notes: from last payment date, else disbursement date, else case creation — not re-verified).
+
+## 10. Import ✅ (admin only)
+Portfolio import adds/updates cases; cases missing from the file are left alone. Activities import, payments import, and bulk-update imports exist. Imports can be rolled back within 48 h if nothing was manually added to the affected cases. The `currency` column is still accepted but ignored (EUR only).
+
+## 11. Other areas
+- ❓ **Leave/HR**: annual leave accrues 1.5 days on the 1st of each month; balance above 9 days is cut on 1 June; Kosovo public holidays are excluded from working days; admin approves/rejects. Leave does not affect performance stats. (Accrual and cap read from code; the approval workflow not re-verified.)
+- ❓ **Legal (Juridike)**: proceedings with court, hearing dates, status INITIATED → IN_PROGRESS → JUDGMENT → ENFORCEMENT → CLOSED.
+- ❓ **Reports**: PDF (case, portfolio), CSV (payments, activities), Excel (case status, collections, agreement status, overdue installments, legal cases, activity log, overdue clients, promises). Generated on the server.
+- ✅ **Security**: JWT + refresh cookie, optional TOTP MFA, login throttling, audit log of important actions, confidentiality acceptance per user.
+
+## 12. Clients page — period filter ("Periudha") ✅
+By default every section shows **this month only**; staff can change the period. Each section filters by **its own date**:
+| Section | Date used | Default |
+|---|---|---|
+| Të gjitha | client had an activity or payment in the period, or was added in the period | this month |
+| Ndjekja e radhës | follow-up date (`nextActionDate`) | this month (to end of month) |
+| Premtimet | date of the current promise | this month (to end of month) |
+| Vonesat / Dështimet | date of the current promise (past) | **no month limit** — they are backlogs of unresolved late promises, so every late client stays visible; staff may still pick a period |
+| Sinjal 90+ / Joaktive | date the client was added | **no month limit** unless the user picks a period |
+Searching by name / loan number / ID **ignores the period**, so a client can always be found. The same period is used by the Excel export.
+
+## 13. Known unused leftovers (not removed on purpose)
+`cases.priority_score` (always 0), `users.failed_login_attempts/locked_until` (lockout not built), `cases.closed_at`, table `legal_activities`, a few unused enum values. Dropping them needs a migration on the live Neon DB and gives no benefit now.

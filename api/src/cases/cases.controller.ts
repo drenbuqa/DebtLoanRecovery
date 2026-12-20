@@ -77,32 +77,14 @@ export class CasesController {
     return result;
   }
 
-  @Patch(':id/next-action')
-  @RequireRoles('ADMIN', 'MANAGER', 'OFFICER')
-  updateNextAction(@Param('id') id: string, @Body() body: any) {
-    return this.svc.updateNextAction(id, body);
-  }
-
   @Patch(':id')
   @RequireRoles('ADMIN', 'MANAGER')
   async update(@Param('id') id: string, @Body() dto: any, @Request() req: any) {
-    const result = await this.svc.updateCase(id, dto);
+    const result = await this.svc.updateCase(id, dto, req.user?.id);
     await this.audit.log({
       userId: req.user?.id, username: req.user?.username,
       action: 'UPDATE_CASE', entity: 'Case', entityId: id,
       details: `Updated fields: ${Object.keys(dto).join(', ')}`,
-    });
-    return result;
-  }
-
-  @Patch(':id/assign')
-  @RequireRoles('ADMIN', 'MANAGER')
-  async assign(@Param('id') id: string, @Body('officerId') officerId: string, @Request() req: any) {
-    const result = await this.svc.assignOfficer(id, officerId, req.user?.id);
-    await this.audit.log({
-      userId: req.user?.id, username: req.user?.username,
-      action: 'ASSIGN_CASE', entity: 'Case', entityId: id,
-      details: `Assigned to officer ${officerId}`,
     });
     return result;
   }
@@ -119,9 +101,4 @@ export class CasesController {
     return result;
   }
 
-  @Post('admin/recalculate-next-action')
-  @RequireRoles('ADMIN')
-  recalculateNextAction() {
-    return this.svc.recalculateAllNextActionDates();
-  }
 }

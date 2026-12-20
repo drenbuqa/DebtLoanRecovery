@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { ActivityType, ActivityOutcome } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { cancelPromiseOfActivity, reconcileCasePromises } from '../promises/promise-logic';
 
 @Injectable()
 export class ActivitiesService {
@@ -18,11 +19,12 @@ export class ActivitiesService {
     occurredAt?: string;
     updatedAddress?: string;
     updatedPhone?: string;
-    updatedPhone2?: string;
-    secondaryOfficerId?: string;
-    currentBalance?: number;
-    caseCategory?: string;
   }) {
+    const isPromise = dto.activityType === 'PROMISE_TO_PAY' || dto.outcome === 'PROMISE_RECEIVED';
+    if (isPromise && !dto.nextActionDate) {
+      throw new BadRequestException('Data e premtimit është e detyrueshme');
+    }
+
     const activity = await this.prisma.activity.create({
       data: {
         caseId: dto.caseId,
@@ -56,8 +58,6 @@ export class ActivitiesService {
       },
     });
 
-    const isPromise = dto.activityType === 'PROMISE_TO_PAY' || dto.outcome === 'PROMISE_RECEIVED';
-
     // Recalculate case.nextActionDate from the earliest future non-promise activity.
     // This runs on every activity creation so the field stays accurate (handles old data,
     // expired dates, and new activities that don't select a follow-up date).
@@ -82,36 +82,20 @@ export class ActivitiesService {
       },
     });
 
-    // Apply partial case/loan/borrower updates registered alongside the activity
-    if (dto.secondaryOfficerId !== undefined) {
-      await this.prisma.case.update({ where: { id: dto.caseId }, data: { secondaryOfficerId: dto.secondaryOfficerId || null } });
-    }
-    if (dto.currentBalance !== undefined) {
-      const c = await this.prisma.case.findUnique({ where: { id: dto.caseId }, select: { loanId: true } });
-      if (c?.loanId) await this.prisma.loan.update({ where: { id: c.loanId }, data: { currentOutstandingBalance: dto.currentBalance } });
-    }
-    if (dto.updatedPhone2 !== undefined) {
-      const c = await this.prisma.case.findUnique({ where: { id: dto.caseId }, select: { loan: { select: { borrowerId: true } } } });
-      if (c?.loan?.borrowerId) {
-        const existing = await this.prisma.personPhone.findFirst({ where: { personId: c.loan.borrowerId, isPrimary: false, isActive: true } });
-        if (existing) {
-          await this.prisma.personPhone.update({ where: { id: existing.id }, data: { phoneNumber: dto.updatedPhone2 } });
-        } else {
-          await this.prisma.personPhone.create({ data: { personId: c.loan.borrowerId, phoneNumber: dto.updatedPhone2, isPrimary: false, isActive: true } });
-        }
-      }
-    }
-
-    // Create a structured PromiseToPay record for every promise (amount may be 0 if not specified)
+    // Create the structured PromiseToPay record. A new promise replaces the case's previous one
+    // (client gave a new date) — the old one stays in the history as RESCHEDULED.
     if (isPromise) {
-      await this.prisma.promiseToPay.create({
-        data: {
-          caseId: dto.caseId,
-          activityId: activity.id,
-          createdById: dto.officerId,
-          promisedAmount: dto.promiseAmount ?? 0,
-          promiseDate: dto.nextActionDate ? new Date(dto.nextActionDate) : new Date(),
-        },
+      await this.prisma.$transaction(async (tx) => {
+        await tx.promiseToPay.create({
+          data: {
+            caseId: dto.caseId,
+            activityId: activity.id,
+            createdById: dto.officerId,
+            promisedAmount: dto.promiseAmount ?? 0,
+            promiseDate: new Date(dto.nextActionDate!),
+          },
+        });
+        await reconcileCasePromises(tx, dto.caseId);
       });
     }
 
@@ -202,36 +186,15 @@ export class ActivitiesService {
     if (!activity) throw new Error('Aktiviteti nuk u gjet');
     if (activity.deletedAt) throw new Error('Ky aktivitet është fshirë tashmë');
     if (!reason?.trim()) throw new Error('Arsyeja e fshirjes është e detyrueshme');
-    await this.prisma.activity.update({
-      where: { id },
-      data: { deletedAt: new Date(), deletedById, deleteReason: reason.trim() },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.activity.update({
+        where: { id },
+        data: { deletedAt: new Date(), deletedById, deleteReason: reason.trim() },
+      });
+      // A promise entered by mistake is cancelled and the one it replaced becomes current again
+      await cancelPromiseOfActivity(tx, id);
     });
     return { success: true };
   }
 
-  // Backfill PromiseToPay records for existing PROMISE_RECEIVED activities that lack them
-  async backfillPromiseReceivedActivities() {
-    const activities = await this.prisma.activity.findMany({
-      where: {
-        outcome: 'PROMISE_RECEIVED' as any,
-        promise: null,
-      },
-      select: { id: true, caseId: true, officerId: true, promiseAmount: true, nextActionDate: true, occurredAt: true },
-    });
-
-    let created = 0;
-    for (const a of activities) {
-      await this.prisma.promiseToPay.create({
-        data: {
-          caseId: a.caseId,
-          activityId: a.id,
-          createdById: a.officerId,
-          promisedAmount: (a.promiseAmount as any) ?? 0,
-          promiseDate: a.nextActionDate ?? a.occurredAt,
-        },
-      });
-      created++;
-    }
-    return { backfilled: created };
-  }
 }

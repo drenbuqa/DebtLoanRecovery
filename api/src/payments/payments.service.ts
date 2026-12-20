@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { reconcileCasePromises } from '../promises/promise-logic';
 
 const PAYMENT_SELECT = {
   id: true,
@@ -185,7 +186,8 @@ export class PaymentsService {
         });
       }
 
-      // Create a promise-to-pay for the next scheduled payment if provided
+      // The "next payment" the client announced is a new promise: it replaces the case's previous
+      // one. (It does NOT touch case.nextActionDate — that column is only the follow-up reminder.)
       if (dto.nextPaymentDate && dto.nextPaymentAmount && dto.nextPaymentAmount > 0) {
         await tx.promiseToPay.create({
           data: {
@@ -195,10 +197,7 @@ export class PaymentsService {
             promiseDate: new Date(dto.nextPaymentDate),
           },
         });
-        await tx.case.update({
-          where: { id: dto.caseId },
-          data: { nextActionDate: new Date(dto.nextPaymentDate) },
-        });
+        await reconcileCasePromises(tx, dto.caseId);
       }
 
       return created;
@@ -243,29 +242,6 @@ export class PaymentsService {
       }
 
       return updated;
-    });
-  }
-
-  async deletePayment(id: string, deletedById: string) {
-    const payment = await this.prisma.payment.findUnique({ where: { id } });
-    if (!payment) throw new NotFoundException('Pagesa nuk u gjet');
-
-    return this.prisma.$transaction(async (tx) => {
-      // Restore outstanding balance before deleting
-      const loan = await tx.loan.findFirst({
-        where: { case: { id: payment.caseId } },
-        select: { id: true, currentOutstandingBalance: true },
-      });
-      if (loan && !payment.voidedAt) {
-        const restored = Number(loan.currentOutstandingBalance) + Number(payment.amount);
-        await tx.loan.update({ where: { id: loan.id }, data: { currentOutstandingBalance: restored } });
-        await tx.loanBalanceHistory.create({
-          data: { loanId: loan.id, balanceDate: new Date(), outstandingBalance: restored, source: 'VOID', recordedById: deletedById },
-        });
-      }
-
-      await tx.payment.delete({ where: { id } });
-      return { success: true };
     });
   }
 

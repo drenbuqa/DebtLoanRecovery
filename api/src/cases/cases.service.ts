@@ -1,6 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { CaseStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ACTIVE_PROMISE_FILTER, currentPromise, promiseBucket } from '../promises/promise-logic';
+
+const PROMISE_VIEWS = ['all_promises', 'promises_today', 'promises_soon', 'vonesa', 'premtime_thyera'];
 
 const CASE_LIST_SELECT = {
   id: true,
@@ -42,15 +45,15 @@ const CASE_LIST_SELECT = {
   assignedOfficer: { select: { id: true, fullName: true } },
   secondaryOfficer: { select: { id: true, fullName: true } },
   office: { select: { id: true, name: true } },
-  // Oldest active (PENDING or BROKEN) promise — PENDING are on-time, BROKEN are overdue
-  // (scheduler marks PENDING → BROKEN nightly for past-due ones)
+  // The case's current promise = most recently recorded active (PENDING/BROKEN) one.
+  // Older ones are superseded when a new promise is registered (see promises/promise-logic.ts).
   promises: {
-    where: { status: { in: ['PENDING', 'BROKEN'] as any[] } },
-    orderBy: { promiseDate: 'asc' as const },
+    where: ACTIVE_PROMISE_FILTER,
+    orderBy: [{ createdAt: 'desc' as const }, { promiseDate: 'desc' as const }],
     take: 1,
     select: { id: true, promiseDate: true, promisedAmount: true, status: true, createdAt: true },
   },
-  // Next upcoming installment from an active or broken agreement
+  // First two unpaid installments of the active/broken agreement (the current promise replaces the first)
   agreements: {
     where: { status: { in: ['ACTIVE', 'BROKEN'] as any[] } },
     orderBy: { createdAt: 'desc' as const },
@@ -59,7 +62,7 @@ const CASE_LIST_SELECT = {
       installments: {
         where: { status: { in: ['PENDING', 'OVERDUE'] as any[] } },
         orderBy: { dueDate: 'asc' as const },
-        take: 1,
+        take: 2,
         select: { dueDate: true, amount: true, status: true },
       },
     },
@@ -179,10 +182,29 @@ export class CasesService {
 
     const where: any = { archivedAt: null };
     if (query.status) where.status = query.status;
-    if (query.from || query.to) {
-      where.createdAt = {};
-      if (query.from) where.createdAt.gte = new Date(query.from);
-      if (query.to) { const d = new Date(query.to); d.setHours(23, 59, 59, 999); where.createdAt.lte = d; }
+    // Period filter ("Periudha"): each section filters by ITS OWN date (see docs/BUSINESS_LOGIC.md §12).
+    //  - Sinjal 90+ / Joaktive: the date the client was added (no month rule)
+    //  - Të gjitha: clients with an activity or payment in the period, or added in the period
+    //  - Ndjekja e radhës: follow-up date in the period
+    //  - Premtimet / Vonesat / Dështimet: date of the current promise in the period (applied below)
+    // A search by name / loan number / ID always ignores the period, so a client can always be found.
+    const periodFrom = query.from ? new Date(`${query.from}T00:00:00.000Z`) : undefined;
+    const periodTo = query.to ? new Date(`${query.to}T23:59:59.999Z`) : undefined;
+    const periodActive = !!(periodFrom || periodTo) && !query.search;
+    const period = { ...(periodFrom && { gte: periodFrom }), ...(periodTo && { lte: periodTo }) };
+    if (periodActive) {
+      if (query.view === 'signal_90' || query.view === 'inactive') {
+        where.createdAt = period;
+      } else if (query.view === 'ndjekja_radhes') {
+        where.nextActionDate = period;
+      } else if (!query.view) {
+        if (!where.AND) where.AND = [];
+        where.AND.push({ OR: [
+          { activities: { some: { deletedAt: null, occurredAt: period } } },
+          { payments: { some: { voidedAt: null, paymentDate: period } } },
+          { createdAt: period },
+        ]});
+      }
     }
     if (query.officeId) {
       // Resolve officer IDs in this office so we can use a simple IN filter
@@ -213,72 +235,27 @@ export class CasesService {
     const tomorrow = new Date(today);
     tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
 
-    const AGR_ACTIVE = { in: ['ACTIVE', 'BROKEN'] as any[] };
-
-    if (query.view === 'promises_today') {
+    const isPromiseView = PROMISE_VIEWS.includes(query.view as string);
+    if (isPromiseView) {
+      // Cheap pre-filter: cases that have a current promise or an unpaid installment.
+      // The exact bucket (today / soon / late ...) is decided below with currentPromise(),
+      // so lists, filters and counts can never disagree.
       if (!where.AND) where.AND = [];
       where.AND.push({ OR: [
-        { promises: { some: { promiseDate: { gte: today, lt: tomorrow }, status: 'PENDING' } } },
-        { activities: { some: { outcome: 'PROMISE_RECEIVED', nextActionDate: { gte: today, lt: tomorrow } } } },
-        { agreements: { some: { status: AGR_ACTIVE, installments: { some: { status: 'PENDING' as any, dueDate: { gte: today, lt: tomorrow } } } } } },
-      ]});
-    } else if (query.view === 'all_promises') {
-      // On-time: has a PENDING promise/installment due today or future, AND no overdue ones.
-      // Promises may be PENDING or BROKEN (scheduler marks past-due PENDING → BROKEN nightly),
-      // so both statuses must be checked when excluding overdue commitments.
-      if (!where.AND) where.AND = [];
-      where.AND.push({ OR: [
-        { promises: { some: { status: 'PENDING', promiseDate: { gte: today } } } },
-        { agreements: { some: { status: 'ACTIVE' as any, installments: { some: { dueDate: { gte: today }, status: 'PENDING' as any } } } } },
-      ]});
-      where.AND.push({ NOT: { promises: { some: { status: { in: ['PENDING', 'BROKEN'] as any[] }, promiseDate: { lt: today } } } } });
-      where.AND.push({ NOT: { agreements: { some: { status: { in: ['ACTIVE', 'BROKEN'] as any[] }, installments: { some: { dueDate: { lt: today }, status: { in: ['PENDING', 'OVERDUE'] as any[] } } } } } } });
-    } else if (query.view === 'vonesa') {
-      const thirtyOneDaysAgo = new Date(today);
-      thirtyOneDaysAgo.setUTCDate(thirtyOneDaysAgo.getUTCDate() - 30);
-      // 1–30 days overdue: worst overdue commitment is between 1–30 days past due.
-      // Include BROKEN promises (scheduler marks PENDING → BROKEN nightly for overdue ones).
-      if (!where.AND) where.AND = [];
-      where.AND.push({ OR: [
-        { promises: { some: { status: { in: ['PENDING', 'BROKEN'] as any[] }, promiseDate: { gte: thirtyOneDaysAgo, lt: today } } } },
-        { agreements: { some: { status: { in: ['ACTIVE', 'BROKEN'] as any[] }, installments: { some: { dueDate: { gte: thirtyOneDaysAgo, lt: today }, status: { in: ['PENDING', 'OVERDUE'] as any[] } } } } } },
-      ]});
-      where.AND.push({ NOT: { promises: { some: { status: { in: ['PENDING', 'BROKEN'] as any[] }, promiseDate: { lt: thirtyOneDaysAgo } } } } });
-      where.AND.push({ NOT: { agreements: { some: { status: { in: ['ACTIVE', 'BROKEN'] as any[] }, installments: { some: { dueDate: { lt: thirtyOneDaysAgo }, status: { in: ['PENDING', 'OVERDUE'] as any[] } } } } } } });
-    } else if (query.view === 'premtime_thyera') {
-      const thirtyOneDaysAgo = new Date(today);
-      thirtyOneDaysAgo.setUTCDate(thirtyOneDaysAgo.getUTCDate() - 30);
-      // 31+ days overdue: has any commitment older than 30 days past due.
-      // Include BROKEN promises (scheduler marks PENDING → BROKEN nightly for overdue ones).
-      if (!where.AND) where.AND = [];
-      where.AND.push({ OR: [
-        { promises: { some: { status: { in: ['PENDING', 'BROKEN'] as any[] }, promiseDate: { lt: thirtyOneDaysAgo } } } },
-        { agreements: { some: { status: { in: ['ACTIVE', 'BROKEN'] as any[] }, installments: { some: { dueDate: { lt: thirtyOneDaysAgo }, status: { in: ['PENDING', 'OVERDUE'] as any[] } } } } } },
+        { promises: { some: ACTIVE_PROMISE_FILTER } },
+        { agreements: { some: { status: { in: ['ACTIVE', 'BROKEN'] as any[] }, installments: { some: { status: { in: ['PENDING', 'OVERDUE'] as any[] } } } } } },
       ]});
     } else if (query.view === 'ndjekja_sot') {
       // Cases with next action date = today
       if (!where.AND) where.AND = [];
       where.AND.push({ nextActionDate: { gte: today, lt: tomorrow } });
-    } else if (query.view === 'promises_soon') {
-      const sevenDaysFromNow = new Date(today);
-      sevenDaysFromNow.setUTCDate(sevenDaysFromNow.getUTCDate() + 7);
-      // Pending promise/installment due today–7 days from now, with no overdue ones
-      if (!where.AND) where.AND = [];
-      where.AND.push({ OR: [
-        { promises: { some: { status: 'PENDING', promiseDate: { gte: today, lte: sevenDaysFromNow } } } },
-        { agreements: { some: { status: 'ACTIVE' as any, installments: { some: { dueDate: { gte: today, lte: sevenDaysFromNow }, status: 'PENDING' as any } } } } },
-      ]});
-      where.AND.push({ NOT: { promises: { some: { status: { in: ['PENDING', 'BROKEN'] as any[] }, promiseDate: { lt: today } } } } });
-      where.AND.push({ NOT: { agreements: { some: { status: { in: ['ACTIVE', 'BROKEN'] as any[] }, installments: { some: { dueDate: { lt: today }, status: { in: ['PENDING', 'OVERDUE'] as any[] } } } } } } });
     } else if (query.view === 'ndjekja_radhes') {
       // Show cases with a nextActionDate set (past or future) on any non-promise activity.
       // Overdue ones show at the top (sorted asc), future ones towards the end.
       if (!where.AND) where.AND = [];
       where.AND.push({ nextActionDate: { not: null } });
-    } else if (query.view === 'inactive' || query.view === 'inactive_30d') {
+    } else if (query.view === 'inactive') {
       where.status = { in: ['CLOSED', 'SUSPENDED', 'ANKES', 'AKTGJYKIM'] };
-    } else if (query.view === 'legal') {
-      where.legalProceedings = { some: {} };
     } else if (query.view === 'signal_90') {
       // Cases with NO activity AND NO payment in the last 90 days.
       // Only active cases (ACTIVE status) — closed/suspended are excluded as they are
@@ -301,8 +278,7 @@ export class CasesService {
     }
 
     // Views that sort by promiseDate must fetch all rows so sorting is global across pages
-    const promiseSortViews = ['all_promises', 'promises_today', 'promises_soon', 'vonesa', 'premtime_thyera'];
-    const needsPromiseSort = promiseSortViews.includes(query.view as string);
+    const needsPromiseSort = isPromiseView;
 
     const [total, items] = await Promise.all([
       this.prisma.case.count({ where }),
@@ -324,56 +300,42 @@ export class CasesService {
       }),
     ]);
 
-    // Merge PromiseToPay records + agreement installments into latestPromise
-    const nowForStatus = new Date();
-    nowForStatus.setHours(0, 0, 0, 0);
-    const thirtyDaysAgoForStatus = new Date(nowForStatus);
-    thirtyDaysAgoForStatus.setDate(thirtyDaysAgoForStatus.getDate() - 30);
-
-    const data = items.map((c: any) => {
-      // Oldest PENDING PromiseToPay record
-      const fromRecord = c.promises?.[0]
-        ? { promiseDate: c.promises[0].promiseDate, promisedAmount: c.promises[0].promisedAmount, status: c.promises[0].status }
-        : null;
-      // Earliest unpaid installment from an active/broken agreement
-      const nextInstallment = c.agreements?.[0]?.installments?.[0];
-      const fromAgreement = nextInstallment ? (() => {
-        const dueDate = new Date(nextInstallment.dueDate);
-        let effectiveStatus = nextInstallment.status as string;
-        if (effectiveStatus === 'PENDING' && dueDate < nowForStatus) {
-          effectiveStatus = dueDate < thirtyDaysAgoForStatus ? 'BROKEN' : 'OVERDUE';
-        }
-        return { promiseDate: nextInstallment.dueDate, promisedAmount: nextInstallment.amount, status: effectiveStatus };
-      })() : null;
-
-      // Pick whichever has the earliest (most overdue) date
-      const candidates = [fromRecord, fromAgreement].filter(Boolean) as NonNullable<typeof fromRecord>[];
-      const latestPromise = candidates.reduce<typeof fromRecord>((best, cur) => {
-        if (!best) return cur;
-        return new Date(cur.promiseDate) < new Date(best.promiseDate) ? cur : best;
-      }, null);
+    // One current promise/installment per case (see promises/promise-logic.ts)
+    let data = items.map((c: any) => {
+      const latestPromise = currentPromise(c.promises?.[0], c.agreements?.[0]?.installments ?? [], today);
       const { agreements: _agr, ...rest } = c;
       return { ...rest, latestPromise };
     });
 
-    // Sort promise-related views by promiseDate across ALL records, then paginate
     if (needsPromiseSort) {
-      if (['all_promises', 'promises_today', 'promises_soon'].includes(query.view as string)) {
-        // Upcoming: ascending (soonest due first)
-        data.sort((a: any, b: any) => {
-          const da = a.latestPromise?.promiseDate ? new Date(a.latestPromise.promiseDate).getTime() : Infinity;
-          const db = b.latestPromise?.promiseDate ? new Date(b.latestPromise.promiseDate).getTime() : Infinity;
-          return da - db;
-        });
-      } else {
-        // Late (vonesa/deshtimet): descending (least late first, most late at bottom)
-        data.sort((a: any, b: any) => {
-          const da = a.latestPromise?.promiseDate ? new Date(a.latestPromise.promiseDate).getTime() : -Infinity;
-          const db = b.latestPromise?.promiseDate ? new Date(b.latestPromise.promiseDate).getTime() : -Infinity;
-          return db - da;
-        });
-      }
-      return { data: data.slice(skip, skip + limit), meta: { total, page, limit, pages: Math.ceil(total / limit) } };
+      // Decide the view bucket from the current promise, then sort globally and paginate
+      data = data.filter((c: any) => {
+        const lp = c.latestPromise;
+        if (!lp) return false;
+        if (periodActive) {
+          const t = new Date(lp.promiseDate).getTime();
+          if (periodFrom && t < periodFrom.getTime()) return false;
+          if (periodTo && t > periodTo.getTime()) return false;
+        }
+        const b = promiseBucket(lp.promiseDate, today);
+        switch (query.view) {
+          case 'promises_today':   return b.isToday;
+          case 'promises_soon':    return b.isSoon;
+          case 'all_promises':     return b.isOnTime;
+          case 'vonesa':           return b.isLate1to30;
+          case 'premtime_thyera':  return b.isLate31plus;
+        }
+        return true;
+      });
+      const upcoming = ['all_promises', 'promises_today', 'promises_soon'].includes(query.view as string);
+      // Upcoming: soonest first. Late: least late first, most late at the bottom.
+      data.sort((a: any, b: any) => {
+        const da = new Date(a.latestPromise.promiseDate).getTime();
+        const db = new Date(b.latestPromise.promiseDate).getTime();
+        return upcoming ? da - db : db - da;
+      });
+      const filteredTotal = data.length;
+      return { data: data.slice(skip, skip + limit), meta: { total: filteredTotal, page, limit, pages: Math.ceil(filteredTotal / limit) } };
     }
 
     return { data, meta: { total, page, limit, pages: Math.ceil(total / limit) } };
@@ -405,43 +367,23 @@ export class CasesService {
     return c;
   }
 
-  async recalculateAllNextActionDates() {
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    const cases = await this.prisma.case.findMany({ select: { id: true } });
-    let updated = 0;
-    for (const c of cases) {
-      const ndjekja = await this.prisma.activity.findFirst({
-        where: {
-          caseId: c.id,
-          activityType: { not: 'PROMISE_TO_PAY' as any },
-          outcome: { not: 'PROMISE_RECEIVED' as any },
-          nextActionDate: { gte: now },
-        },
-        orderBy: { nextActionDate: 'asc' },
-        select: { nextActionDate: true, notes: true },
-      });
-      await this.prisma.case.update({
-        where: { id: c.id },
-        data: {
-          nextActionDate: ndjekja?.nextActionDate ?? null,
-          nextActionNote: ndjekja?.notes ?? null,
-        },
-      });
-      if (ndjekja?.nextActionDate) updated++;
-    }
-    return { total: cases.length, updated };
-  }
-
-  async updateNextAction(id: string, dto: { nextActionDate?: string; nextActionNote?: string }) {
-    return this.prisma.case.update({
-      where: { id },
-      data: {
-        ...(dto.nextActionDate && { nextActionDate: new Date(dto.nextActionDate) }),
-        ...(dto.nextActionNote !== undefined && { nextActionNote: dto.nextActionNote }),
+  // Cases whose current promise (or next installment) is due today — same rule as the 'promises_today' list view
+  private async countPromisesDueToday(caseFilter: any, today: Date) {
+    const cases = await this.prisma.case.findMany({
+      where: {
+        ...caseFilter,
+        archivedAt: null,
+        OR: [
+          { promises: { some: ACTIVE_PROMISE_FILTER } },
+          { agreements: { some: { status: { in: ['ACTIVE', 'BROKEN'] as any[] }, installments: { some: { status: { in: ['PENDING', 'OVERDUE'] as any[] } } } } } },
+        ],
       },
-      select: { id: true, nextActionDate: true, nextActionNote: true },
+      select: { promises: CASE_LIST_SELECT.promises, agreements: CASE_LIST_SELECT.agreements },
     });
+    return cases.filter((c: any) => {
+      const lp = currentPromise(c.promises?.[0], c.agreements?.[0]?.installments ?? [], today);
+      return lp ? promiseBucket(lp.promiseDate, today).isToday : false;
+    }).length;
   }
 
   async updateCase(id: string, dto: {
@@ -456,10 +398,15 @@ export class CasesService {
     phone2?: string;
     address?: string;
     city?: string;
-  }) {
+  }, updatedById?: string) {
     const c = await this.prisma.case.findUnique({
       where: { id },
-      select: { loanId: true, loan: { select: { borrowerId: true } } },
+      select: {
+        loanId: true,
+        caseReference: true,
+        assignedOfficerId: true,
+        loan: { select: { borrowerId: true, borrower: { select: { fullName: true } } } },
+      },
     });
     if (!c) throw new Error('Dosja nuk u gjet');
 
@@ -486,6 +433,7 @@ export class CasesService {
     if (dto.address !== undefined) borrowerData.address = dto.address || null;
     if (dto.city !== undefined) borrowerData.city = dto.city || null;
 
+    let officerChanged = false;
     await this.prisma.$transaction(async (tx) => {
       if (Object.keys(loanData).length && c.loanId)
         await tx.loan.update({ where: { id: c.loanId }, data: loanData });
@@ -493,6 +441,16 @@ export class CasesService {
         await tx.person.update({ where: { id: c.loan.borrowerId }, data: borrowerData });
       if (Object.keys(caseData).length)
         await tx.case.update({ where: { id }, data: caseData });
+
+      // Primary officer changed: close the previous assignment and record the new one (assignment history)
+      const newOfficerId: string | null | undefined = dto.assignedOfficerId === undefined ? undefined : (dto.assignedOfficerId || null);
+      officerChanged = newOfficerId !== undefined && newOfficerId !== c.assignedOfficerId;
+      if (officerChanged) {
+        await tx.caseAssignment.updateMany({ where: { caseId: id, unassignedAt: null }, data: { unassignedAt: new Date() } });
+        if (newOfficerId) {
+          await tx.caseAssignment.create({ data: { caseId: id, officerId: newOfficerId, assignedById: updatedById ?? newOfficerId } });
+        }
+      }
 
       // Update phones if provided
       if (dto.phone1 !== undefined && c.loan?.borrowerId) {
@@ -502,6 +460,14 @@ export class CasesService {
         await tx.personPhone.updateMany({ where: { personId: c.loan.borrowerId, isPrimary: false, isActive: true }, data: { phoneNumber: dto.phone2 } });
       }
     });
+
+    // Tell the newly assigned officer (not when assigning to yourself)
+    if (officerChanged && dto.assignedOfficerId && dto.assignedOfficerId !== updatedById) {
+      const borrower = c.loan?.borrower?.fullName ?? c.caseReference ?? id;
+      await this.prisma.notification.create({
+        data: { userId: dto.assignedOfficerId, title: `Ti u caktove si oficer i rastit — ${borrower}`, link: `/cases/${id}` },
+      });
+    }
 
     return { id };
   }
@@ -527,41 +493,6 @@ export class CasesService {
     });
 
     return { success: true };
-  }
-
-  async assignOfficer(id: string, officerId: string, assignedById: string) {
-    // Inherit officer's officeId onto the case
-    const [officer, cas] = await Promise.all([
-      this.prisma.user.findUnique({ where: { id: officerId }, select: { officeId: true } }),
-      this.prisma.case.findUnique({ where: { id }, select: { caseReference: true, assignedOfficerId: true, loan: { select: { borrower: { select: { fullName: true } } } } } }),
-    ]);
-    const [updated] = await this.prisma.$transaction([
-      this.prisma.case.update({
-        where: { id },
-        data: {
-          assignedOfficerId: officerId,
-          ...(officer?.officeId ? { officeId: officer.officeId } : {}),
-        },
-        select: { id: true, assignedOfficerId: true, assignedOfficer: { select: { id: true, fullName: true } } },
-      }),
-      this.prisma.caseAssignment.create({
-        data: { caseId: id, officerId, assignedById },
-      }),
-    ]);
-
-    // Notify the newly assigned officer (skip if self-assignment)
-    if (officerId !== assignedById && cas?.assignedOfficerId !== officerId) {
-      const borrower = cas?.loan?.borrower?.fullName ?? cas?.caseReference ?? id;
-      await this.prisma.notification.create({
-        data: {
-          userId: officerId,
-          title: `Ti u caktove si oficer i rastit — ${borrower}`,
-          link: `/cases/${id}`,
-        },
-      });
-    }
-
-    return updated;
   }
 
   async searchPerson(personalId: string) {
@@ -799,16 +730,7 @@ export class CasesService {
         where: { paymentDate: { gte: rangeFrom, lt: rangeTo }, voidedAt: null, ...(Object.keys(caseScope).length ? { case: caseScope } : {}) },
         _sum: { amount: true },
       }),
-      this.prisma.case.count({
-        where: {
-          ...caseFilter,
-          OR: [
-            { promises: { some: { promiseDate: { gte: today, lt: tomorrow }, status: 'PENDING' } } },
-            { activities: { some: { outcome: 'PROMISE_RECEIVED' as any, nextActionDate: { gte: today, lt: tomorrow } } } },
-            { agreements: { some: { status: { in: ['ACTIVE', 'BROKEN'] as any[] }, installments: { some: { status: 'PENDING' as any, dueDate: { gte: today, lt: tomorrow } } } } } },
-          ],
-        },
-      }),
+      this.countPromisesDueToday(caseFilter, new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Belgrade' }).format(now) + 'T00:00:00.000Z')),
       this.prisma.agreement.count({ where: { case: { ...caseScope } } }),
       this.prisma.agreementInstallment.count({
         where: { status: 'OVERDUE', agreement: { case: { ...caseScope } } },

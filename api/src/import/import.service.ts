@@ -2,6 +2,7 @@ import { Injectable, BadRequestException } from '@nestjs/common';
 import { ActivityType, ActivityOutcome, LoanPartyRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { cancelPromiseOfActivity, reconcileCasePromises } from '../promises/promise-logic';
 import * as XLSX from 'xlsx';
 
 // ── Column aliases ─────────────────────────────────────────────────────────────
@@ -495,54 +496,6 @@ export class ImportService {
     return job.id;
   }
 
-  async importFile(
-    buffer: Buffer,
-    fileName: string,
-    importedById: string,
-    importedByUsername: string,
-    columnOverrides?: Record<string, string>,
-    institutionOverride?: string,
-  ): Promise<ImportResult> {
-    let rows: ImportRow[];
-    try {
-      rows = this.parseFile(buffer, columnOverrides);
-    } catch (e: any) {
-      throw new BadRequestException(`Dokumenti nuk mund të lexohet: ${e.message}`);
-    }
-
-    if (rows.length === 0) throw new BadRequestException('Dokumenti nuk ka rreshta me të dhëna');
-    if (rows.length > 50000) throw new BadRequestException('Maksimumi i lejuar është 50,000 rreshta për import');
-
-    this.prepareRows(rows, institutionOverride);
-    this.validateRequiredCols(rows);
-
-    const job = await this.prisma.importJob.create({
-      data: {
-        uploadedById: importedById,
-        importType: 'PORTFOLIO',
-        fileName,
-        status: 'PROCESSING',
-        totalRows: rows.length,
-        startedAt: new Date(),
-      },
-    });
-
-    await this.processImport(rows, fileName, importedById, importedByUsername, job.id, columnOverrides, institutionOverride);
-
-    const finished = await this.prisma.importJob.findUniqueOrThrow({ where: { id: job.id } });
-    const skipped = finished.totalRows - finished.successfulRows - finished.failedRows;
-    const errorRows = await this.prisma.importError.findMany({ where: { importJobId: job.id }, select: { rowNumber: true, errorMessage: true }, take: 100 });
-    return {
-      jobId: job.id,
-      fileName,
-      total: finished.totalRows,
-      succeeded: finished.successfulRows,
-      failed: finished.failedRows,
-      skipped,
-      errors: errorRows.map(e => ({ row: e.rowNumber, loan_number: '', error: e.errorMessage })),
-    };
-  }
-
   private parseFile(buffer: Buffer, overrides?: Record<string, string>): ImportRow[] {
     const workbook = XLSX.read(buffer, { type: 'buffer', raw: false, cellDates: false });
     const sheet = workbook.Sheets[workbook.SheetNames[0]];
@@ -796,18 +749,14 @@ export class ImportService {
       const affectedCaseIds = [...new Set(activities.map((a) => a.caseId))];
 
       await this.prisma.$transaction(async (tx) => {
-        // Cancel pending promises linked to these activities
-        await tx.promiseToPay.updateMany({
-          where: { activityId: { in: activityIds }, status: 'PENDING' },
-          data: { status: 'CANCELLED' },
-        });
-        // Soft-delete the activities
+        // Soft-delete the activities first, then cancel their promises (previous promises become current again)
         await tx.activity.updateMany({
           where: { id: { in: activityIds } },
           data: { deletedAt: now, deleteReason: 'Importi u anulua' },
         });
+        for (const id of activityIds) await cancelPromiseOfActivity(tx, id);
         await tx.importJob.update({ where: { id: jobId }, data: { status: 'ROLLED_BACK' } });
-      });
+      }, { timeout: 120000 });
 
       // Recalculate nextActionDate for each affected case
       for (const caseId of affectedCaseIds) {
@@ -1479,6 +1428,9 @@ export class ImportService {
       if (i > 0 && i % CHUNK === 0) await new Promise<void>(r => setImmediate(r));
     }
 
+    // Oldest conversation first, so the newest promise of each case is the one that stays current
+    valid.sort((a, b) => new Date(a.row.occurredAt as any).getTime() - new Date(b.row.occurredAt as any).getTime());
+
     // Bulk insert in chunks, then create PromiseToPay records for promise activities
     let succeeded = 0;
     for (let i = 0; i < valid.length; i += CHUNK) {
@@ -1507,6 +1459,11 @@ export class ImportService {
       }
 
       if (i + CHUNK < valid.length) await new Promise<void>(r => setImmediate(r));
+    }
+
+    // A case can only have one current promise: keep the most recent conversation's, supersede the rest
+    for (const caseId of new Set(valid.filter(v => v.isPromise && v.promiseDate).map(v => v.caseId))) {
+      await reconcileCasePromises(this.prisma, caseId);
     }
 
     // Update each case's nextActionDate from the most recent non-promise activity.

@@ -320,6 +320,9 @@ model PromiseToPay {
   fulfilledAmount Decimal?      @map("fulfilled_amount") @db.Decimal(18, 2)
   fulfilledAt     DateTime?     @map("fulfilled_at") @db.Date
   notes           String?       @db.VarChar(500)
+  // Set when a newer promise replaced this one (client gave a new date). Superseded promises
+  // stay in the history but are never the case's "current" promise.
+  supersededAt    DateTime?     @map("superseded_at") @db.Timestamptz(6)
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -330,6 +333,7 @@ model PromiseToPay {
 
   @@index([caseId])
   @@index([status, promiseDate])
+  @@index([caseId, supersededAt])
   @@map("promises_to_pay")
 }
 
@@ -629,6 +633,7 @@ enum PromiseStatus {
   BROKEN
   PARTIAL
   CANCELLED
+  RESCHEDULED
 }
 
 
