@@ -153,10 +153,6 @@ export const cases = {
     const q = qs.toString();
     return req<any>(`/cases/dashboard-stats${q ? `?${q}` : ''}`);
   },
-  updateNextAction: (id: string, data: any) =>
-    req(`/cases/${id}/next-action`, { method: 'PATCH', body: JSON.stringify(data) }),
-  assign: (id: string, officerId: string) =>
-    req(`/cases/${id}/assign`, { method: 'PATCH', body: JSON.stringify({ officerId }) }),
 };
 
 // Activities
@@ -303,7 +299,6 @@ export const performance = {
     const qs = params ? new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined) as any).toString() : '';
     return req<{ id: string; fullName: string; office: any; made: number; kept: number; missed: number; due: number; rate: number | null }[]>(`/performance/promise-fulfillment${qs ? `?${qs}` : ''}`);
   },
-  retroactiveFulfillPromises: () => req<{ updated: number }>('/performance/admin/fulfill-promises', { method: 'POST' }),
 };
 
 export const monitoring = {
@@ -329,7 +324,6 @@ async function importFetch(path: string, form: FormData) {
 export const importApi = {
   templateUrl: () => `${API_BASE}/import/template`,
   referenceData: () => req<{ officers: any[]; institutions: any[]; cities: any[]; offices: any[] }>('/import/reference-data'),
-  fields: () => req<any[]>('/import/fields'),
   jobs: (type?: string) => req<any[]>('/import/jobs' + (type ? `?type=${type}` : '')),
   preview: async (file: File) => {
     const form = new FormData();
@@ -379,11 +373,6 @@ export const importApi = {
 
 // Reports — PDF download via fetch with credentials
 export const reports = {
-  downloadCase: async (caseId: string) => {
-    const res = await fetch(`${API_BASE}/reports/case/${caseId}`, { credentials: 'include' });
-    if (!res.ok) throw new Error('Report generation failed');
-    return res.blob();
-  },
   downloadCaseStatusXlsx: async (params?: { officerId?: string; officeId?: string; dateFrom?: string; dateTo?: string }) => {
     const qs = new URLSearchParams();
     if (params?.officerId) qs.set('officerId', params.officerId);
@@ -487,14 +476,12 @@ export const leave = {
     req<any>('/leave/admin/balance', { method: 'POST', body: JSON.stringify({ userId, initialDays, initialDate }) }),
   createAdjustment: (userId: string, days: number, note: string) =>
     req<any>('/leave/admin/adjustment', { method: 'POST', body: JSON.stringify({ userId, days, note }) }),
-  listAdjustments: (userId: string) => req<any[]>(`/leave/admin/adjustments/${userId}`),
 };
 
 // ── HR Documents ──────────────────────────────────────────────────────────────
 
 export const hrDocuments = {
   list: () => req<any[]>('/hr-documents'),
-  fileUrl: (id: string) => `${API_BASE}/hr-documents/${id}/file`,
   openFile: (id: string): void => {
     window.open(`${API_BASE}/hr-documents/${id}/file`, '_blank', 'noreferrer');
   },

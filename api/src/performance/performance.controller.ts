@@ -59,15 +59,4 @@ export class PerformanceController {
     return this.svc.promiseFulfillment({ from: q.from, to: q.to, officeId, officerId });
   }
 
-  @Post('admin/fulfill-promises')
-  @RequireRoles('ADMIN')
-  retroactiveFulfillPromises() {
-    return this.svc.retroactiveFulfillPromises();
-  }
-
-  @Get('admin/promise-stats')
-  @RequireRoles('ADMIN')
-  promiseStats() {
-    return this.svc.promiseStats();
-  }
 }

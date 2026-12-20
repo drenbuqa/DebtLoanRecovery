@@ -6,7 +6,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import type { Response } from 'express';
-import { ImportService, ALL_FIELDS } from './import.service';
+import { ImportService } from './import.service';
 import { RolesGuard, RequireRoles } from '../auth/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { scanBuffer } from './clamscan';
@@ -63,11 +63,6 @@ export class ImportController {
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', 'attachment; filename="dlr-import-template.xlsx"');
     res.send(buf);
-  }
-
-  @Get('fields')
-  fields() {
-    return ALL_FIELDS;
   }
 
   @Get('jobs')

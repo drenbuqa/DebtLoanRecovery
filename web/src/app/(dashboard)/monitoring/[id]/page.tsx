@@ -24,6 +24,7 @@ const PROMISE_LABEL: Record<string, { label: string; color: string; bg: string }
   BROKEN:   { label: "Thyer",         color: "text-red-700",     bg: "bg-red-50" },
   PARTIAL:  { label: "Pjesërisht",    color: "text-orange-700",  bg: "bg-orange-50" },
   CANCELLED:{ label: "Anuluar",       color: "text-gray-500",    bg: "bg-gray-100" },
+  RESCHEDULED:{ label: "Ricaktuar",   color: "text-sky-700",     bg: "bg-sky-50" },
 };
 
 const TYPE_META: Record<string, { icon: any; label: string; color: string; bg: string }> = {
@@ -158,7 +159,7 @@ function CaseTable({ rows, emptyIcon: EmptyIcon, emptyMsg, getPromise }: {
             const coborrower = parties.find((p: any) => p.role === "CO_BORROWER");
             const phone = b?.phones?.[0]?.phoneNumber;
             const nextOverdue = c.nextActionDate && new Date(c.nextActionDate) < now;
-            const latestPromise = getPromise ? getPromise(row) : (c.latestPromise ?? (c.promises ?? c.promisesToPay)?.[0]);
+            const latestPromise = getPromise ? getPromise(row) : (c.latestPromise ?? c.promises?.[0]);
             const promiseDaysOverdue = (() => {
               if (!latestPromise) return 0;
               const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Belgrade' }).format(new Date());
@@ -264,8 +265,8 @@ function PromisesTab({ promises, mode }: { promises: any[]; mode: "all" | "overd
   const list = mode === "overdue"
     ? promises.filter((p: any) => p.status === "PENDING" && new Date(p.promiseDate) < now)
     : mode === "broken"
-    ? promises.filter((p: any) => p.status === "BROKEN" || p.status === "CANCELLED")
-    : promises.filter((p: any) => p.status !== "BROKEN" && p.status !== "CANCELLED");
+    ? promises.filter((p: any) => p.status === "BROKEN")
+    : promises.filter((p: any) => p.status !== "BROKEN");
 
   const emptyMsg = mode === "overdue" ? "Nuk ka premtime të vonuara"
     : mode === "broken" ? "Nuk ka premtime të dështuara"
@@ -398,7 +399,7 @@ export default function OfficerDetailPage() {
 
   const now = new Date();
   const overduePromises = promises.filter((p: any) => p.status === "PENDING" && new Date(p.promiseDate) < now);
-  const brokenPromises  = promises.filter((p: any) => p.status === "BROKEN" || p.status === "CANCELLED");
+  const brokenPromises  = promises.filter((p: any) => p.status === "BROKEN");
 
   const ndjekjaCases  = cases.filter((c: any) => !!c.nextActionDate);
   const signal90Cases = cases.filter((c: any) => c.status === "LEGAL" || c.status === "SUSPENDED");
@@ -406,7 +407,7 @@ export default function OfficerDetailPage() {
   const badgeFor = (key: Tab) => {
     if (key === "cases")      return cases.length;
     if (key === "ndjekja")    return ndjekjaCases.length;
-    if (key === "promises")   return promises.filter((p: any) => p.status !== "BROKEN" && p.status !== "CANCELLED").length;
+    if (key === "promises")   return promises.filter((p: any) => p.status !== "BROKEN").length;
     if (key === "overdue")    return overduePromises.length;
     if (key === "broken")     return brokenPromises.length;
     if (key === "signal90")   return signal90Cases.length;

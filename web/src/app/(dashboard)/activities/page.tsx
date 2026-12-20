@@ -73,18 +73,6 @@ const ACT_TYPE_OPTIONS = [
   { value: "NOTE",             label: "Aktivitete Tjera / Shënim" },
 ];
 
-const CASE_CATEGORY_OPTIONS = [
-  { value: "no_contact_yet",    label: "Nuk kemi arritur të merremi me klientin" },
-  { value: "unreachable",       label: "I Pakontaktuar / Pagjetur" },
-  { value: "no_agreement",      label: "Biseduar me kredimarresin — nuk ka marrëveshje" },
-  { value: "with_agreement",    label: "Rasti me Marrëveshje" },
-  { value: "failed_agreement",  label: "Me marrëveshje të dështuar" },
-  { value: "payment_commitment",label: "Rasti me zotim për pagesë" },
-  { value: "disputing_debt",    label: "Rasti konteston borxhin" },
-  { value: "refuses_to_pay",    label: "Rasti nuk pranon të paguajë" },
-  { value: "other",             label: "Të ndryshme" },
-];
-
 const CALL_OUTCOMES = [
   { value: "NO_ANSWER",        label: "Nuk Është Përgjigjur" },
   { value: "CONTACTED",        label: "Kontaktuar — Pa Premtim" },
@@ -171,7 +159,6 @@ export default function ActivitiesPage() {
   const [logPromise, setLogPromise] = useState("");
   const [logPromiseDate, setLogPromiseDate] = useState("");
   const [logNextDate, setLogNextDate] = useState("");
-  const [logCaseCategory, setLogCaseCategory] = useState("");
   const [logUpdatedAddress, setLogUpdatedAddress] = useState("");
   const [logUpdatedPhone, setLogUpdatedPhone] = useState("");
   const [logDocFile, setLogDocFile] = useState<File | null>(null);
@@ -283,7 +270,7 @@ export default function ActivitiesPage() {
     setLogType(""); setLogOutcome(""); setLogNotes("");
     setLogDate(new Date().toISOString().split("T")[0]);
     setLogPromise(""); setLogPromiseDate(""); setLogNextDate("");
-    setLogCaseCategory(""); setLogUpdatedAddress(""); setLogUpdatedPhone("");
+    setLogUpdatedAddress(""); setLogUpdatedPhone("");
     setLogDocFile(null); setLogError("");
   }
   function handleLogTypeChange(t: string) {
@@ -319,7 +306,6 @@ export default function ActivitiesPage() {
         nextActionDate: (showPromise && logPromiseDate) ? logPromiseDate : (showFollowup && logNextDate) ? logNextDate : undefined,
         updatedAddress: logUpdatedAddress.trim() || undefined,
         updatedPhone: logUpdatedPhone.trim() || undefined,
-        caseCategory: logCaseCategory || undefined,
       });
       if (logDocFile) {
         try {
@@ -471,10 +457,6 @@ export default function ActivitiesPage() {
                           <DatePicker value={logNextDate} onChange={setLogNextDate} placeholder="Zgjidhni datën" minDate={new Date().toISOString().slice(0, 10)} />
                         </div>
                       )}
-                      <div>
-                        <label className={lbl}>Kategoria e Klientit</label>
-                        <Select value={logCaseCategory} onChange={setLogCaseCategory} placeholder="Zgjidhni kategorinë…" options={CASE_CATEGORY_OPTIONS} clearable />
-                      </div>
                       {(LOG_SHOW_ADDRESS.has(logType) || LOG_SHOW_PHONE.has(logType)) && (
                         <div className={LOG_SHOW_ADDRESS.has(logType) && LOG_SHOW_PHONE.has(logType) ? "grid grid-cols-2 gap-3" : ""}>
                           {LOG_SHOW_ADDRESS.has(logType) && (

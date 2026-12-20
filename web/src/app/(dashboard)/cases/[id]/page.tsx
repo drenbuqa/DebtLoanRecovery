@@ -101,18 +101,6 @@ const ACT_TYPE_OPTIONS = [
   { value: "NOTE",             label: "Aktivitete Tjera / Shënim" },
 ];
 
-const CASE_CATEGORY_OPTIONS = [
-  { value: "no_contact_yet",    label: "Nuk kemi arritur të merremi me klientin" },
-  { value: "unreachable",       label: "I Pakontaktuar / Pagjetur" },
-  { value: "no_agreement",      label: "Biseduar me kredimarresin — nuk ka marrëveshje" },
-  { value: "with_agreement",    label: "Rasti me Marrëveshje" },
-  { value: "failed_agreement",  label: "Me marrëveshje të dështuar" },
-  { value: "payment_commitment",label: "Rasti me zotim për pagesë" },
-  { value: "disputing_debt",    label: "Rasti konteston borxhin" },
-  { value: "refuses_to_pay",    label: "Rasti nuk pranon të paguajë" },
-  { value: "other",             label: "Të ndryshme" },
-];
-
 const CALL_OUTCOMES = [
   { value: "NO_ANSWER",        label: "Nuk Është Përgjigjur" },
   { value: "CONTACTED",        label: "Kontaktuar — Pa Premtim" },
@@ -163,7 +151,6 @@ function LogActivityModal({ caseId, onClose, onSuccess }: { caseId: string; onCl
   const [nextDate, setNextDate] = useState("");
   const [updatedAddress, setUpdatedAddress] = useState("");
   const [updatedPhone, setUpdatedPhone] = useState("");
-  const [caseCategory, setCaseCategory] = useState("");
   const [docFile, setDocFile] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
@@ -206,7 +193,6 @@ function LogActivityModal({ caseId, onClose, onSuccess }: { caseId: string; onCl
         nextActionDate: (showPromise && promiseDate) ? promiseDate : (showFollowup && nextDate) ? nextDate : undefined,
         updatedAddress: updatedAddress.trim() || undefined,
         updatedPhone: updatedPhone.trim() || undefined,
-        caseCategory: caseCategory || undefined,
       });
       // Upload document to case if attached
       if (docFile) {
@@ -275,12 +261,6 @@ function LogActivityModal({ caseId, onClose, onSuccess }: { caseId: string; onCl
                     <DatePicker value={nextDate} onChange={setNextDate} placeholder="Zgjidhni datën" minDate={new Date().toISOString().slice(0, 10)} />
                   </div>
                 )}
-
-                {/* Kategoria e Klientit */}
-                <div>
-                  <label className={lbl}>Kategoria e Klientit</label>
-                  <Select value={caseCategory} onChange={setCaseCategory} placeholder="Zgjidhni kategorinë…" options={CASE_CATEGORY_OPTIONS} clearable />
-                </div>
 
                 {/* Address + Phone side by side when both shown, full width when only phone */}
                 {(SHOW_ADDRESS_TYPES.has(type) || SHOW_PHONE_TYPES.has(type)) && (
@@ -358,7 +338,6 @@ function AddPaymentModal({ caseId, officerId, onClose, onSuccess }: { caseId: st
       await paymentsApi.register({
         caseId, officerId,
         amount: parseFloat(amount),
-        paymentChannel: "BANK_TRANSFER",
         paymentDate: date,
         notes,
         nextPaymentDate: nextDate || undefined,
@@ -502,7 +481,6 @@ function CaseVoidModal({ payment, onClose, onVoided }: { payment: any; onClose: 
 function EditPaymentModal({ payment, onClose, onSaved }: { payment: any; onClose: () => void; onSaved: () => void }) {
   const [amount, setAmount] = useState(String(Number(payment.amount)));
   const [date, setDate] = useState(payment.paymentDate ? new Date(payment.paymentDate).toISOString().split("T")[0] : "");
-  const [channel, setChannel] = useState(payment.paymentChannel ?? "");
   const [notes, setNotes] = useState(payment.notes ?? "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -514,7 +492,6 @@ function EditPaymentModal({ payment, onClose, onSaved }: { payment: any; onClose
       await paymentsApi.update(payment.id, {
         amount: parseFloat(amount),
         paymentDate: date || undefined,
-        paymentChannel: channel || undefined,
         notes: notes || undefined,
       });
       onSaved();
@@ -534,17 +511,6 @@ function EditPaymentModal({ payment, onClose, onSaved }: { payment: any; onClose
           <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Data e Pagesës</label>
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)}
             className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-[13px] focus:outline-none focus:border-brand-400" />
-        </div>
-        <div>
-          <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Kanali i Pagesës</label>
-          <select value={channel} onChange={(e) => setChannel(e.target.value)}
-            className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-[13px] focus:outline-none focus:border-brand-400 bg-white">
-            <option value="">— Zgjidh —</option>
-            <option value="CASH">Para cash</option>
-            <option value="BANK_TRANSFER">Transfer bankar</option>
-            <option value="CARD">Kartë</option>
-            <option value="ONLINE">Online</option>
-          </select>
         </div>
         <div>
           <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Shënim</label>
