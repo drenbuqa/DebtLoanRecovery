@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ActivityType, ActivityOutcome } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { cancelPromiseOfActivity, reconcileCasePromises } from '../promises/promise-logic';
+import { cancelPromiseOfActivity, refreshCasePromiseState } from '../promises/promise-logic';
 
 @Injectable()
 export class ActivitiesService {
@@ -58,34 +58,11 @@ export class ActivitiesService {
       },
     });
 
-    // Recalculate case.nextActionDate from the earliest future non-promise activity.
-    // This runs on every activity creation so the field stays accurate (handles old data,
-    // expired dates, and new activities that don't select a follow-up date).
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    const ndjekja = await this.prisma.activity.findFirst({
-      where: {
-        caseId: dto.caseId,
-        deletedAt: null,
-        activityType: { not: 'PROMISE_TO_PAY' as any },
-        outcome: { not: 'PROMISE_RECEIVED' as any },
-        nextActionDate: { gte: now },
-      },
-      orderBy: { nextActionDate: 'asc' },
-      select: { nextActionDate: true, notes: true },
-    });
-    await this.prisma.case.update({
-      where: { id: dto.caseId },
-      data: {
-        nextActionDate: ndjekja?.nextActionDate ?? null,
-        nextActionNote: ndjekja?.notes ?? null,
-      },
-    });
-
-    // Create the structured PromiseToPay record. A new promise replaces the case's previous one
-    // (client gave a new date) — the old one stays in the history as RESCHEDULED.
-    if (isPromise) {
-      await this.prisma.$transaction(async (tx) => {
+    // Create the promise (a new promise replaces the case's previous one), then bring everything that
+    // depends on it in line: payments that already resolve it, and the case's follow-up date
+    // (taken from the latest activity that set one). See promises/promise-logic.ts.
+    await this.prisma.$transaction(async (tx) => {
+      if (isPromise) {
         await tx.promiseToPay.create({
           data: {
             caseId: dto.caseId,
@@ -95,9 +72,9 @@ export class ActivitiesService {
             promiseDate: new Date(dto.nextActionDate!),
           },
         });
-        await reconcileCasePromises(tx, dto.caseId);
-      });
-    }
+      }
+      await refreshCasePromiseState(tx, dto.caseId);
+    });
 
     return activity;
   }
@@ -193,6 +170,7 @@ export class ActivitiesService {
       });
       // A promise entered by mistake is cancelled and the one it replaced becomes current again
       await cancelPromiseOfActivity(tx, id);
+      await refreshCasePromiseState(tx, activity.caseId);
     });
     return { success: true };
   }

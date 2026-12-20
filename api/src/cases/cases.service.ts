@@ -184,7 +184,7 @@ export class CasesService {
     if (query.status) where.status = query.status;
     // Period filter ("Periudha"): each section filters by ITS OWN date (see docs/BUSINESS_LOGIC.md §12).
     //  - Sinjal 90+ / Joaktive: the date the client was added (no month rule)
-    //  - Të gjitha: clients with an activity or payment in the period, or added in the period
+    //  - Të gjitha: clients whose LATEST activity or payment is in the period (or added in it, if none yet)
     //  - Ndjekja e radhës: follow-up date in the period
     //  - Premtimet / Vonesat / Dështimet: date of the current promise in the period (applied below)
     // A search by name / loan number / ID always ignores the period, so a client can always be found.
@@ -198,35 +198,32 @@ export class CasesService {
       } else if (query.view === 'ndjekja_radhes') {
         where.nextActionDate = period;
       } else if (!query.view) {
+        // The LATEST activity or payment decides: a client shows in a period when its most recent
+        // activity/payment falls in that period (nothing newer after the period's end).
+        // Clients without any activity/payment show when they were added in the period.
+        const nothingNewer: any[] = periodTo
+          ? [
+              { NOT: { activities: { some: { deletedAt: null, occurredAt: { gt: periodTo } } } } },
+              { NOT: { payments: { some: { voidedAt: null, paymentDate: { gt: periodTo } } } } },
+            ]
+          : [];
         if (!where.AND) where.AND = [];
         where.AND.push({ OR: [
-          { activities: { some: { deletedAt: null, occurredAt: period } } },
-          { payments: { some: { voidedAt: null, paymentDate: period } } },
-          { createdAt: period },
+          { AND: [
+            { OR: [
+              { activities: { some: { deletedAt: null, occurredAt: period } } },
+              { payments: { some: { voidedAt: null, paymentDate: period } } },
+            ]},
+            ...nothingNewer,
+          ]},
+          { AND: [
+            { createdAt: period },
+            { activities: { none: { deletedAt: null } } },
+            { payments: { none: { voidedAt: null } } },
+          ]},
         ]});
       }
     }
-    if (query.officeId) {
-      // Resolve officer IDs in this office so we can use a simple IN filter
-      // (avoids unreliable nested relation filter inside OR inside AND)
-      const officeOfficers = await this.prisma.user.findMany({
-        where: { officeId: query.officeId },
-        select: { id: true },
-      });
-      const officerIds = officeOfficers.map((u) => u.id);
-      if (!where.AND) where.AND = [];
-      if (officerIds.length > 0) {
-        where.AND.push({ OR: [
-          { officeId: query.officeId },
-          { assignedOfficerId: { in: officerIds } },
-          { secondaryOfficerId: { in: officerIds } },
-        ]});
-      } else {
-        where.AND.push({ officeId: query.officeId });
-      }
-    }
-    if (query.officerId) where.assignedOfficerId = query.officerId;
-    if (query.institutionId) where.loan = { institutionId: query.institutionId };
 
     // Use Kosovo's current date (UTC+2/CET) as the day boundary so comparisons
     // reflect the user's local date rather than the server's UTC date.

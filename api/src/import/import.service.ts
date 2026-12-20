@@ -2,7 +2,7 @@ import { Injectable, BadRequestException } from '@nestjs/common';
 import { ActivityType, ActivityOutcome, LoanPartyRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import { cancelPromiseOfActivity, reconcileCasePromises } from '../promises/promise-logic';
+import { cancelPromiseOfActivity, refreshCasePromiseState } from '../promises/promise-logic';
 import * as XLSX from 'xlsx';
 
 // ── Column aliases ─────────────────────────────────────────────────────────────
@@ -758,14 +758,9 @@ export class ImportService {
         await tx.importJob.update({ where: { id: jobId }, data: { status: 'ROLLED_BACK' } });
       }, { timeout: 120000 });
 
-      // Recalculate nextActionDate for each affected case
+      // Re-derive promises and follow-up dates of the affected cases
       for (const caseId of affectedCaseIds) {
-        const latest = await this.prisma.activity.findFirst({
-          where: { caseId, deletedAt: null, activityType: { notIn: ['PROMISE_TO_PAY'] as any[] }, outcome: { not: 'PROMISE_RECEIVED' as any } },
-          orderBy: { occurredAt: 'desc' },
-          select: { nextActionDate: true },
-        });
-        await this.prisma.case.update({ where: { id: caseId }, data: { nextActionDate: latest?.nextActionDate ?? null } });
+        await refreshCasePromiseState(this.prisma, caseId);
       }
 
       return { deleted: activityIds.length, importType: 'ACTIVITIES' };
@@ -774,6 +769,9 @@ export class ImportService {
     // ── PAYMENTS rollback ──
     if (check.importType === 'PAYMENTS') {
       const count = await this.prisma.payment.count({ where: { importJobId: jobId, voidedAt: null } });
+      const affectedPaymentCases = (await this.prisma.payment.findMany({
+        where: { importJobId: jobId, voidedAt: null }, select: { caseId: true }, distinct: ['caseId'],
+      })).map((p) => p.caseId);
       await this.prisma.$transaction(async (tx) => {
         await tx.payment.updateMany({
           where: { importJobId: jobId, voidedAt: null },
@@ -781,6 +779,8 @@ export class ImportService {
         });
         await tx.importJob.update({ where: { id: jobId }, data: { status: 'ROLLED_BACK' } });
       });
+      // Promises these payments had resolved are re-opened
+      for (const caseId of affectedPaymentCases) await refreshCasePromiseState(this.prisma, caseId);
       return { deleted: count, importType: 'PAYMENTS' };
     }
 
@@ -860,7 +860,7 @@ export class ImportService {
         try {
           const payment = await this.prisma.payment.findUnique({
             where: { paymentReference: payRef },
-            select: { id: true, voidedAt: true },
+            select: { id: true, voidedAt: true, caseId: true },
           });
           if (!payment) { errors.push(`${rowLabel}: pagesa me referencë "${payRef}" nuk u gjet`); skipped++; continue; }
           if (payment.voidedAt) { errors.push(`${rowLabel}: pagesa "${payRef}" është fshirë dhe nuk mund të ndryshohet`); skipped++; continue; }
@@ -882,6 +882,7 @@ export class ImportService {
           if (noteRaw) data.notes = noteRaw.slice(0, 500);
 
           await this.prisma.payment.update({ where: { id: payment.id }, data });
+          await refreshCasePromiseState(this.prisma, payment.caseId);
           updated++;
         } catch (e: any) {
           errors.push(`${rowLabel}: ${e.message}`);
@@ -1461,28 +1462,10 @@ export class ImportService {
       if (i + CHUNK < valid.length) await new Promise<void>(r => setImmediate(r));
     }
 
-    // A case can only have one current promise: keep the most recent conversation's, supersede the rest
-    for (const caseId of new Set(valid.filter(v => v.isPromise && v.promiseDate).map(v => v.caseId))) {
-      await reconcileCasePromises(this.prisma, caseId);
-    }
-
-    // Update each case's nextActionDate from the most recent non-promise activity.
-    // If that activity has no nextActionDate, the follow-up is done and we clear it.
-    const affectedCaseIds = [...new Set(valid.map(v => v.caseId))];
-    for (const caseId of affectedCaseIds) {
-      const latestActivity = await this.prisma.activity.findFirst({
-        where: {
-          caseId,
-          activityType: { notIn: ['PROMISE_TO_PAY'] as any[] },
-          outcome: { not: 'PROMISE_RECEIVED' as any },
-        },
-        orderBy: { occurredAt: 'desc' },
-        select: { nextActionDate: true },
-      });
-      await this.prisma.case.update({
-        where: { id: caseId },
-        data: { nextActionDate: latestActivity?.nextActionDate ?? null },
-      });
+    // Per case: keep only the most recent conversation's promise, apply payments that already
+    // resolve it, and set the follow-up date from the latest activity that has one.
+    for (const caseId of new Set(valid.map(v => v.caseId))) {
+      await refreshCasePromiseState(this.prisma, caseId);
     }
 
     const failed = errors.length;
@@ -1579,31 +1562,9 @@ export class ImportService {
       if (i + CHUNK < valid.length) await new Promise<void>(r => setImmediate(r));
     }
 
-    // Auto-fulfill promises for cases that received payments (mirrors single-payment auto-fulfill)
-    if (valid.length > 0) {
-      const caseIds = [...new Set(valid.map((p) => p.caseId as string))];
-      await this.prisma.$executeRaw`
-        UPDATE promises_to_pay pt
-        SET
-          status           = (CASE WHEN sub.amount::numeric >= pt.promised_amount THEN 'KEPT' ELSE 'PARTIAL' END)::"PromiseStatus",
-          fulfilled_amount = sub.amount::numeric,
-          fulfilled_at     = sub.payment_date::date,
-          updated_at       = NOW()
-        FROM (
-          SELECT DISTINCT ON (pt2.id)
-            pt2.id,
-            p.amount,
-            p.payment_date
-          FROM promises_to_pay pt2
-          JOIN payments p ON p.case_id = pt2.case_id
-            AND p.payment_date::date >= pt2.promise_date
-            AND p.voided_at IS NULL
-          WHERE pt2.status = 'PENDING'
-            AND pt2.case_id = ANY(${caseIds}::uuid[])
-          ORDER BY pt2.id, p.payment_date ASC
-        ) sub
-        WHERE pt.id = sub.id
-      `;
+    // Payments dated after a promise was registered resolve it (same rule as a single payment)
+    for (const caseId of new Set(valid.map((p) => p.caseId as string))) {
+      await refreshCasePromiseState(this.prisma, caseId);
     }
 
     const failed = errors.length;

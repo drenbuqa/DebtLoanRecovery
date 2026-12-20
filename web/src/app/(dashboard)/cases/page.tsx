@@ -326,6 +326,8 @@ function CreateCaseModal({ onClose, onCreated }: { onClose: () => void; onCreate
 const NO_MONTH_DEFAULT_VIEWS = ["signal_90", "inactive", "vonesa", "premtime_thyera"];
 // Sections that look forward in time: "this month" includes the days still to come
 const FORWARD_VIEWS = ["ndjekja_radhes", "all_promises"];
+// The promise tabs show the promise, not the follow-up date (company request): no "Ndjekja e Radhës" column there
+const PROMISE_TAB_VIEWS = ["all_promises", "vonesa", "premtime_thyera", "promises_today", "promises_soon"];
 
 const VIEWS = [
   { key: "",                label: "Të gjitha" },
@@ -338,13 +340,17 @@ const VIEWS = [
 ];
 
 // ── Mobile case card ─────────────────────────────────────────
-function CaseCard({ c, onClick }: { c: any; onClick: () => void }) {
+function CaseCard({ c, onClick, view }: { c: any; onClick: () => void; view: string }) {
   const debtor = c.loan?.borrower ? `${c.loan.borrower.fullName}` : "—";
   const showFollowUp = !!c.nextActionDate;
   const nextAction = showFollowUp
     ? new Date(c.nextActionDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "long" })
     : null;
   const isOverdue = showFollowUp && new Date(c.nextActionDate) < new Date();
+  const promiseTab = PROMISE_TAB_VIEWS.includes(view);
+  const lp = c.latestPromise;
+  const promiseText = lp ? new Date(lp.promiseDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "long" }) : null;
+  const promiseLate = !!lp && new Date(lp.promiseDate) < new Date(new Date().toISOString().slice(0, 10));
 
   return (
     <div onClick={onClick} className="bg-white rounded-2xl border border-gray-200 p-4 active:bg-gray-50 transition-colors cursor-pointer"
@@ -366,10 +372,16 @@ function CaseCard({ c, onClick }: { c: any; onClick: () => void }) {
           </div>
         </div>
         <div>
-          <div className="text-[9px] text-gray-400 uppercase tracking-wide font-medium mb-0.5">Ndjekja e Radhës</div>
-          <div className={`text-[13px] font-bold ${isOverdue ? "text-red-500" : nextAction ? "text-gray-700" : "text-gray-300"}`}>
-            {nextAction ?? "—"}
-          </div>
+          <div className="text-[9px] text-gray-400 uppercase tracking-wide font-medium mb-0.5">{promiseTab ? "Premtimi" : "Ndjekja e Radhës"}</div>
+          {promiseTab ? (
+            <div className={`text-[13px] font-bold ${promiseLate ? "text-red-500" : promiseText ? "text-gray-700" : "text-gray-300"}`}>
+              {promiseText ?? "—"}
+            </div>
+          ) : (
+            <div className={`text-[13px] font-bold ${isOverdue ? "text-red-500" : nextAction ? "text-gray-700" : "text-gray-300"}`}>
+              {nextAction ?? "—"}
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -626,7 +638,7 @@ function CasesPageInner() {
           ) : (
             <div className={`space-y-2.5 transition-opacity duration-150 ${paging ? "opacity-50 pointer-events-none" : "opacity-100"}`}>
               {data.map((c) => (
-                <CaseCard key={c.id} c={c} onClick={() => router.push(`/cases/${c.id}`)} />
+                <CaseCard key={c.id} c={c} view={view} onClick={() => router.push(`/cases/${c.id}`)} />
               ))}
               {meta.pages > 1 && !paging && (
                 <div className="pt-1 pb-2 flex justify-center">
@@ -738,7 +750,7 @@ function CasesPageInner() {
                   <th className="w-[110px] px-3 py-2 text-left text-[10px] font-semibold text-gray-400 uppercase tracking-wide bg-gray-50/50">Garant 2</th>
                   <th className="w-[120px] px-3 py-2 text-left text-[10px] font-semibold text-gray-400 uppercase tracking-wide bg-gray-50/50">Bashkëkreditues</th>
                   <th className="w-[130px] pl-5 pr-3 py-2 text-left text-[10px] font-semibold text-gray-400 uppercase tracking-wide bg-gray-50/50 whitespace-nowrap">Premtimi</th>
-                  <th className="w-[130px] px-3 py-2 text-left text-[10px] font-semibold text-gray-400 uppercase tracking-wide bg-gray-50/50 whitespace-nowrap">Ndjekja e Radhës</th>
+                  {!PROMISE_TAB_VIEWS.includes(view) && <th className="w-[130px] px-3 py-2 text-left text-[10px] font-semibold text-gray-400 uppercase tracking-wide bg-gray-50/50 whitespace-nowrap">Ndjekja e Radhës</th>}
                   {can("case:delete") && <th className="w-[40px] px-2 py-2 bg-gray-50/50" />}
                 </tr>
               </thead>
@@ -825,6 +837,7 @@ function CasesPageInner() {
                           </div>
                         ) : <span className="text-gray-300">—</span>}
                       </td>
+                      {!PROMISE_TAB_VIEWS.includes(view) && (
                       <td className="px-3 py-2 overflow-hidden">
                         {showFollowUp ? (() => {
                           const overdue = new Date(c.nextActionDate) < new Date();
@@ -840,6 +853,7 @@ function CasesPageInner() {
                           );
                         })() : <span className="text-gray-300">—</span>}
                       </td>
+                      )}
                       {can("case:delete") && (
                         <td className="px-2 pr-6 py-2">
                           <button

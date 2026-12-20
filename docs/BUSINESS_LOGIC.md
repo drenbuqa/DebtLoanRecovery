@@ -33,8 +33,13 @@ Scoping is enforced on the server (controllers), not just hidden in the UI. Perm
    - was `PENDING` → becomes **`RESCHEDULED`** (neutral: not made / kept / missed in performance, no "broken" notification).
    - was already `BROKEN` → stays BROKEN (a real miss) but is no longer the current one.
 4. A refusal, no-answer or dispute activity does **not** touch the current promise. When its date passes the case is *late*; the nightly job (01:45) marks it `BROKEN` and notifies the officer, manager and admin.
-5. A payment on/after the promise date marks the oldest due pending promise `KEPT` (amount ≥ promised) or `PARTIAL`. ❓ A payment made *before* the promise date does not mark it kept (not yet decided).
-6. Deleting a promise activity (admin) cancels its promise (`CANCELLED`, ignored by all stats) and, if it was the current one, **revives the one it had replaced**.
+5. **Payments resolve promises** (company rule, `reevaluatePromisePayments`): payments dated **strictly after the day the promise was registered** are added up (a payment on the same day does not count; a payment dated before the promise date still counts).
+   - total ≥ promised amount → `KEPT`, and the case leaves Premtimet / Vonesat / Dështimet — even if the promise was already late.
+   - less than the promised amount → the promise **stays listed** (still PENDING/BROKEN); `fulfilledAmount` records what was paid so far; further payments add up.
+   - voiding or editing a payment re-evaluates: a KEPT promise no longer covered is re-opened.
+   - This runs after: a payment is registered/edited/voided, an installment is paid, payments are imported/rolled back, a promise is created.
+   - Legacy `PARTIAL` status (old rule) still counts as kept in performance; new partial payments no longer set it.
+6. Deleting a promise activity (admin) cancels its promise (`CANCELLED`, ignored by all stats — even if payments had marked it KEPT; the payments stay) and, if it was the current one, **revives the one it had replaced**.
 7. Excel import of activities: rows are applied oldest-conversation-first, so the newest conversation of each case ends up current; rolling the import back cancels its promises and revives earlier ones.
 
 ### Agreements + promises ✅
@@ -55,7 +60,12 @@ Day boundary = Kosovo date (Europe/Belgrade). Dashboard "promises today" uses th
 `PENDING` (waiting) · `KEPT` · `PARTIAL` · `BROKEN` (date passed, unpaid) · `RESCHEDULED` (replaced by a newer promise) · `CANCELLED` (activity deleted/import rolled back).
 
 ## 4. Follow-up date ("Ndjekja e radhës") ✅
-Separate from promises. `case.nextActionDate` = earliest future follow-up date among the case's **non-promise** activities. Recomputed after every new activity. Promises never write to it (the payment form used to; fixed).
+Separate from promises. `case.nextActionDate` / `nextActionNote` (recomputed by `recomputeFollowUp` after every activity, payment, promise change or deletion):
+- It is the follow-up date of the **latest** call/visit/meeting (borrower or guarantor) that set one. A newer activity with another date **replaces** it (postponing removes the case from the old month). A later activity *without* a date (e.g. no answer, SMS, note) does not erase a date that is still in the future.
+- Promise and payment activities never set it. The payment form's "next payment" never touches it.
+- **Overdue** date: stays listed until the officer logs any newer activity on the case, then it is dropped (the activity "handles" it).
+- Cleared when a promise is **fully paid** (KEPT) by a payment dated after the activity that set the follow-up. A partial payment does not clear it.
+- Deleting the activity that set it restores the previous one.
 
 ## 5. Activities ✅
 - Selectable types in forms: calls/visits/meetings with borrower or guarantor, SMS, warning letter, promise to pay, note. Calls/visits/meetings require an outcome (no answer, contacted without promise, contacted with promise, refused, dispute, deceased — meetings: successful with/without promise, refused, dispute).
@@ -93,11 +103,12 @@ Portfolio import adds/updates cases; cases missing from the file are left alone.
 By default every section shows **this month only**; staff can change the period. Each section filters by **its own date**:
 | Section | Date used | Default |
 |---|---|---|
-| Të gjitha | client had an activity or payment in the period, or was added in the period | this month |
+| Të gjitha | the client's **latest** activity or payment falls in the period (nothing newer after it); clients with no activity/payment at all show when added in the period | this month |
 | Ndjekja e radhës | follow-up date (`nextActionDate`) | this month (to end of month) |
 | Premtimet | date of the current promise | this month (to end of month) |
 | Vonesat / Dështimet | date of the current promise (past) | **no month limit** — they are backlogs of unresolved late promises, so every late client stays visible; staff may still pick a period |
 | Sinjal 90+ / Joaktive | date the client was added | **no month limit** unless the user picks a period |
+The promise tabs (Premtimet, Vonesat, Dështimet) show the **promise** column and do **not** have the "Ndjekja e Radhës" column. "Premtimet" lists current promises still on time (late ones are in Vonesat).
 Searching by name / loan number / ID **ignores the period**, so a client can always be found. The same period is used by the Excel export.
 
 ## 13. Known unused leftovers (not removed on purpose)
