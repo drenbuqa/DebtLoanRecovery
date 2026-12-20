@@ -111,5 +111,14 @@ By default every section shows **this month only**; staff can change the period.
 The promise tabs (Premtimet, Vonesat, Dështimet) show the **promise** column and do **not** have the "Ndjekja e Radhës" column. "Premtimet" lists current promises still on time (late ones are in Vonesat).
 Searching by name / loan number / ID **ignores the period**, so a client can always be found. The same period is used by the Excel export.
 
-## 13. Known unused leftovers (not removed on purpose)
+## 13. Search bars ✅
+One shared search (`api/src/common/case-search.ts`) is used by the top-bar search, Klientët, Pagesat, Aktivitetet, Marrëveshjet, Juridike and every "pick a client" box. Rules:
+- A client matches when **every word typed** appears in its **name + surname**, **bank loan number**, DLR reference or personal ID. Words can be in any order ("Hoxha Arben" = "Arben Hoxha").
+- Upper/lower case and Albanian letters are ignored ("Perparim" finds "Përparim", "cerimi" finds "Çerimi").
+- Search runs on the **server over all rows** (not just the page loaded in the browser). It ignores the period filter.
+- Aktivitetet also matches words in the activity notes; Juridike also matches court and legal case number.
+- Results show the **name and the bank loan number** (not the DLR reference). The DLR reference is still searchable, and still shown on the client's own page and in Excel exports.
+- Employee searches (users, monitoring) and dropdown searches are separate and unchanged.
+
+## 14. Known unused leftovers (not removed on purpose)
 `cases.priority_score` (always 0), `users.failed_login_attempts/locked_until` (lockout not built), `cases.closed_at`, table `legal_activities`, a few unused enum values. Dropping them needs a migration on the live Neon DB and gives no benefit now.

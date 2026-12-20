@@ -72,7 +72,7 @@ function AddPaymentModal({ officerId, onClose, onSuccess }: { officerId?: string
           {selectedCase ? (
             <div className="flex items-center justify-between px-3 py-2.5 border border-brand-300 bg-brand-50 rounded-lg">
               <div>
-                <span className="text-[12px] font-semibold text-brand-700 font-mono">{selectedCase.caseReference}</span>
+                <span className="text-[12px] font-semibold text-brand-700 font-mono">{selectedCase.loan?.loanNumber ?? "—"}</span>
                 <span className="text-[12px] text-gray-700 ml-2">{selectedCase.loan?.borrower?.fullName ?? ""}</span>
               </div>
               <button onClick={() => { setSelectedCase(null); setCaseQuery(""); setCaseResults([]); }}
@@ -82,14 +82,14 @@ function AddPaymentModal({ officerId, onClose, onSuccess }: { officerId?: string
             <div className="relative">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
               <input value={caseQuery} onChange={(e) => searchCases(e.target.value)}
-                placeholder="Kërko sipas referencës ose emrit…"
+                placeholder="Kërko emër, mbiemër ose nr. kredie…"
                 className="w-full pl-9 pr-3 py-2 text-[13px] border border-gray-200 rounded-lg focus:outline-none focus:border-brand-400 transition-colors" />
               {caseResults.length > 0 && (
                 <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-20 overflow-hidden">
                   {caseResults.map((c) => (
                     <button key={c.id} onClick={() => { setSelectedCase(c); setCaseQuery(""); setCaseResults([]); }}
                       className="flex items-center gap-3 w-full px-4 py-2.5 text-left hover:bg-gray-50 border-b border-gray-50 last:border-0">
-                      <span className="text-[11px] font-mono font-semibold text-brand-600">{c.caseReference}</span>
+                      <span className="text-[11px] font-mono font-semibold text-brand-600">{c.loan?.loanNumber ?? "—"}</span>
                       <span className="text-[12px] text-gray-700 truncate">{c.loan?.borrower?.fullName ?? "—"}</span>
                       <span className="ml-auto text-[11px] text-gray-400 shrink-0">{c.loan?.institution?.shortName}</span>
                     </button>
@@ -230,7 +230,7 @@ function PaymentCard({ p, onClick, scopedToSelf, onEdit, onDelete }: { p: any; o
       <div className="flex items-start justify-between gap-2 mb-3">
         <div className="min-w-0">
           <div className="text-[14px] font-semibold text-gray-900 truncate">{name}</div>
-          <div className="text-[11px] text-gray-400 font-mono mt-0.5">{p.case?.caseReference ?? "—"}</div>
+          <div className="text-[11px] text-gray-400 font-mono mt-0.5">{p.case?.loan?.loanNumber ?? "—"}</div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
           <span className="text-[15px] font-bold text-gray-900 tabular">{formatCurrency(Number(p.amount))}</span>
@@ -276,12 +276,19 @@ export default function PaymentsPage() {
   const canEdit = user?.role === "ADMIN" || user?.role === "MANAGER";
   const [showAddPayment, setShowAddPayment] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  // Search runs on the server (all rows, not only the 100 loaded): name, surname, bank loan number…
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => { setSearch(searchQuery.trim()); setPage(1); }, 300);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
   const [exporting, setExporting] = useState(false);
 
   async function exportToExcel() {
     setExporting(true);
     try {
       const exportParams = {
+        search: search || undefined,
         dateFrom: dateFrom || undefined,
         dateTo: dateTo || undefined,
         officerId: scopedToSelf && user?.id ? user.id : undefined,
@@ -314,10 +321,10 @@ export default function PaymentsPage() {
   }
 
   const swrKey = useMemo(() => ['payments-list', {
-    page, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined,
+    page, search: search || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined,
     officerId: scopedToSelf && user?.id ? user.id : undefined,
     officeId: scopedToOffice && user?.officeId ? user.officeId : undefined,
-  }], [page, dateFrom, dateTo, scopedToSelf, scopedToOffice, user?.id, user?.officeId]);
+  }], [page, search, dateFrom, dateTo, scopedToSelf, scopedToOffice, user?.id, user?.officeId]);
 
   const { data: result, error, isLoading, isValidating, mutate } = useSWR(
     swrKey,
@@ -336,15 +343,7 @@ export default function PaymentsPage() {
   const total = meta?.total ?? 0;
   const pages = meta?.pages ?? 1;
 
-  const q = searchQuery.trim().toLowerCase();
-  const filtered = q
-    ? data.filter((p) => {
-        const borrower = p.case?.loan?.borrower;
-        const name = borrower ? `${borrower.fullName}`.toLowerCase() : "";
-        const ref = (p.case?.caseReference ?? "").toLowerCase();
-        return name.includes(q) || ref.includes(q);
-      })
-    : data;
+  const filtered = data; // already filtered by the server
 
   const subtitle = scopedToSelf
     ? "Pagesat që keni regjistruar"
@@ -418,7 +417,7 @@ export default function PaymentsPage() {
             <div className="relative flex-1">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
               <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Kërko debitor ose klient…"
+                placeholder="Kërko emër, mbiemër ose nr. kredie…"
                 className="w-full pl-9 pr-3 py-2 text-[14px] border border-gray-200 rounded-xl bg-white focus:outline-none focus:border-brand-400" />
             </div>
             <button onClick={() => setShowAddPayment(true)}
@@ -448,7 +447,7 @@ export default function PaymentsPage() {
             <div className="relative flex-1 max-w-xs">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
               <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Kërko debitor ose klient…"
+                placeholder="Kërko emër, mbiemër ose nr. kredie…"
                 className="w-full pl-9 pr-3 py-1.5 text-[13px] border border-gray-200 rounded-lg bg-white focus:outline-none focus:border-brand-400" />
             </div>
             <DatePresetPicker label="Periudha" value={datePreset} customRange={datePreset === "custom" ? { from: dateFrom, to: dateTo } : undefined} onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); }} />

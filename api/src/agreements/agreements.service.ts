@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { AgreementStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { refreshCasePromiseState } from '../promises/promise-logic';
+import { findCaseIdsBySearch } from '../common/case-search';
 
 const AGR_SELECT = {
   id: true, agreementReference: true, status: true, totalAmount: true,
@@ -65,7 +66,7 @@ export class AgreementsService {
     }
   }
 
-  async findAll(query: { page?: number; limit?: number; caseId?: string; status?: string; officerId?: string; officeId?: string; dateFrom?: string; dateTo?: string }) {
+  async findAll(query: { page?: number; limit?: number; caseId?: string; status?: string; officerId?: string; officeId?: string; dateFrom?: string; dateTo?: string; search?: string }) {
     await this.reconcileOverdue();
 
     const page = query.page ?? 1;
@@ -88,6 +89,9 @@ export class AgreementsService {
         ? { OR: [{ officeId: query.officeId }, { assignedOfficerId: { in: officerIds } }, { secondaryOfficerId: { in: officerIds } }] }
         : { officeId: query.officeId };
     }
+
+    const searchIds = await findCaseIdsBySearch(this.prisma, query.search);
+    if (searchIds) where.AND = [...(where.AND ?? []), { caseId: { in: searchIds } }];
 
     // Date filtering: for COMPLETED use installment paidAt; for others use createdAt
     if (query.dateFrom || query.dateTo) {

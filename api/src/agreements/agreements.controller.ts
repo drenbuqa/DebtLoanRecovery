@@ -14,7 +14,7 @@ export class AgreementsController {
     let { officerId, officeId } = q;
     if (user?.role === 'OFFICER') { officerId = user.id; officeId = undefined; }
     else if (user?.role === 'MANAGER') { officeId = user.officeId ?? undefined; officerId = undefined; }
-    return this.svc.findAll({ page: +q.page || 1, limit: +q.limit || 25, caseId: q.caseId, status: q.status, officerId, officeId, dateFrom: q.dateFrom, dateTo: q.dateTo });
+    return this.svc.findAll({ page: +q.page || 1, limit: +q.limit || 25, caseId: q.caseId, status: q.status, officerId, officeId, dateFrom: q.dateFrom, dateTo: q.dateTo, search: q.search });
   }
 
   @Get(':id')

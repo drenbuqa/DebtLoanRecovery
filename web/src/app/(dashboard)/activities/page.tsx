@@ -141,6 +141,13 @@ export default function ActivitiesPage() {
   const [actDateFrom, setActDateFrom] = useState("");
   const [actDateTo, setActDateTo] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  // Search runs on the server (all rows, not only the 100 loaded): name, surname, bank loan number…
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => { setSearch(searchQuery.trim()); setPage(1); }, 300);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
   const [officers, setOfficers] = useState<any[]>([]);
 
   // Log Activity modal
@@ -176,11 +183,11 @@ export default function ActivitiesPage() {
   const effectiveTypeFilter = typeFilter || "CALL,CALL_BORROWER,CALL_GUARANTOR,VISIT,VISIT_BORROWER,VISIT_GUARANTOR,FIELD_VISIT,MEETING_BORROWER,MEETING_GUARANTOR,SMS,EMAIL,LETTER,WARNING_LETTER,PROMISE_TO_PAY,LEGAL_ACTION,NOTE";
 
   const swrKey = useMemo(() => ['activities-list', {
-    page, activityType: effectiveTypeFilter,
+    page, activityType: effectiveTypeFilter, search: search || undefined,
     from: actDateFrom || undefined, to: actDateTo || undefined,
     officerId: scopedToSelf && user?.id ? user.id : (!scopedToSelf && officerFilter ? officerFilter : undefined),
     officeId: scopedToOffice && user?.officeId ? user.officeId : undefined,
-  }], [page, effectiveTypeFilter, officerFilter, actDateFrom, actDateTo, scopedToSelf, scopedToOffice, user?.id, user?.officeId]);
+  }], [page, effectiveTypeFilter, search, officerFilter, actDateFrom, actDateTo, scopedToSelf, scopedToOffice, user?.id, user?.officeId]);
 
   const { data: result, error, isLoading, isValidating, mutate } = useSWR(
     swrKey,
@@ -199,6 +206,7 @@ export default function ActivitiesPage() {
     setExporting(true);
     try {
       const exportParams = {
+        search: search || undefined,
         activityType: typeFilter || undefined,
         from: actDateFrom || undefined, to: actDateTo || undefined,
         officerId: scopedToSelf && user?.id ? user.id : (officerFilter || undefined),
@@ -319,14 +327,7 @@ export default function ActivitiesPage() {
     finally { setLogging(false); }
   }
 
-  const q = searchQuery.trim().toLowerCase();
-  const filtered = q ? data.filter((a) => {
-    const borrower = a.case?.loan?.borrower;
-    const name = borrower ? `${borrower.fullName}`.toLowerCase() : "";
-    const ref = (a.case?.caseReference ?? "").toLowerCase();
-    const notes = (a.notes ?? "").toLowerCase();
-    return name.includes(q) || ref.includes(q) || notes.includes(q);
-  }) : data;
+  const filtered = data; // already filtered by the server
 
   const grouped: { day: string; items: any[] }[] = [];
   for (const a of filtered) {
@@ -384,7 +385,7 @@ export default function ActivitiesPage() {
                             value={caseQuery}
                             onChange={(e) => setCaseQuery(e.target.value)}
                             onFocus={() => caseResults.length > 0 && setShowCaseDropdown(true)}
-                            placeholder="Kërko me emër ose referencë…"
+                            placeholder="Kërko emër, mbiemër ose nr. kredie…"
                             className="w-full pl-8 pr-3 py-2 text-[13px] border border-gray-200 rounded-lg focus:outline-none focus:border-brand-400 transition-colors"
                           />
                           {caseSearching && <div className="absolute right-3 top-1/2 -translate-y-1/2 w-3 h-3 border-2 border-brand-400 border-t-transparent rounded-full animate-spin" />}
@@ -394,12 +395,12 @@ export default function ActivitiesPage() {
                             {caseResults.map((c) => {
                               const borrower = c.loan?.borrower;
                               const name = borrower ? `${borrower.fullName}` : "I panjohur";
-                              const label = `${c.caseReference} — ${name}`;
+                              const label = `${c.loan?.loanNumber ?? "—"} — ${name}`;
                               return (
                                 <button key={c.id} type="button"
                                   onMouseDown={(e) => { e.preventDefault(); setLogCaseId(c.id); setLogCaseLabel(label); setShowCaseDropdown(false); setCaseQuery(""); }}
                                   className="w-full text-left px-3 py-2.5 text-[13px] text-gray-800 hover:bg-brand-50 transition-colors border-b border-gray-100 last:border-0">
-                                  <span className="font-medium text-brand-700">{c.caseReference}</span>
+                                  <span className="font-medium text-brand-700">{c.loan?.loanNumber ?? "—"}</span>
                                   <span className="text-gray-500"> — {name}</span>
                                 </button>
                               );
@@ -520,7 +521,7 @@ export default function ActivitiesPage() {
                 <input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Kërko aktivitete…"
+                  placeholder="Kërko emër, mbiemër, nr. kredie ose shënim…"
                   className="w-full pl-9 pr-3 py-2 text-[14px] border border-gray-200 rounded-xl bg-white focus:outline-none focus:border-brand-400"
                 />
               </div>
@@ -582,7 +583,7 @@ export default function ActivitiesPage() {
                 <input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Kërko aktivitete…"
+                  placeholder="Kërko emër, mbiemër, nr. kredie ose shënim…"
                   className="w-full pl-9 pr-3 py-1.5 text-[13px] border border-gray-200 rounded-lg bg-white focus:outline-none focus:border-brand-400"
                 />
               </div>
@@ -665,12 +666,12 @@ export default function ActivitiesPage() {
             <div>
               <div className="text-[13px] font-semibold text-gray-700 mb-1">Nuk u gjetën aktivitete</div>
               <div className="text-[12px] text-gray-400 max-w-xs">
-                {(typeFilter || actDateFrom || actDateTo || officerFilter || q)
+                {(typeFilter || actDateFrom || actDateTo || officerFilter || search)
                   ? "Provoni të ndryshoni filtrat ose kërkimin."
                   : "Aktivitetet regjistrohen nga oficerët gjatë punës me klientët."}
               </div>
             </div>
-            {(typeFilter || actDateFrom || actDateTo || officerFilter || q) && (
+            {(typeFilter || actDateFrom || actDateTo || officerFilter || search) && (
               <button onClick={() => { setTypeFilter(""); setActDatePreset(""); setActDateFrom(""); setActDateTo(""); setOfficerFilter(""); setSearchQuery(""); }}
                 className="text-[12px] text-brand-600 hover:text-brand-700 underline">
                 Fshi të gjitha filtrat
@@ -693,7 +694,7 @@ export default function ActivitiesPage() {
                     const om = a.outcome ? (OUTCOME_META[a.outcome] ?? { label: a.outcome, color: "text-gray-500", bg: "bg-gray-100" }) : null;
                     const debtor = a.case?.loan?.borrower ? `${a.case.loan.borrower.fullName}` : null;
                     const officerName = a.officer?.fullName ?? null;
-                    const caseRef = a.case?.caseReference ?? null;
+                    const caseRef = a.case?.loan?.loanNumber ?? null;
                     const isToday = a.occurredAt ? isSameDay(new Date(a.occurredAt), new Date()) : false;
                     const time = a.occurredAt ? (isToday ? fmtTime(a.occurredAt) : fmtDate(a.occurredAt)) : null;
                     const nextAction = a.nextActionDate

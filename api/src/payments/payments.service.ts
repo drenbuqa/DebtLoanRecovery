@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { findCaseIdsBySearch } from '../common/case-search';
 import { refreshCasePromiseState } from '../promises/promise-logic';
 
 const PAYMENT_SELECT = {
@@ -36,6 +37,7 @@ export class PaymentsService {
     officeId?: string;
     dateFrom?: string;
     dateTo?: string;
+    search?: string;
   }) {
     const page = query.page ?? 1;
     const limit = Math.min(query.limit ?? 25, 100);
@@ -54,6 +56,8 @@ export class PaymentsService {
         ? { OR: [{ officeId: query.officeId }, { assignedOfficerId: { in: officerIds } }, { secondaryOfficerId: { in: officerIds } }] }
         : { officeId: query.officeId };
     }
+    const searchIds = await findCaseIdsBySearch(this.prisma, query.search);
+    if (searchIds) where.AND = [...(where.AND ?? []), { caseId: { in: searchIds } }];
     if (query.dateFrom || query.dateTo) {
       where.paymentDate = {
         ...(query.dateFrom && { gte: new Date(query.dateFrom) }),

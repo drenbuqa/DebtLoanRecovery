@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ActivityType, ActivityOutcome } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { escapeLike, findCaseIdsBySearch } from '../common/case-search';
 import { cancelPromiseOfActivity, refreshCasePromiseState } from '../promises/promise-logic';
 
 @Injectable()
@@ -79,7 +80,7 @@ export class ActivitiesService {
     return activity;
   }
 
-  async findAll(query: { page?: number; limit?: number; officerId?: string; officeId?: string; activityType?: string | string[]; from?: string; to?: string; caseId?: string }) {
+  async findAll(query: { page?: number; limit?: number; officerId?: string; officeId?: string; activityType?: string | string[]; from?: string; to?: string; caseId?: string; search?: string }) {
     const page = query.page ?? 1;
     const limit = Math.min(query.limit ?? 50, 5000);
     const skip = (page - 1) * limit;
@@ -95,6 +96,14 @@ export class ActivitiesService {
       where.case = officerIds.length > 0
         ? { OR: [{ officeId: query.officeId }, { assignedOfficerId: { in: officerIds } }, { secondaryOfficerId: { in: officerIds } }] }
         : { officeId: query.officeId };
+    }
+    // Search: client (name, loan number, DLR ref, ID) or words in the activity notes
+    if (query.search?.trim()) {
+      const searchIds = await findCaseIdsBySearch(this.prisma, query.search);
+      where.AND = [...(where.AND ?? []), { OR: [
+        { caseId: { in: searchIds ?? [] } },
+        { notes: { contains: escapeLike(query.search.trim()), mode: 'insensitive' } },
+      ]}];
     }
     if (query.activityType) {
       const types = Array.isArray(query.activityType)
