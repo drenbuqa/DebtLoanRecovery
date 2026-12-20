@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { AgreementStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { refreshCasePromiseState } from '../promises/promise-logic';
 
 const AGR_SELECT = {
   id: true, agreementReference: true, status: true, totalAmount: true,
@@ -256,18 +257,8 @@ export class AgreementsService {
         }
       }
 
-      // Auto-fulfill the oldest pending promise for this case that was due by today
-      const oldestPending = await tx.promiseToPay.findFirst({
-        where: { caseId, status: 'PENDING', promiseDate: { lte: today } },
-        orderBy: { promiseDate: 'asc' },
-      });
-      if (oldestPending) {
-        const newStatus = paid >= Number(oldestPending.promisedAmount) ? 'KEPT' : 'PARTIAL';
-        await tx.promiseToPay.update({
-          where: { id: oldestPending.id },
-          data: { status: newStatus, fulfilledAmount: paid, fulfilledAt: today },
-        });
-      }
+      // The installment payment counts towards the case's promise like any other payment
+      await refreshCasePromiseState(tx, caseId);
 
       return updated;
     });

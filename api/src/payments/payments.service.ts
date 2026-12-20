@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { reconcileCasePromises } from '../promises/promise-logic';
+import { refreshCasePromiseState } from '../promises/promise-logic';
 
 const PAYMENT_SELECT = {
   id: true,
@@ -173,19 +173,6 @@ export class PaymentsService {
         }
       }
 
-      // Auto-fulfill the oldest pending promise for this case that was due by the payment date
-      const oldestPending = await tx.promiseToPay.findFirst({
-        where: { caseId: dto.caseId, status: 'PENDING', promiseDate: { lte: new Date(dto.paymentDate) } },
-        orderBy: { promiseDate: 'asc' },
-      });
-      if (oldestPending) {
-        const newStatus = Number(dto.amount) >= Number(oldestPending.promisedAmount) ? 'KEPT' : 'PARTIAL';
-        await tx.promiseToPay.update({
-          where: { id: oldestPending.id },
-          data: { status: newStatus, fulfilledAmount: Number(dto.amount), fulfilledAt: new Date(dto.paymentDate) },
-        });
-      }
-
       // The "next payment" the client announced is a new promise: it replaces the case's previous
       // one. (It does NOT touch case.nextActionDate — that column is only the follow-up reminder.)
       if (dto.nextPaymentDate && dto.nextPaymentAmount && dto.nextPaymentAmount > 0) {
@@ -197,8 +184,11 @@ export class PaymentsService {
             promiseDate: new Date(dto.nextPaymentDate),
           },
         });
-        await reconcileCasePromises(tx, dto.caseId);
       }
+
+      // A payment dated after a promise was registered counts towards it: fully paid → KEPT and off the lists.
+      // Then update the follow-up date accordingly.
+      await refreshCasePromiseState(tx, dto.caseId);
 
       return created;
     });
@@ -241,6 +231,9 @@ export class PaymentsService {
         }
       }
 
+      // Amount or date changed: promises paid by this payment may now be fully/partly/not paid
+      await refreshCasePromiseState(tx, payment.caseId);
+
       return updated;
     });
   }
@@ -269,6 +262,9 @@ export class PaymentsService {
           data: { loanId: loan.id, balanceDate: new Date(), outstandingBalance: restored, source: 'VOID', recordedById: voidedById },
         });
       }
+
+      // A voided payment no longer counts: re-open promises it had paid
+      await refreshCasePromiseState(tx, payment.caseId);
 
       return voided;
     });

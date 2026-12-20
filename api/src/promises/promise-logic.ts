@@ -10,6 +10,11 @@ import { Prisma, PrismaClient } from '@prisma/client';
  *    A replaced promise that was already BROKEN stays BROKEN (a real miss) but is no longer current.
  *  - Agreements: the current promise takes the place of the nearest unpaid installment; the
  *    remaining installments keep their normal dates. The case shows whichever is due next.
+ *  - Payments: payments dated AFTER the day the promise was registered count towards it. When
+ *    they add up to the promised amount the promise is KEPT and leaves every list (even if it
+ *    was paid before the promised date, or is already late). A smaller payment keeps it listed.
+ *  - Follow-up date ("Ndjekja e radhës"): taken from the latest call/visit/meeting that has one.
+ *    It is cleared when a promise is fully paid after that activity.
  */
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -55,12 +60,13 @@ export async function reconcileCasePromises(db: Db, caseId: string) {
  */
 export async function cancelPromiseOfActivity(db: Db, activityId: string) {
   const promise = await db.promiseToPay.findUnique({ where: { activityId } });
-  if (!promise) return;
-  if (promise.status === 'KEPT' || promise.status === 'PARTIAL') return; // already paid against — leave history intact
-  const wasCurrent = promise.supersededAt === null && (promise.status === 'PENDING' || promise.status === 'BROKEN');
+  if (!promise || promise.status === 'CANCELLED') return;
+  // The activity never really happened, so neither did its promise — whatever its status
+  // (even if payments had already marked it KEPT; the payments themselves stay untouched).
+  const wasCurrent = promise.supersededAt === null && ['PENDING', 'BROKEN', 'KEPT'].includes(promise.status);
   await db.promiseToPay.update({
     where: { id: promise.id },
-    data: { status: 'CANCELLED', supersededAt: promise.supersededAt ?? new Date() },
+    data: { status: 'CANCELLED', supersededAt: promise.supersededAt ?? new Date(), fulfilledAmount: null, fulfilledAt: null },
   });
   if (!wasCurrent) return;
   const candidates = await db.promiseToPay.findMany({
@@ -133,4 +139,130 @@ export function promiseBucket(date: Date, today: Date) {
     isLate1to30: diff < 0 && diff >= -30,
     isLate31plus: diff < -30,
   };
+}
+
+
+// ── Dates ────────────────────────────────────────────────────────────────────
+
+/** Calendar day (YYYY-MM-DD) of a timestamp in Kosovo time. */
+const kosovoDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Belgrade' }).format(d);
+/** Calendar day of a Postgres DATE column (stored at UTC midnight). */
+const dateOnlyDay = (d: Date) => d.toISOString().slice(0, 10);
+
+// ── Payments resolve promises ────────────────────────────────────────────────
+
+/**
+ * Re-evaluate the case's promises against its (non-voided) payments.
+ * Run after anything that changes payments or creates a promise.
+ *  - payments dated after the promise was registered are added up
+ *  - total >= promised amount  → KEPT (fulfilledAt = date of the payment that completed it)
+ *  - less than that            → stays PENDING/BROKEN (listed); fulfilledAmount shows what was paid so far
+ *  - a KEPT promise whose payments no longer cover it (voided / edited) is re-opened
+ */
+export async function reevaluatePromisePayments(db: Db, caseId: string) {
+  const promises = await db.promiseToPay.findMany({
+    where: { caseId, supersededAt: null, status: { in: ['PENDING', 'BROKEN', 'KEPT'] as any[] } },
+    include: { activity: { select: { occurredAt: true } } },
+  });
+  if (promises.length === 0) return;
+  const payments = await db.payment.findMany({
+    where: { caseId, voidedAt: null },
+    select: { amount: true, paymentDate: true },
+    orderBy: { paymentDate: 'asc' },
+  });
+  const today = new Date(kosovoDay(new Date()) + 'T00:00:00.000Z');
+
+  for (const p of promises) {
+    const registeredDay = kosovoDay(p.activity?.occurredAt ?? p.createdAt);
+    const after = payments.filter((x) => dateOnlyDay(x.paymentDate) > registeredDay);
+    const promised = Number(p.promisedAmount);
+    let sum = 0;
+    let completedOn: Date | null = null;
+    for (const x of after) {
+      sum += Number(x.amount);
+      if (!completedOn && sum > 0 && sum >= promised) completedOn = x.paymentDate;
+    }
+    const paidSoFar = Math.round(sum * 100) / 100;
+
+    if (completedOn) {
+      if (p.status !== 'KEPT' || Number(p.fulfilledAmount ?? -1) !== paidSoFar) {
+        await db.promiseToPay.update({
+          where: { id: p.id },
+          data: { status: 'KEPT', fulfilledAmount: paidSoFar, fulfilledAt: completedOn },
+        });
+      }
+    } else {
+      const reopenTo = p.promiseDate >= today ? 'PENDING' : 'BROKEN';
+      const wasKept = p.status === 'KEPT';
+      const newAmount = paidSoFar > 0 ? paidSoFar : null;
+      if (wasKept || Number(p.fulfilledAmount ?? 0) !== Number(newAmount ?? 0)) {
+        await db.promiseToPay.update({
+          where: { id: p.id },
+          data: { status: wasKept ? (reopenTo as any) : p.status, fulfilledAmount: newAmount, fulfilledAt: null },
+        });
+      }
+    }
+  }
+}
+
+// ── Follow-up date ───────────────────────────────────────────────────────────
+
+/**
+ * case.nextActionDate / nextActionNote = the follow-up of the LATEST call/visit/meeting that set one
+ * (so postponing it with a newer activity replaces the old date). Promise and payment activities never
+ * set it. An overdue date is dropped as soon as a newer activity is logged on the case. If a promise was fully paid after that activity, the follow-up is considered done and cleared.
+ */
+export async function recomputeFollowUp(db: Db, caseId: string) {
+  const latest = await db.activity.findFirst({
+    where: {
+      caseId,
+      deletedAt: null,
+      nextActionDate: { not: null },
+      activityType: { notIn: ['PROMISE_TO_PAY', 'PAYMENT_RECEIVED'] as any[] },
+      OR: [{ outcome: null }, { outcome: { not: 'PROMISE_RECEIVED' as any } }],
+    },
+    orderBy: [{ occurredAt: 'desc' }, { createdAt: 'desc' }],
+    select: { occurredAt: true, createdAt: true, nextActionDate: true, notes: true },
+  });
+
+  let date: Date | null = latest?.nextActionDate ?? null;
+  let note: string | null = latest?.notes ?? null;
+  if (latest) {
+    const activityDay = kosovoDay(latest.occurredAt);
+
+    // An overdue follow-up stays listed until the officer logs something newer on the case
+    // (that is how staff already work: the next activity "handles" it). A future date always stays.
+    const todayStr = kosovoDay(new Date());
+    if (dateOnlyDay(latest.nextActionDate!) < todayStr) {
+      const newer = await db.activity.count({
+        where: {
+          caseId,
+          deletedAt: null,
+          activityType: { not: 'PAYMENT_RECEIVED' as any },
+          OR: [
+            { occurredAt: { gt: latest.occurredAt } },
+            { occurredAt: latest.occurredAt, createdAt: { gt: latest.createdAt } },
+          ],
+        },
+      });
+      if (newer > 0) { date = null; note = null; }
+    }
+
+    const kept = await db.promiseToPay.findMany({
+      where: { caseId, status: 'KEPT', fulfilledAt: { not: null } },
+      select: { fulfilledAt: true },
+    });
+    if (kept.some((k) => k.fulfilledAt && dateOnlyDay(k.fulfilledAt) > activityDay)) {
+      date = null;
+      note = null;
+    }
+  }
+  await db.case.update({ where: { id: caseId }, data: { nextActionDate: date, nextActionNote: note } });
+}
+
+/** Everything that depends on a case's activities/payments/promises, in the right order. */
+export async function refreshCasePromiseState(db: Db, caseId: string) {
+  await reconcileCasePromises(db, caseId);
+  await reevaluatePromisePayments(db, caseId);
+  await recomputeFollowUp(db, caseId);
 }
