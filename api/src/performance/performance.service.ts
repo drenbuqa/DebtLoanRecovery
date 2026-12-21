@@ -14,8 +14,12 @@ export class PerformanceService {
   constructor(private prisma: PrismaService) {}
 
   async officerStats(query: { from?: string; to?: string; officeId?: string; officerId?: string }) {
-    const from = query.from ? new Date(query.from) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    const to = query.to ? new Date(query.to) : new Date();
+    // Whole calendar days, both ends included: timestamps run to the end of the last day, date columns compare as dates.
+    const now = new Date();
+    const fromDay = query.from ? query.from.slice(0, 10) : ymd(new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1)));
+    const toDay = query.to ? query.to.slice(0, 10) : ymd(now);
+    const from = new Date(`${fromDay}T00:00:00.000Z`);
+    const to = new Date(`${toDay}T23:59:59.999Z`);
 
     const officerWhere: any = { isActive: true, role: { in: ['OFFICER', 'MANAGER'] as any[] } };
     if (query.officeId) officerWhere.officeId = query.officeId;
@@ -89,7 +93,7 @@ export class PerformanceService {
         FROM payments p
         JOIN cases c ON c.id = p.case_id
         WHERE c.assigned_officer_id IS NOT NULL
-          AND p.payment_date >= ${from} AND p.payment_date <= ${to} AND p.voided_at IS NULL
+          AND p.payment_date >= ${fromDay}::date AND p.payment_date <= ${toDay}::date AND p.voided_at IS NULL
         GROUP BY c.assigned_officer_id
       `,
       // All payments on cases where officer is secondary
@@ -98,7 +102,7 @@ export class PerformanceService {
         FROM payments p
         JOIN cases c ON c.id = p.case_id
         WHERE c.secondary_officer_id IS NOT NULL
-          AND p.payment_date >= ${from} AND p.payment_date <= ${to} AND p.voided_at IS NULL
+          AND p.payment_date >= ${fromDay}::date AND p.payment_date <= ${toDay}::date AND p.voided_at IS NULL
         GROUP BY c.secondary_officer_id
       `,
       // Promises on PRIMARY cases: activities + agreement installments
@@ -117,7 +121,7 @@ export class PerformanceService {
           FROM agreement_installments ai
           JOIN agreements ag ON ag.id = ai.agreement_id AND ag.status = 'ACTIVE'
           WHERE ai.status IN ('PENDING','OVERDUE')
-            AND ai.due_date >= ${from} AND ai.due_date <= ${to}
+            AND ai.due_date >= ${fromDay}::date AND ai.due_date <= ${toDay}::date
         ) src
         JOIN cases c ON c.id = src.case_id
         WHERE c.assigned_officer_id IS NOT NULL
@@ -139,7 +143,7 @@ export class PerformanceService {
           FROM agreement_installments ai
           JOIN agreements ag ON ag.id = ai.agreement_id AND ag.status = 'ACTIVE'
           WHERE ai.status IN ('PENDING','OVERDUE')
-            AND ai.due_date >= ${from} AND ai.due_date <= ${to}
+            AND ai.due_date >= ${fromDay}::date AND ai.due_date <= ${toDay}::date
         ) src
         JOIN cases c ON c.id = src.case_id
         WHERE c.secondary_officer_id IS NOT NULL
@@ -604,13 +608,17 @@ export class PerformanceService {
   }
 
   /**
-   * Every active officer of DLR with this month's collections and activities.
+   * Every active officer of DLR with the collections and activities of a period (default: this month).
    * Visible to everybody (company decision: officers compare themselves with the whole team).
    */
-  async teamMonth() {
+  async teamMonth(query: { from?: string; to?: string } = {}) {
+    // defaults to the current month; with from/to it covers those calendar days (both included)
     const { y, m } = this.kosovoMonth();
-    const from = new Date(Date.UTC(y, m, 1));
-    const to = new Date(Date.UTC(y, m + 1, 1)); // exclusive
+    const day = /^\d{4}-\d{2}-\d{2}$/;
+    const from = query.from && day.test(query.from) ? new Date(`${query.from}T00:00:00.000Z`) : new Date(Date.UTC(y, m, 1));
+    const to = query.to && day.test(query.to)
+      ? new Date(new Date(`${query.to}T00:00:00.000Z`).getTime() + 86_400_000)
+      : new Date(Date.UTC(y, m + 1, 1)); // exclusive
     const FULL = ['Janar','Shkurt','Mars','Prill','Maj','Qershor','Korrik','Gusht','Shtator','Tetor','Nëntor','Dhjetor'];
 
     const [officers, pay, act] = await Promise.all([

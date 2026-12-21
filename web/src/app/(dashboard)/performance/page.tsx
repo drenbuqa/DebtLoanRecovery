@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import useSWR from "swr";
+import { fmtDate } from "@/lib/date";
 import Topbar from "@/components/layout/Topbar";
 import { Table, Thead, Tbody, Th, Td, Tr } from "@/components/ui/Table";
 import { formatCurrency } from "@/lib/utils";
@@ -116,29 +117,6 @@ function ChartCard({
   );
 }
 
-// ── KPI card ──────────────────────────────────────────────────────────────────
-
-function KpiCard({ label, value, sub, loading }: { label: string; value: string; sub?: string; loading?: boolean }) {
-  return (
-    <div className="chart-rise bg-white rounded-2xl border border-gray-200/80 px-4 py-3.5"
-      style={{ boxShadow: "0 1px 2px rgba(16,24,40,0.04), 0 8px 22px -14px rgba(16,24,40,0.10)" }}>
-      {loading ? (
-        <>
-          <div className="h-2 bg-gray-100 animate-pulse rounded w-24 mb-2.5" />
-          <div className="h-6 bg-gray-100 animate-pulse rounded w-16 mb-1.5" />
-          <div className="h-2 bg-gray-100 animate-pulse rounded w-20" />
-        </>
-      ) : (
-        <>
-          <div className="text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide mb-1.5">{label}</div>
-          <div className="text-[19px] font-bold text-gray-900 tabular leading-none">{value}</div>
-          {sub && <div className="text-[11px] text-gray-400 mt-1.5">{sub}</div>}
-        </>
-      )}
-    </div>
-  );
-}
-
 // ── Officer Leaderboard ───────────────────────────────────────────────────────
 
 function Leaderboard({ officers, loading, maxRows = 7, forModal = false, roleOverride }: {
@@ -203,7 +181,7 @@ function Leaderboard({ officers, loading, maxRows = 7, forModal = false, roleOve
   const content = (
     <ChartCard
       title="Klasifikimi i Oficerëve"
-      subtitle={forModal ? `Të gjithë ${allRows.length} oficerët` : "Renditur sipas arkëtimeve mujore"}
+      subtitle={forModal ? `Të gjithë ${allRows.length} oficerët` : "Renditur sipas arkëtimeve në periudhë"}
       kpiValue={fmtShort(totalCollected)}
       kpiLabel="total i arkëtuar"
       onExpand={!forModal && hasMore ? () => setShowModal(true) : undefined}
@@ -745,57 +723,30 @@ function PerformancePageInner() {
   // Officers / managers can switch the 12-month charts between "mine" and the whole of DLR
   const canToggleScope = isOfficer || isManager;
   const [scope, setScope] = useState<"mine" | "all">("mine");
-  // Managers / admins: "this month" (the four charts) or the detailed analysis by period
-  const [tab, setTab] = useState<"month" | "period">("month");
   const [officeFilter, setOfficeFilter] = useState("");
 
-  // Detailed analysis (managers / admins): chosen period
-  const [datePreset, setDatePreset] = useState<DatePreset>("last_month");
-  const [dateFrom,   setDateFrom]   = useState(() => presetToRange("last_month").from);
-  const [dateTo,     setDateTo]     = useState(() => presetToRange("last_month").to);
+  // One period filter drives everything on the page, except the 12-month trends at the bottom.
+  const [datePreset, setDatePreset] = useState<DatePreset>("month");
+  const [dateFrom,   setDateFrom]   = useState(() => presetToRange("month").from);
+  const [dateTo,     setDateTo]     = useState(() => presetToRange("month").to);
+  const periodLabel = PERFORMANCE_PRESETS.find((p) => p.key === datePreset)?.label
+    ?? `${fmtDate(dateFrom)} – ${fmtDate(dateTo)}`;
 
-  // ── The four charts ──
-  const { data: team, isLoading: teamLoading } = useSWR("perf-team-month", () => perfApi.teamMonth(), { revalidateOnFocus: false });
-  const { data: series, isLoading: seriesLoading } = useSWR(
-    ["perf-series", canToggleScope ? scope : "-", isAdmin ? officeFilter : ""],
-    () => perfApi.monthlySeries({
-      scope: canToggleScope ? scope : undefined,
-      officeId: !canToggleScope && officeFilter ? officeFilter : undefined,
-    }),
-    { keepPreviousData: true, revalidateOnFocus: false },
-  );
-
-  const monthPoints = (key: "collected" | "payments") =>
-    (series?.months ?? []).map((m) => ({ key: m.key, label: m.label, fullLabel: m.fullLabel, value: m[key], isCurrent: m.isCurrent }));
-
-  const allTeam = team?.officers ?? [];
-  const officeLimit = isManager ? (scope === "mine" ? user?.officeId ?? undefined : undefined) : (!isOfficer && officeFilter ? officeFilter : undefined);
-  const teamOfficers = officeLimit ? allTeam.filter((o) => o.officeId === officeLimit) : allTeam;
-  const collectedRows = teamOfficers.map((o) => ({ id: o.id, name: o.fullName, office: o.office, value: o.collected, detail: `${o.payments} pagesa këtë muaj` }));
-  const activityRows  = teamOfficers.map((o) => ({
-    id: o.id, name: o.fullName, office: o.office, value: o.activities,
-    detail: `${o.calls} telefonata · ${o.visits} vizita/takime · ${o.other} të tjera`,
-  }));
-  const me = allTeam.find((o) => o.id === meId);
-  const rankByCollected = [...allTeam].sort((a, b) => b.collected - a.collected || a.fullName.localeCompare(b.fullName));
-  const myRank = me ? rankByCollected.findIndex((o) => o.id === me.id) + 1 : 0;
-  const teamTotals = teamOfficers.reduce((t, o) => ({ collected: t.collected + o.collected, payments: t.payments + o.payments, activities: t.activities + o.activities, withPay: t.withPay + (o.collected > 0 ? 1 : 0) }), { collected: 0, payments: 0, activities: 0, withPay: 0 });
-
-  const scopeLabels = isOfficer
-    ? [{ value: "mine" as const, label: "Të miat" }, { value: "all" as const, label: "Gjithë DLR" }]
-    : [{ value: "mine" as const, label: "Zyra ime" }, { value: "all" as const, label: "Gjithë DLR" }];
-  const scopeText = canToggleScope ? (scope === "mine" ? (isOfficer ? "klientët e mi" : "zyra ime") : "gjithë DLR") : (officeFilter ? "zyra e zgjedhur" : "gjithë DLR");
-  const scopeToggle = isOfficer ? <SegmentToggle value={scope} options={scopeLabels} onChange={setScope} /> : undefined;
-
-  // ── Detailed analysis data (managers / admins) ──
   const params = useMemo(() => {
     const p: any = { from: dateFrom, to: dateTo };
     if (!isOfficer && officeFilter) p.officeId = officeFilter;
     return p;
   }, [dateFrom, dateTo, officeFilter, isOfficer]);
 
+  // Officers: the whole team, so they can compare themselves
+  const { data: team, isLoading: teamLoading, mutate: mutateTeam } = useSWR(
+    isOfficer ? ["perf-team", dateFrom, dateTo] : null,
+    () => perfApi.teamMonth({ from: dateFrom, to: dateTo }),
+    { keepPreviousData: true },
+  );
+  // Managers / admins: detailed statistics per officer
   const { data: perfData, error, isLoading: loading, isValidating: refreshing, mutate } = useSWR(
-    !isOfficer && tab === "period" ? ["perf-officers", params] : null,
+    !isOfficer ? ["perf-officers", params] : null,
     async () => {
       const [officers, offices] = await Promise.all([
         perfApi.officers(params),
@@ -805,30 +756,58 @@ function PerformancePageInner() {
     },
     { keepPreviousData: true },
   );
-  const { data: breakdownData, isLoading: breakdownLoading } = useSWR(
-    !isOfficer && tab === "period" ? ["perf-breakdown", params] : null,
+  const { data: breakdownData, isLoading: breakdownLoading, mutate: mutateBreakdown } = useSWR(
+    !isOfficer ? ["perf-breakdown", params] : null,
     () => perfApi.activityBreakdown(params),
     { keepPreviousData: true },
   );
-  const { data: promiseData, isLoading: promiseLoading } = useSWR(
-    isOfficer || tab === "period" ? ["perf-promises", params] : null,
+  const { data: promiseData, isLoading: promiseLoading, mutate: mutatePromises } = useSWR(
+    ["perf-promises", params],
     () => perfApi.promiseFulfillment(params),
     { keepPreviousData: true },
   );
+  // 12-month trends
+  const { data: series, isLoading: seriesLoading, mutate: mutateSeries } = useSWR(
+    ["perf-series", canToggleScope ? scope : "-", isAdmin ? officeFilter : ""],
+    () => perfApi.monthlySeries({
+      scope: canToggleScope ? scope : undefined,
+      officeId: !canToggleScope && officeFilter ? officeFilter : undefined,
+    }),
+    { keepPreviousData: true, revalidateOnFocus: false },
+  );
+  const refresh = () => { mutate(); mutateTeam(); mutateBreakdown(); mutatePromises(); mutateSeries(); };
 
-  const { data: officeList } = useSWR(!isOfficer && !isManager ? "perf-offices" : null, () => officesApi.list(), { revalidateOnFocus: false });
+  const monthPoints = (key: "collected" | "payments") =>
+    (series?.months ?? []).map((m) => ({ key: m.key, label: m.label, fullLabel: m.fullLabel, value: m[key], isCurrent: m.isCurrent }));
+
+  // ── Officer view ──
+  const allTeam = team?.officers ?? [];
+  const collectedRows = allTeam.map((o) => ({ id: o.id, name: o.fullName, office: o.office, value: o.collected, detail: `${o.payments} pagesa` }));
+  const activityRows  = allTeam.map((o) => ({
+    id: o.id, name: o.fullName, office: o.office, value: o.activities,
+    detail: `${o.calls} telefonata · ${o.visits} vizita/takime · ${o.other} të tjera`,
+  }));
+  const me = allTeam.find((o) => o.id === meId);
+  const rankByCollected = [...allTeam].sort((a, b) => b.collected - a.collected || a.fullName.localeCompare(b.fullName));
+  const myRank = me ? rankByCollected.findIndex((o) => o.id === me.id) + 1 : 0;
+  const teamTotals = allTeam.reduce((t, o) => ({ collected: t.collected + o.collected, activities: t.activities + o.activities }), { collected: 0, activities: 0 });
+
+  const scopeLabels = isOfficer
+    ? [{ value: "mine" as const, label: "Të miat" }, { value: "all" as const, label: "Gjithë DLR" }]
+    : [{ value: "mine" as const, label: "Zyra ime" }, { value: "all" as const, label: "Gjithë DLR" }];
+  const scopeText = canToggleScope ? (scope === "mine" ? (isOfficer ? "klientët e mi" : "zyra ime") : "gjithë DLR") : (officeFilter ? "zyra e zgjedhur" : "gjithë DLR");
+  const scopeToggle = canToggleScope ? <SegmentToggle value={scope} options={scopeLabels} onChange={setScope} /> : undefined;
+
+  // ── Manager / admin view ──
+  const { data: officeList } = useSWR(isAdmin ? "perf-offices" : null, () => officesApi.list(), { revalidateOnFocus: false });
   const officers = perfData?.officers ?? [];
   const offices  = perfData?.offices  ?? officeList ?? [];
   const promiseRows = promiseData ?? [];
   const withRate = promiseRows.filter((r: any) => r.rate !== null);
-  const myPromise = promiseRows.find((r: any) => r.id === meId);
-  const avgRate = isOfficer
-    ? (myPromise?.rate ?? null)
-    : withRate.length > 0 ? withRate.reduce((s: number, r: any) => s + (r.rate ?? 0), 0) / withRate.length : null;
+  const avgRate = withRate.length > 0 ? withRate.reduce((s: number, r: any) => s + (r.rate ?? 0), 0) / withRate.length : null;
   const breakdownRows = breakdownData ?? [];
-  const totalActivitiesPeriod = officers.reduce((s: number, o: any) => s + (o["primary"]?.totalActivities ?? 0), 0);
-
-  const kpiLoading = teamLoading;
+  const totalCollected = officers.reduce((s: number, o: any) => s + (o["primary"]?.collectedAmount ?? 0), 0);
+  const totalActivities = breakdownRows.reduce((s: number, r: any) => s + (r.total ?? 0), 0);
 
   return (
     <div className="flex flex-col">
@@ -836,144 +815,87 @@ function PerformancePageInner() {
         title="Performanca"
         subtitle={isOfficer ? "Rezultatet tuaja dhe krahasimi me ekipin" : "Statistikat e ekipit dhe oficerëve"}
         help={[
-          { title: "Çfarë tregon kjo faqe?", body: isOfficer ? "Rezultatet tuaja të këtij muaji dhe krahasimi me kolegët: sa keni arkëtuar, sa pagesa kanë hyrë dhe sa aktivitete keni bërë." : "Pasqyrë e plotë e performancës: arkëtimet dhe pagesat e 12 muajve të fundit, krahasimi i oficerëve këtë muaj, dhe më poshtë analiza e detajuar sipas periudhës." },
-          { title: "Si t'i lexoj grafikët?", body: "Çdo shtyllë është një muaj ose një oficer. Shtylla më e errët është muaji aktual ose ju. Kaloni miun mbi një shtyllë për të parë shumën e saktë. Shkronjat 'Ju' tregojnë rreshtin tuaj." },
+          { title: "Çfarë tregon kjo faqe?", body: isOfficer ? "Rezultatet tuaja për periudhën e zgjedhur dhe krahasimi me kolegët: sa keni arkëtuar, sa pagesa kanë hyrë dhe sa aktivitete keni bërë." : "Performanca e oficerëve dhe zyrave për periudhën e zgjedhur. Në fund shihen trendet e 12 muajve të fundit." },
+          { title: "Si funksionon periudha?", body: "Filtri 'Periudha' lart ndryshon gjithçka në faqe, përveç grafikëve '12 muajt e fundit' në fund, të cilët tregojnë gjithmonë historinë." },
           { title: "Kush merr kredi për një arkëtim?", body: "Arkëtimi llogaritet për oficerin kryesor të klientit — pavarësisht kush e ka regjistruar pagesën." },
         ]}
       />
 
       <div className="p-4 md:p-6 space-y-5">
 
-        {/* ── Managers / admins: this month ↔ detailed analysis; manager: own office ↔ all of DLR; admin: office ── */}
-        {!isOfficer && (
-          <div className="flex items-center gap-3 flex-wrap">
-            <SegmentToggle value={tab} onChange={setTab}
-              options={[{ value: "month", label: "Ky muaj" }, { value: "period", label: "Analizë sipas periudhës" }]} />
-            {tab === "month" && isManager && (
-              <SegmentToggle value={scope} onChange={setScope}
-                options={[{ value: "mine", label: "Zyra ime" }, { value: "all", label: "Gjithë DLR" }]} />
-            )}
-            {!isManager && (
-              <div className="w-44 md:w-52">
-                <Select label="Zyra" value={officeFilter} onChange={setOfficeFilter} placeholder="Të gjitha zyrat" clearable
-                  options={offices.map((o: any) => ({ value: o.id, label: o.name }))} />
-              </div>
-            )}
+        {/* ── Filters ── */}
+        <div className="flex items-center gap-3 flex-wrap">
+          {isAdmin && (
+            <div className="w-44 md:w-52">
+              <Select label="Zyra" value={officeFilter} onChange={setOfficeFilter} placeholder="Të gjitha zyrat" clearable
+                options={offices.map((o: any) => ({ value: o.id, label: o.name }))} />
+            </div>
+          )}
+          <DatePresetPicker
+            label="Periudha"
+            value={datePreset}
+            presets={PERFORMANCE_PRESETS}
+            customRange={datePreset === "custom" ? { from: dateFrom, to: dateTo } : undefined}
+            onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); }}
+          />
+          <button onClick={refresh} className="p-1.5 text-gray-400 hover:text-gray-600 transition-colors shrink-0 ml-auto" title="Rifresko">
+            <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+          </button>
+        </div>
+
+        {error && (
+          <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-[13px] text-red-700">
+            {error?.message ?? String(error)}
           </div>
         )}
 
-        {(isOfficer || tab === "month") && (
+        {isOfficer ? (
           <>
-        {/* ── KPI tiles ── */}
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-          {isOfficer ? (
-            <>
-              <KpiTile label="Arkëtuar këtë muaj" value={me?.collected ?? 0} format={fmtEuroCompact} sub={team?.month} icon={<Banknote size={18} />} tone="emerald" loading={kpiLoading} delay={0} />
-              <KpiTile label="Pagesa këtë muaj" value={me?.payments ?? 0} sub="pagesa të regjistruara" icon={<CreditCard size={18} />} tone="violet" loading={kpiLoading} delay={60} />
-              <KpiTile label="Aktivitete këtë muaj" value={me?.activities ?? 0} sub={`${me?.calls ?? 0} telefonata · ${me?.visits ?? 0} vizita/takime`} icon={<Activity size={18} />} tone="violet" loading={kpiLoading} delay={120} />
-              <KpiTile label="Renditja juaj" value={myRank > 0 ? `#${myRank} nga ${allTeam.length}` : "—"} sub="sipas arkëtimeve këtë muaj" icon={<Trophy size={18} />} tone="amber" loading={kpiLoading} delay={180} />
-            </>
-          ) : (
-            <>
-              <KpiTile label="Arkëtuar këtë muaj" value={teamTotals.collected} format={fmtEuroCompact} sub={`${team?.month ?? ""} · ${officeLimit ? (isManager ? "zyra ime" : "zyra e zgjedhur") : "gjithë DLR"}`} icon={<Banknote size={18} />} tone="emerald" loading={kpiLoading} delay={0} />
-              <KpiTile label="Pagesa këtë muaj" value={teamTotals.payments} sub={officeLimit ? (isManager ? "zyra ime" : "zyra e zgjedhur") : "gjithë DLR"} icon={<CreditCard size={18} />} tone="violet" loading={kpiLoading} delay={60} />
-              <KpiTile label="Aktivitete këtë muaj" value={teamTotals.activities} sub="telefonata, vizita, takime, SMS, letra" icon={<Activity size={18} />} tone="violet" loading={kpiLoading} delay={120} />
-              <KpiTile label="Oficerë me arkëtime" value={teamTotals.withPay} format={(v) => `${Math.round(v)} nga ${teamOfficers.length}`} sub="këtë muaj" icon={<Users size={18} />} tone="amber" loading={kpiLoading} delay={180} />
-            </>
-          )}
-        </div>
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+              <KpiTile label="Arkëtuar" value={me?.collected ?? 0} format={fmtEuroCompact} sub={periodLabel} icon={<Banknote size={18} />} tone="emerald" loading={teamLoading} delay={0} />
+              <KpiTile label="Pagesa" value={me?.payments ?? 0} sub={periodLabel} icon={<CreditCard size={18} />} tone="violet" loading={teamLoading} delay={60} />
+              <KpiTile label="Aktivitete" value={me?.activities ?? 0} sub={`${me?.calls ?? 0} telefonata · ${me?.visits ?? 0} vizita/takime`} icon={<Activity size={18} />} tone="violet" loading={teamLoading} delay={120} />
+              <KpiTile label="Renditja juaj" value={myRank > 0 ? `#${myRank} nga ${allTeam.length}` : "—"} sub="sipas arkëtimeve" icon={<Trophy size={18} />} tone="amber" loading={teamLoading} delay={180} />
+            </div>
 
-        {/* ── Charts 1 + 2: the last 12 months ── */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          <PremiumCard
-            title="Arkëtimet — 12 muajt e fundit"
-            subtitle={`Shuma e arkëtuar çdo muaj · ${scopeText}`}
-            icon={<Banknote size={18} />}
-            info="Çdo shtyllë është shuma e pagesave të arkëtuara në atë muaj. Shtylla e errët është muaji aktual (ende në vazhdim). Vija e ndërprerë është mesatarja mujore."
-            actions={scopeToggle}
-            right={<HeaderStat value={fmtEuroCompact(series?.totals.collected ?? 0)} label="gjithsej 12 muaj" tone="emerald" />}
-            delay={240}
-          >
-            <MonthlyBarChart data={monthPoints("collected")} kind="money" tone="emerald" loading={seriesLoading} valueLabel="arkëtuar" />
-          </PremiumCard>
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              <PremiumCard
+                title="Arkëtimet sipas oficerit"
+                subtitle={myRank > 0 ? `${periodLabel} · ju jeni #${myRank} nga ${allTeam.length}` : periodLabel}
+                icon={<Trophy size={18} />}
+                info="Sa ka arkëtuar secili oficer në periudhën e zgjedhur nga klientët e vet. Rreshti 'Ju' është i juaji."
+                right={<HeaderStat value={fmtEuroCompact(teamTotals.collected)} label="gjithë ekipi" tone="emerald" />}
+                delay={240}
+              >
+                <OfficerBarChart rows={collectedRows} meId={meId} kind="money" tone="emerald" loading={teamLoading} valueLabel="arkëtuar" />
+              </PremiumCard>
 
-          <PremiumCard
-            title="Numri i pagesave — 12 muajt e fundit"
-            subtitle={`Sa pagesa kanë hyrë çdo muaj · ${scopeText}`}
-            icon={<CreditCard size={18} />}
-            info="Çdo shtyllë tregon sa pagesa janë regjistruar në atë muaj, pavarësisht shumës. Shtylla e errët është muaji aktual."
-            actions={scopeToggle}
-            right={<HeaderStat value={fmtInt(series?.totals.payments ?? 0)} label="pagesa gjithsej" tone="violet" />}
-            delay={300}
-          >
-            <MonthlyBarChart data={monthPoints("payments")} kind="count" tone="violet" loading={seriesLoading} valueLabel="pagesa" />
-          </PremiumCard>
-        </div>
+              <PremiumCard
+                title="Aktivitetet sipas oficerit"
+                subtitle={`${periodLabel} · telefonata, vizita, takime, SMS, letra`}
+                icon={<Activity size={18} />}
+                info="Sa aktivitete ka regjistruar secili oficer në periudhën e zgjedhur. Nuk numërohen shënimet e thjeshta dhe pagesat."
+                right={<HeaderStat value={fmtInt(teamTotals.activities)} label="gjithë ekipi" tone="violet" />}
+                delay={300}
+              >
+                <OfficerBarChart rows={activityRows} meId={meId} kind="count" tone="violet" loading={teamLoading} valueLabel="aktivitete" />
+              </PremiumCard>
+            </div>
 
-        {/* ── Charts 3 + 4: every officer of DLR this month ── */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          <PremiumCard
-            title={`Arkëtimet sipas oficerit — ${team?.month ?? "muaji aktual"}`}
-            subtitle={isOfficer && myRank > 0 ? `Ju jeni #${myRank} nga ${allTeam.length} oficerë` : officeLimit ? (isManager ? "Oficerët e zyrës suaj" : "Oficerët e zyrës së zgjedhur") : "Të gjithë oficerët e DLR"}
-            icon={<Trophy size={18} />}
-            info="Sa ka arkëtuar secili oficer këtë muaj nga klientët e vet. Rreshti 'Ju' është i juaji. Renditja është nga më i larti te më i ulëti."
-            right={<HeaderStat value={fmtEuroCompact(teamTotals.collected)} label={officeLimit ? "zyra" : "gjithë ekipi"} tone="emerald" />}
-            delay={360}
-          >
-            <OfficerBarChart rows={collectedRows} meId={meId} kind="money" tone="emerald" loading={teamLoading} valueLabel="arkëtuar" />
-          </PremiumCard>
-
-          <PremiumCard
-            title={`Aktivitetet sipas oficerit — ${team?.month ?? "muaji aktual"}`}
-            subtitle={officeLimit ? (isManager ? "Oficerët e zyrës suaj · telefonata, vizita, takime, SMS, letra" : "Oficerët e zyrës së zgjedhur · telefonata, vizita, takime, SMS, letra") : "Telefonata, vizita, takime, SMS, letra dhe veprime juridike"}
-            icon={<Activity size={18} />}
-            info="Sa aktivitete ka regjistruar secili oficer këtë muaj. Nuk numërohen shënimet e thjeshta dhe pagesat. Kaloni miun mbi një shtyllë për ndarjen sipas llojit."
-            right={<HeaderStat value={fmtInt(teamTotals.activities)} label={officeLimit ? "zyra" : "gjithë ekipi"} tone="violet" />}
-            delay={420}
-          >
-            <OfficerBarChart rows={activityRows} meId={meId} kind="count" tone="violet" loading={teamLoading} valueLabel="aktivitete" />
-          </PremiumCard>
-        </div>
-
+            <PromiseFulfillmentChart data={promiseRows} loading={promiseLoading} />
           </>
-        )}
-
-        {/* ── Detailed analysis by period (managers / admins) ── */}
-        {!isOfficer && tab === "period" && (
+        ) : (
           <>
-            <div className="flex items-center gap-3 flex-wrap">
-              <div className="flex items-center gap-2 mr-2">
-                <BarChart3 size={16} className="text-brand-600" />
-                <h2 className="text-[14px] font-semibold text-gray-900">Analizë e detajuar sipas periudhës</h2>
-              </div>
-              <DatePresetPicker
-                label="Periudha"
-                value={datePreset}
-                presets={PERFORMANCE_PRESETS}
-                customRange={datePreset === "custom" ? { from: dateFrom, to: dateTo } : undefined}
-                onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); }}
-              />
-              <button onClick={() => mutate()} className="p-1.5 text-gray-400 hover:text-gray-600 transition-colors shrink-0 ml-auto" title="Rifresko">
-                <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
-              </button>
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+              <KpiTile label="Arkëtuar" value={totalCollected} format={fmtEuroCompact} sub={periodLabel} icon={<Banknote size={18} />} tone="emerald" loading={loading} delay={0} />
+              <KpiTile label="Aktivitete" value={totalActivities} sub={periodLabel} icon={<Activity size={18} />} tone="violet" loading={breakdownLoading} delay={60} />
+              <KpiTile label="Premtime të realizuara" value={avgRate !== null ? `${avgRate.toFixed(0)}%` : "—"} sub={`${withRate.length} oficerë me premtime`} icon={<Trophy size={18} />} tone="amber" loading={promiseLoading} delay={120} />
+              <KpiTile label="Oficerë" value={officers.length} sub={isManager ? "zyra ime" : officeFilter ? "zyra e zgjedhur" : "gjithë DLR"} icon={<Users size={18} />} tone="violet" loading={loading} delay={180} />
             </div>
 
-            {error && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-[13px] text-red-700">
-                {error?.message ?? String(error)}
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-              <KpiCard label="I Mbledhur" value={loading ? "—" : fmtShort(officers.reduce((s: number, o: any) => s + (o["primary"]?.collectedAmount ?? 0), 0))} sub="në periudhën e zgjedhur" loading={loading} />
-              <KpiCard label="Aktivitete Totale" value={loading ? "—" : totalActivitiesPeriod.toLocaleString()} sub="në periudhën e zgjedhur" loading={loading} />
-              <KpiCard label="Premtime Realizuar" value={promiseLoading ? "—" : avgRate !== null ? `${avgRate.toFixed(0)}%` : "—"} sub={`${withRate.length} oficerë me premtime`} loading={promiseLoading} />
-              <KpiCard label="Oficerë" value={loading ? "—" : officers.length.toString()} sub="në periudhën e zgjedhur" loading={loading} />
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
               <Leaderboard officers={officers} loading={loading} />
-              <ActivityBreakdownChart data={breakdownRows} loading={breakdownLoading} totalActivities={totalActivitiesPeriod} />
+              <ActivityBreakdownChart data={breakdownRows} loading={breakdownLoading} totalActivities={totalActivities} />
             </div>
 
             <PromiseFulfillmentChart data={promiseRows} loading={promiseLoading} />
@@ -992,12 +914,42 @@ function PerformancePageInner() {
                 if (byOffice[key]) { byOffice[key].kept += r.kept ?? 0; byOffice[key].due += r.due ?? 0; }
               }
               const officeRows = Object.values(byOffice).sort((a, b) => b.collected - a.collected);
-              return <OfficePerformanceChart rows={officeRows} loading={loading} dateFrom={dateFrom} dateTo={dateTo} />;
+              return <OfficePerformanceChart rows={officeRows} loading={loading} dateFrom={fmtDate(dateFrom)} dateTo={fmtDate(dateTo)} />;
             })()}
 
             {loading ? <TableSkeleton /> : <OfficerTable officers={officers} />}
           </>
         )}
+
+        {/* ── 12-month trends: history, so they ignore the period filter ── */}
+        <div className="flex items-center gap-2 pt-2">
+          <BarChart3 size={16} className="text-brand-600" />
+          <h2 className="text-[14px] font-semibold text-gray-900">12 muajt e fundit</h2>
+          <span className="text-[12px] text-gray-400">nuk ndryshojnë me periudhën</span>
+        </div>
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+          <PremiumCard
+            title="Arkëtimet"
+            subtitle={`Shuma e arkëtuar çdo muaj · ${scopeText}`}
+            icon={<Banknote size={18} />}
+            info="Çdo shtyllë është shuma e pagesave të arkëtuara në atë muaj. Shtylla e errët është muaji aktual (ende në vazhdim). Vija e ndërprerë është mesatarja mujore."
+            actions={scopeToggle}
+            right={<HeaderStat value={fmtEuroCompact(series?.totals.collected ?? 0)} label="gjithsej 12 muaj" tone="emerald" />}
+          >
+            <MonthlyBarChart data={monthPoints("collected")} kind="money" tone="emerald" loading={seriesLoading} valueLabel="arkëtuar" />
+          </PremiumCard>
+
+          <PremiumCard
+            title="Numri i pagesave"
+            subtitle={`Sa pagesa kanë hyrë çdo muaj · ${scopeText}`}
+            icon={<CreditCard size={18} />}
+            info="Çdo shtyllë tregon sa pagesa janë regjistruar në atë muaj, pavarësisht shumës. Shtylla e errët është muaji aktual."
+            actions={scopeToggle}
+            right={<HeaderStat value={fmtInt(series?.totals.payments ?? 0)} label="pagesa gjithsej" tone="violet" />}
+          >
+            <MonthlyBarChart data={monthPoints("payments")} kind="count" tone="violet" loading={seriesLoading} valueLabel="pagesa" />
+          </PremiumCard>
+        </div>
       </div>
     </div>
   );

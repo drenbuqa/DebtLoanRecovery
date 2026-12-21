@@ -301,7 +301,7 @@ export const performance = {
     return req<{ scope: string; months: { key: string; label: string; year: number; fullLabel: string; collected: number; payments: number; isCurrent: boolean }[]; totals: { collected: number; payments: number } }>(`/performance/monthly-series${qs ? `?${qs}` : ''}`);
   },
   /** Every officer of DLR with this month's collections and activities. */
-  teamMonth: () => req<{ month: string; officers: { id: string; fullName: string; office: string | null; officeId: string | null; collected: number; payments: number; activities: number; calls: number; visits: number; other: number }[] }>('/performance/team-month'),
+  teamMonth: (params?: { from: string; to: string }) => req<{ month: string; officers: { id: string; fullName: string; office: string | null; officeId: string | null; collected: number; payments: number; activities: number; calls: number; visits: number; other: number }[] }>(`/performance/team-month${params ? `?from=${params.from}&to=${params.to}` : ''}`),
   /** Clients whose follow-up / promise / late / failed date has passed. */
   overdueMonitor: (params?: { officeId?: string }) => {
     const qs = params?.officeId ? `?officeId=${params.officeId}` : '';

@@ -65,10 +65,10 @@ export class PerformanceController {
     return this.svc.monthlySeries({ officerId, officeId, months: q.months ? +q.months : 12 });
   }
 
-  /** Every officer of DLR with this month's collections and activities (visible to everybody). */
+  /** Every officer of DLR with collections and activities for a period, default this month (visible to everybody). */
   @Get('team-month')
-  teamMonth() {
-    return this.svc.teamMonth();
+  teamMonth(@Query() q: any) {
+    return this.svc.teamMonth({ from: q.from, to: q.to });
   }
 
   /** Clients whose follow-up / promise / late / failed date has passed — scoped to the user. */
