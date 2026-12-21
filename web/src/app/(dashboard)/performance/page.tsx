@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from "react";
 import useSWR from "swr";
 import { fmtDate } from "@/lib/date";
+import { previousPeriod, percentChange } from "@/lib/previous-period";
 import Topbar from "@/components/layout/Topbar";
 import { Table, Thead, Tbody, Th, Td, Tr } from "@/components/ui/Table";
 import { formatCurrency } from "@/lib/utils";
@@ -14,7 +15,7 @@ import { Select } from "@/components/ui/Select";
 import { DatePresetPicker, DatePreset, presetToRange, PERFORMANCE_PRESETS } from "@/components/ui/DatePresetPicker";
 import { ChartCard as PremiumCard, HeaderStat, KpiTile, SegmentToggle, fmtEuroCompact, fmtInt, useMounted } from "@/components/charts/kit";
 import { MonthlyBarChart, OfficerBarChart } from "@/components/charts/premium";
-import { Activity, BarChart3, Banknote, CreditCard, Trophy, Users } from "lucide-react";
+import { Activity, Banknote, CheckCircle2, CreditCard, Trophy } from "lucide-react";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -391,14 +392,20 @@ function ActivityBreakdownChart({ data, loading, totalActivities, maxRows = 10, 
 
 // ── Promise fulfillment (stacked bars) ────────────────────────────────────────
 
-function PromiseFulfillmentChart({ data, loading, maxRows = 10, forModal = false }: {
+function PromiseFulfillmentChart({ data, loading, maxRows = 8, forModal = false }: {
   data: { id: string; fullName: string; office: any; made: number; kept: number; missed: number; due: number; rate: number | null }[];
   loading: boolean; maxRows?: number; forModal?: boolean;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const [tooltip, setTooltip] = useState<{ x: number; y: number; name: string; kept: number; missed: number; made: number; rate: number } | null>(null);
   const [showModal, setShowModal] = useState(false);
-  const sorted = [...data].sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1));
+  // Rank by the share kept, weighted by how many promises it rests on: 37 of 39 ranks above 2 of 2.
+  // (Each officer is treated as if they also had 5 promises at the team's average.)
+  const sumKept = data.reduce((s, r) => s + r.kept, 0);
+  const sumDue = data.reduce((s, r) => s + r.due, 0);
+  const teamRate = sumDue > 0 ? sumKept / sumDue : 0;
+  const score = (r: { kept: number; due: number }) => (r.due > 0 ? (r.kept + 5 * teamRate) / (r.due + 5) : -1);
+  const sorted = [...data].sort((a, b) => score(b) - score(a) || b.due - a.due);
   const rows = maxRows === Infinity ? sorted : sorted.slice(0, maxRows);
   const totalKept = sorted.reduce((s, r) => s + r.kept, 0);
   const totalMade = sorted.reduce((s, r) => s + r.made, 0);
@@ -431,7 +438,7 @@ function PromiseFulfillmentChart({ data, loading, maxRows = 10, forModal = false
   const content = (
     <ChartCard
       title="Realizimi i Premtimeve"
-      subtitle={forModal ? `Të gjithë ${data.length} oficerët` : "E gjelbra = mbajtur në kohë · e kuqja = e prishur"}
+      subtitle={forModal ? `Të gjithë ${data.length} oficerët` : "E gjelbra = mbajtur · e kuqja = e prishur · renditja merr parasysh numrin e premtimeve"}
       kpiValue={`${totalKept} nga ${totalMade}`}
       kpiLabel="premtime të mbajtura"
       onExpand={!forModal && hasMore ? () => setShowModal(true) : undefined}
@@ -738,6 +745,15 @@ function PerformancePageInner() {
     return p;
   }, [dateFrom, dateTo, officeFilter, isOfficer]);
 
+  // The same numbers for the period before, for the "▲ 12%" on the cards
+  const prev = previousPeriod(datePreset, dateFrom, dateTo);
+  const prevParams = { ...params, from: prev.from, to: prev.to };
+  const { data: prevTeam } = useSWR(isOfficer ? ["perf-team", prev.from, prev.to] : null, () => perfApi.teamMonth(prev));
+  const { data: prevOfficers } = useSWR(!isOfficer ? ["perf-officers-prev", prevParams] : null, () => perfApi.officers(prevParams));
+  const { data: prevBreakdown } = useSWR(!isOfficer ? ["perf-breakdown", prevParams] : null, () => perfApi.activityBreakdown(prevParams));
+  const { data: prevPromises } = useSWR(["perf-promises", prevParams], () => perfApi.promiseFulfillment(prevParams));
+  const [trend, setTrend] = useState<"collected" | "payments">("collected");
+
   // Officers: the whole team, so they can compare themselves
   const { data: team, isLoading: teamLoading, mutate: mutateTeam } = useSWR(
     isOfficer ? ["perf-team", dateFrom, dateTo] : null,
@@ -803,11 +819,42 @@ function PerformancePageInner() {
   const officers = perfData?.officers ?? [];
   const offices  = perfData?.offices  ?? officeList ?? [];
   const promiseRows = promiseData ?? [];
-  const withRate = promiseRows.filter((r: any) => r.rate !== null);
-  const avgRate = withRate.length > 0 ? withRate.reduce((s: number, r: any) => s + (r.rate ?? 0), 0) / withRate.length : null;
+  const keptRate = (rows: any[]) => {
+    const due = rows.reduce((s: number, r: any) => s + r.due, 0);
+    return due > 0 ? Math.round((rows.reduce((s: number, r: any) => s + r.kept, 0) / due) * 100) : null;
+  };
+  const rate = keptRate(promiseRows);
+  const prevRate = keptRate(prevPromises ?? []);
+  const rateDelta = { value: rate !== null && prevRate !== null ? rate - prevRate : null, unit: "pikë" as const };
+  const promiseCounts = `${promiseRows.reduce((s: number, r: any) => s + r.kept, 0)} nga ${promiseRows.reduce((s: number, r: any) => s + r.due, 0)} që kanë skaduar`;
   const breakdownRows = breakdownData ?? [];
   const totalCollected = officers.reduce((s: number, o: any) => s + (o["primary"]?.collectedAmount ?? 0), 0);
   const totalActivities = breakdownRows.reduce((s: number, r: any) => s + (r.total ?? 0), 0);
+  const sumPrimary = (rows: any[], key: string) => rows.reduce((s: number, o: any) => s + (o.primary?.[key] ?? 0), 0);
+  const totalPayments = sumPrimary(officers, "paymentCount");
+  const delta = (now: number, before: number | undefined) => ({ value: before === undefined ? null : percentChange(now, before) });
+  const prevMe = prevTeam?.officers.find((o) => o.id === meId);
+
+  const trendCard = (
+    <PremiumCard
+      title={trend === "collected" ? "Arkëtimet — 12 muajt e fundit" : "Numri i pagesave — 12 muajt e fundit"}
+      subtitle={`Nuk ndryshon me periudhën · ${scopeText}`}
+      icon={trend === "collected" ? <Banknote size={18} /> : <CreditCard size={18} />}
+      info="Çdo shtyllë është një muaj. Shtylla e errët është muaji aktual (ende në vazhdim). Vija e ndërprerë është mesatarja mujore."
+      actions={
+        <div className="flex items-center gap-2 flex-wrap">
+          <SegmentToggle value={trend} onChange={setTrend} options={[{ value: "collected", label: "€" }, { value: "payments", label: "Nr. pagesave" }]} />
+          {scopeToggle}
+        </div>
+      }
+      right={trend === "collected"
+        ? <HeaderStat value={fmtEuroCompact(series?.totals.collected ?? 0)} label="gjithsej 12 muaj" tone="emerald" />
+        : <HeaderStat value={fmtInt(series?.totals.payments ?? 0)} label="pagesa gjithsej" tone="violet" />}
+    >
+      <MonthlyBarChart key={trend} data={monthPoints(trend)} kind={trend === "collected" ? "money" : "count"}
+        tone={trend === "collected" ? "emerald" : "violet"} loading={seriesLoading} valueLabel={trend === "collected" ? "arkëtuar" : "pagesa"} />
+    </PremiumCard>
+  );
 
   return (
     <div className="flex flex-col">
@@ -852,9 +899,9 @@ function PerformancePageInner() {
         {isOfficer ? (
           <>
             <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-              <KpiTile label="Arkëtuar" value={me?.collected ?? 0} format={fmtEuroCompact} sub={periodLabel} icon={<Banknote size={18} />} tone="emerald" loading={teamLoading} delay={0} />
-              <KpiTile label="Pagesa" value={me?.payments ?? 0} sub={periodLabel} icon={<CreditCard size={18} />} tone="violet" loading={teamLoading} delay={60} />
-              <KpiTile label="Aktivitete" value={me?.activities ?? 0} sub={`${me?.calls ?? 0} telefonata · ${me?.visits ?? 0} vizita/takime`} icon={<Activity size={18} />} tone="violet" loading={teamLoading} delay={120} />
+              <KpiTile label="Arkëtuar" value={me?.collected ?? 0} format={fmtEuroCompact} sub={`${me?.payments ?? 0} pagesa · ${periodLabel}`} delta={delta(me?.collected ?? 0, prevMe?.collected)} icon={<Banknote size={18} />} tone="emerald" loading={teamLoading} delay={0} />
+              <KpiTile label="Aktivitete" value={me?.activities ?? 0} sub={`${me?.calls ?? 0} telefonata · ${me?.visits ?? 0} vizita/takime`} delta={delta(me?.activities ?? 0, prevMe?.activities)} icon={<Activity size={18} />} tone="violet" loading={teamLoading} delay={60} />
+              <KpiTile label="Premtime të mbajtura" value={rate !== null ? `${rate}%` : "—"} sub={promiseCounts} delta={rateDelta} icon={<CheckCircle2 size={18} />} tone="violet" loading={promiseLoading} delay={120} />
               <KpiTile label="Renditja juaj" value={myRank > 0 ? `#${myRank} nga ${allTeam.length}` : "—"} sub="sipas arkëtimeve" icon={<Trophy size={18} />} tone="amber" loading={teamLoading} delay={180} />
             </div>
 
@@ -882,25 +929,20 @@ function PerformancePageInner() {
               </PremiumCard>
             </div>
 
-            <PromiseFulfillmentChart data={promiseRows} loading={promiseLoading} />
+            {trendCard}
           </>
         ) : (
           <>
             <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-              <KpiTile label="Arkëtuar" value={totalCollected} format={fmtEuroCompact} sub={periodLabel} icon={<Banknote size={18} />} tone="emerald" loading={loading} delay={0} />
-              <KpiTile label="Aktivitete" value={totalActivities} sub={periodLabel} icon={<Activity size={18} />} tone="violet" loading={breakdownLoading} delay={60} />
-              <KpiTile label="Premtime të realizuara" value={avgRate !== null ? `${avgRate.toFixed(0)}%` : "—"} sub={`${withRate.length} oficerë me premtime`} icon={<Trophy size={18} />} tone="amber" loading={promiseLoading} delay={120} />
-              <KpiTile label="Oficerë" value={officers.length} sub={isManager ? "zyra ime" : officeFilter ? "zyra e zgjedhur" : "gjithë DLR"} icon={<Users size={18} />} tone="violet" loading={loading} delay={180} />
+              <KpiTile label="Arkëtuar" value={totalCollected} format={fmtEuroCompact} sub={periodLabel} delta={delta(totalCollected, prevOfficers && sumPrimary(prevOfficers, "collectedAmount"))} icon={<Banknote size={18} />} tone="emerald" loading={loading} delay={0} />
+              <KpiTile label="Pagesa" value={totalPayments} sub={periodLabel} delta={delta(totalPayments, prevOfficers && sumPrimary(prevOfficers, "paymentCount"))} icon={<CreditCard size={18} />} tone="violet" loading={loading} delay={60} />
+              <KpiTile label="Aktivitete" value={totalActivities} sub={periodLabel} delta={delta(totalActivities, prevBreakdown?.reduce((s: number, r: any) => s + (r.total ?? 0), 0))} icon={<Activity size={18} />} tone="violet" loading={breakdownLoading} delay={120} />
+              <KpiTile label="Premtime të mbajtura" value={rate !== null ? `${rate}%` : "—"} sub={promiseCounts} delta={rateDelta} icon={<CheckCircle2 size={18} />} tone="amber" loading={promiseLoading} delay={180} />
             </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-              <Leaderboard officers={officers} loading={loading} />
-              <ActivityBreakdownChart data={breakdownRows} loading={breakdownLoading} totalActivities={totalActivities} />
-            </div>
+            {trendCard}
 
-            <PromiseFulfillmentChart data={promiseRows} loading={promiseLoading} />
-
-            {(() => {
+            {isAdmin && !officeFilter && (() => {
               const byOffice: Record<string, { name: string; officers: number; collected: number; calls: number; kept: number; due: number }> = {};
               for (const o of officers) {
                 const key = o.office?.name ?? "—";
@@ -917,39 +959,17 @@ function PerformancePageInner() {
               return <OfficePerformanceChart rows={officeRows} loading={loading} dateFrom={fmtDate(dateFrom)} dateTo={fmtDate(dateTo)} />;
             })()}
 
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              <Leaderboard officers={officers} loading={loading} />
+              <ActivityBreakdownChart data={breakdownRows} loading={breakdownLoading} totalActivities={totalActivities} />
+            </div>
+
+            <PromiseFulfillmentChart data={promiseRows} loading={promiseLoading} />
+
             {loading ? <TableSkeleton /> : <OfficerTable officers={officers} />}
           </>
         )}
 
-        {/* ── 12-month trends: history, so they ignore the period filter ── */}
-        <div className="flex items-center gap-2 pt-2">
-          <BarChart3 size={16} className="text-brand-600" />
-          <h2 className="text-[14px] font-semibold text-gray-900">12 muajt e fundit</h2>
-          <span className="text-[12px] text-gray-400">nuk ndryshojnë me periudhën</span>
-        </div>
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          <PremiumCard
-            title="Arkëtimet"
-            subtitle={`Shuma e arkëtuar çdo muaj · ${scopeText}`}
-            icon={<Banknote size={18} />}
-            info="Çdo shtyllë është shuma e pagesave të arkëtuara në atë muaj. Shtylla e errët është muaji aktual (ende në vazhdim). Vija e ndërprerë është mesatarja mujore."
-            actions={scopeToggle}
-            right={<HeaderStat value={fmtEuroCompact(series?.totals.collected ?? 0)} label="gjithsej 12 muaj" tone="emerald" />}
-          >
-            <MonthlyBarChart data={monthPoints("collected")} kind="money" tone="emerald" loading={seriesLoading} valueLabel="arkëtuar" />
-          </PremiumCard>
-
-          <PremiumCard
-            title="Numri i pagesave"
-            subtitle={`Sa pagesa kanë hyrë çdo muaj · ${scopeText}`}
-            icon={<CreditCard size={18} />}
-            info="Çdo shtyllë tregon sa pagesa janë regjistruar në atë muaj, pavarësisht shumës. Shtylla e errët është muaji aktual."
-            actions={scopeToggle}
-            right={<HeaderStat value={fmtInt(series?.totals.payments ?? 0)} label="pagesa gjithsej" tone="violet" />}
-          >
-            <MonthlyBarChart data={monthPoints("payments")} kind="count" tone="violet" loading={seriesLoading} valueLabel="pagesa" />
-          </PremiumCard>
-        </div>
       </div>
     </div>
   );

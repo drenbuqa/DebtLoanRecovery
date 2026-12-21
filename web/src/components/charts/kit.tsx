@@ -201,9 +201,11 @@ export function EmptyChart({ text = "Nuk ka të dhëna për këtë periudhë", h
 
 // ── KPI tile ────────────────────────────────────────────────────────────────
 
-export function KpiTile({ label, value, format, sub, icon, tone = "violet", loading, delay = 0, href, onClick }: {
+export function KpiTile({ label, value, format, sub, icon, tone = "violet", loading, delay = 0, href, onClick, delta }: {
   label: string; value: number | string; format?: (v: number) => string; sub?: string;
   icon?: React.ReactNode; tone?: Tone; loading?: boolean; delay?: number; href?: string; onClick?: () => void;
+  /** change against the previous period; `unit` "%" for amounts, "pikë" for percentages */
+  delta?: { value: number | null; unit?: "%" | "pikë" };
 }) {
   const t = TONES[tone];
   const body = (
@@ -223,6 +225,14 @@ export function KpiTile({ label, value, format, sub, icon, tone = "violet", load
               {typeof value === "number" ? <AnimatedNumber value={value} format={format} /> : value}
             </div>
             {sub && <div className="text-[11.5px] text-gray-400 mt-2 leading-snug">{sub}</div>}
+            {delta && delta.value !== null && (
+              <div className="text-[11px] mt-1 leading-snug" title="Krahasuar me periudhën paraprake">
+                <span className={`font-semibold ${delta.value > 0 ? "text-emerald-600" : delta.value < 0 ? "text-rose-600" : "text-gray-400"}`}>
+                  {delta.value > 0 ? "▲" : delta.value < 0 ? "▼" : "="} {Math.abs(delta.value)}{delta.unit === "pikë" ? " pikë" : "%"}
+                </span>
+                <span className="text-gray-400"> ndaj periudhës paraprake</span>
+              </div>
+            )}
           </div>
           {icon && <div className={`w-9 h-9 rounded-xl ${t.bg} ${t.text} flex items-center justify-center shrink-0`}>{icon}</div>}
         </div>
