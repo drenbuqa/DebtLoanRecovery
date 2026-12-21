@@ -56,7 +56,7 @@ const nav: NavGroup[] = [
     label: "HR",
     items: [
       { href: "/leave",    label: "Pushimet",  icon: CalendarDays, permission: "page:leave" },
-      { href: "/hr",       label: "Manualet",  icon: BookOpen,     permission: "page:hr" },
+      { href: "/hr",       label: "Udhëzime",  icon: BookOpen,     permission: "page:hr" },
     ],
   },
   {

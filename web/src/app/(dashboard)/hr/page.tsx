@@ -244,7 +244,7 @@ export default function HrPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       <Topbar
-        title="Manualet & Rregulloret"
+        title="Udhëzime"
         subtitle="Dokumentet e brendshme të kompanisë për stafin"
         help={[
           { title: "Çfarë gjenden këtu?", body: "Manualet dhe rregulloret e brendshme të DLR — dokumentet që stafi duhet të njohë dhe t'i ndjekë gjatë punës. Kliko 'Hap' tek çdo dokument për ta lexuar drejtpërdrejt." },

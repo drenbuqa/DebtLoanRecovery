@@ -1,4 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { ACTIVE_PROMISE_FILTER, currentPromise, promiseBucket } from '../promises/promise-logic';
+import { kosovoToday } from '../common/case-scope';
 import { PrismaService } from '../prisma/prisma.service';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const PDFDocument = require('pdfkit') as typeof import('pdfkit');
@@ -150,7 +152,7 @@ export class ReportsService {
   // ─── Portfolio Summary PDF ───────────────────────────────────────────────────
 
   async portfolioPdf(query: { officeId?: string; officerId?: string; status?: string }, res: Response) {
-    const where: any = { deletedAt: null };
+    const where: any = { archivedAt: null };
     if (query.officerId) {
       where.assignedOfficerId = query.officerId;
     } else if (query.officeId) {
@@ -316,7 +318,7 @@ export class ReportsService {
   // ─── Case Status Excel ───────────────────────────────────────────────────────
 
   async caseStatusXlsx(query: { officerId?: string; officeId?: string; dateFrom?: string; dateTo?: string }, res: Response) {
-    const where: any = { deletedAt: null };
+    const where: any = { archivedAt: null };
     if (query.officerId) {
       where.assignedOfficerId = query.officerId;
     } else if (query.officeId) {
@@ -1115,10 +1117,9 @@ export class ReportsService {
   // ─── Overdue Clients Excel ───────────────────────────────────────────────────
 
   async overdueClientsXlsx(query: { officerId?: string; officeId?: string }, res: Response) {
-    const kosovoDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Belgrade' }).format(new Date());
-    const today = new Date(kosovoDateStr + 'T00:00:00.000Z');
+    const today = kosovoToday();
 
-    const where: any = { deletedAt: null, status: { in: ['ACTIVE', 'LEGAL', 'SUSPENDED'] } };
+    const where: any = { archivedAt: null, status: { in: ['ACTIVE', 'LEGAL', 'SUSPENDED'] } };
     if (query.officerId) {
       where.assignedOfficerId = query.officerId;
     } else if (query.officeId) {
@@ -1126,15 +1127,15 @@ export class ReportsService {
       if (!where.AND) where.AND = [];
       where.AND.push(caseFilter);
     }
-    // Only cases with overdue promises or overdue installments
+    // Candidates: clients with a current promise, or unpaid installments, that is already past its date.
+    // The exact "late" test below uses the same rule as the Vonesat / Dështimet tabs.
     where.OR = [
-      { promises: { some: { status: 'PENDING', promiseDate: { lt: today } } } },
+      { promises: { some: { ...ACTIVE_PROMISE_FILTER, promiseDate: { lt: today } } } },
       { agreements: { some: { status: { in: ['ACTIVE', 'BROKEN'] }, installments: { some: { status: { in: ['PENDING', 'OVERDUE'] }, dueDate: { lt: today } } } } } },
     ];
 
-    const cases = await this.prisma.case.findMany({
+    const found = await this.prisma.case.findMany({
       where,
-      orderBy: [{ priorityScore: 'desc' }, { updatedAt: 'desc' }],
       include: {
         loan: {
           include: {
@@ -1158,9 +1159,21 @@ export class ReportsService {
         assignedOfficer: { select: { id: true, fullName: true } },
         secondaryOfficer: { select: { id: true, fullName: true } },
         office: { select: { code: true, name: true } },
-        promises: { where: { status: 'PENDING', promiseDate: { lt: today } }, orderBy: { promiseDate: 'asc' }, take: 1 },
+        promises: { where: ACTIVE_PROMISE_FILTER, orderBy: [{ createdAt: 'desc' }, { promiseDate: 'desc' }], take: 1 },
+        agreements: {
+          where: { status: { in: ['ACTIVE', 'BROKEN'] } },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { installments: { where: { status: { in: ['PENDING', 'OVERDUE'] } }, orderBy: { dueDate: 'asc' }, take: 2, select: { dueDate: true, amount: true, status: true } } },
+        },
       },
     });
+
+    // keep only the clients that are really late, most late first
+    const cases = found
+      .map((c: any) => ({ c, cp: currentPromise(c.promises?.[0], c.agreements?.[0]?.installments ?? [], today) }))
+      .filter((x) => x.cp && (promiseBucket(x.cp.promiseDate, today).isLate1to30 || promiseBucket(x.cp.promiseDate, today).isLate31plus))
+      .sort((a, b) => new Date(a.cp!.promiseDate).getTime() - new Date(b.cp!.promiseDate).getTime());
 
     const headers = [
       'personal_id', 'full_name',
@@ -1169,7 +1182,7 @@ export class ReportsService {
       'assigned_officer', 'secondary_officer',
       'original_loan_amount', 'current_outstanding_balance',
       'last_payment_date',
-      'oldest_overdue_promise_date', 'oldest_overdue_promise_amount',
+      'promise_date', 'promise_amount', 'days_late',
       'office_code',
       '1. guarantor_personal_id', '1. guarantor_first_last_name', '1. guarantor_phone',
       '2. guarantor_personal_id', '2. guarantor_first_last_name', '2. guarantor_phone',
@@ -1179,16 +1192,16 @@ export class ReportsService {
 
     const d = (v: Date | string | null | undefined) => v ? new Date(v).toISOString().slice(0, 10) : '';
 
-    const rows = cases.map((c) => {
+    const rows = cases.map(({ c, cp }) => {
       const b = c.loan.borrower;
       const phones = b.phones ?? [];
       const parties = c.loan.relatedParties ?? [];
-      const guarantors = parties.filter((p) => p.role === 'GUARANTOR');
-      const coBorrower = parties.find((p) => p.role === 'CO_BORROWER');
+      const guarantors = parties.filter((p: any) => p.role === 'GUARANTOR');
+      const coBorrower = parties.find((p: any) => p.role === 'CO_BORROWER');
       const g1 = guarantors[0]?.person;
       const g2 = guarantors[1]?.person;
       const co = coBorrower?.person;
-      const oldestPromise = (c as any).promises?.[0];
+      const daysLate = Math.round((today.getTime() - new Date(cp!.promiseDate).getTime()) / 86400000);
 
       return [
         b.personalId ?? '',
@@ -1204,8 +1217,9 @@ export class ReportsService {
         Number(c.loan.originalLoanAmount ?? 0),
         Number(c.loan.currentOutstandingBalance ?? 0),
         d(c.loan.lastPaymentDate),
-        oldestPromise ? d(oldestPromise.promiseDate) : '',
-        oldestPromise ? Number(oldestPromise.promisedAmount) : '',
+        d(cp!.promiseDate),
+        Number(cp!.promisedAmount),
+        daysLate,
         (c.office as any)?.code ?? '',
         g1?.personalId ?? '',
         g1?.fullName ?? '',
@@ -1246,7 +1260,7 @@ export class ReportsService {
 
     if (query.status) where.status = query.status;
 
-    const caseWhere: any = { deletedAt: null };
+    const caseWhere: any = { archivedAt: null };
     if (query.officerId) {
       caseWhere.OR = [
         { assignedOfficerId: query.officerId },

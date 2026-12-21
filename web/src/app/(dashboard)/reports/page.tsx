@@ -65,15 +65,15 @@ const REPORTS = [
     name: "Klientët në Vonesë",
     desc: "Klientët me premtime ose këste të vonuara, me të dhëna të plota kontakti",
     icon: AlertCircle,
-    columns: ["NID", "Emri Mbiemri", "Tel 1", "Tel 2", "Adresa", "Qyteti", "Nr. Kredisë", "Institucioni", "Borxhi Aktual", "Zyrtari 1", "Zyrtari 2", "Data Premtimit", "Shuma Premtuar", "Garant 1 Emri", "Garant 1 Tel", "Garant 2 Emri", "Garant 2 Tel", "Ref. Klient", "Statusi", "Faza", "Kategoria"],
-    info: "Eksporton klientët me premtime të vonuara ose këste të papaguara — me detaje të plota kontakti, garantorët dhe informacionin e kredisë. Oficeri shikon vetëm klientët e tij/saj.",
+    columns: ["NID", "Emri Mbiemri", "Tel 1", "Tel 2", "Adresa", "Qyteti", "Nr. Kredisë", "Institucioni", "Borxhi Aktual", "Zyrtari 1", "Zyrtari 2", "Data Premtimit", "Shuma Premtuar", "Ditë Vonesë", "Garant 1 Emri", "Garant 1 Tel", "Garant 2 Emri", "Garant 2 Tel", "Ref. Klient", "Statusi"],
+    info: "Eksporton klientët që janë në Vonesa (1–30 ditë) ose Dështime (mbi 30 ditë) — të njëjtët klientë si në faqen 'Klientët' — me ditët e vonesës, kontaktet, garantorët dhe kredinë. Oficeri shikon vetëm klientët e tij/saj; manageri shikon zyrën e tij/saj; admini shikon të gjithë.",
   },
   {
     code: "PROMISES",
     name: "Raporti i Premtimeve",
     desc: "Të gjitha premtimet e pagesës me statusin, shumën dhe të dhënat e klientit",
     icon: Handshake,
-    columns: ["Data Premtimit", "Shuma Premtuar", "Valuta", "Statusi", "Shuma Realizuar", "Data Realizimit", "Shënime", "Krijuar nga", "Data Krijimit", "NID", "Emri Mbiemri", "Tel 1", "Tel 2", "Adresa", "Qyteti", "Nr. Kredisë", "Institucioni", "Zyrtari 1", "Zyrtari 2", "Shuma Origjinale", "Borxhi Aktual", "Data Pagesës së Fundit", "Faza", "Kodi Zyrës", "Garant 1 NID", "Garant 1 Emri", "Garant 1 Tel", "Garant 2 NID", "Garant 2 Emri", "Garant 2 Tel", "Ko-huamarrësi NID", "Ko-huamarrësi Emri", "Ko-huamarrësi Tel", "Ref. Klient", "Statusi Rastit"],
+    columns: ["Data Premtimit", "Shuma Premtuar", "Statusi", "Shuma Realizuar", "Data Realizimit", "Shënime", "Krijuar nga", "Data Krijimit", "NID", "Emri Mbiemri", "Tel 1", "Tel 2", "Adresa", "Qyteti", "Nr. Kredisë", "Institucioni", "Zyrtari 1", "Zyrtari 2", "Shuma Origjinale", "Borxhi Aktual", "Data Pagesës së Fundit", "Faza", "Kodi Zyrës", "Garant 1 NID", "Garant 1 Emri", "Garant 1 Tel", "Garant 2 NID", "Garant 2 Emri", "Garant 2 Tel", "Ko-huamarrësi NID", "Ko-huamarrësi Emri", "Ko-huamarrësi Tel", "Ref. Klient", "Statusi Rastit"],
     info: "Eksporton të gjitha premtimet e pagesës me detajet e premtimit (data, shuma, statusi, realizimi) dhe të dhënat e plota të klientit dhe kredisë. Oficeri shikon vetëm premtimet e klientëve të tij/saj; manageri shikon zyrën e tij/saj; admini shikon të gjitha.",
   },
 ];
