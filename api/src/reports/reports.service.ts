@@ -892,7 +892,7 @@ export class ReportsService {
 
     const headers = [
       // Legal proceeding-specific
-      'proceeding_reference', 'legal_status', 'court', 'legal_case_number',
+      'proceeding_reference', 'legal_status', 'court', 'legal_case_number', 'legal_case_number_p',
       'hearing_date', 'initiation_date', 'next_hearing_date',
       'judgment_date', 'judgment_amount',
       'notes',
@@ -928,6 +928,7 @@ export class ReportsService {
         lp.status,
         lp.court ?? '',
         lp.legalCaseNumber ?? '',
+        lp.legalCaseNumberP ?? '',
         d(lp.hearingDate),
         d(lp.initiationDate),
         d(lp.nextHearingDate),

@@ -96,6 +96,7 @@ Portfolio import adds/updates cases; cases missing from the file are left alone.
 ## 11. Other areas
 - ❓ **Leave/HR**: annual leave accrues 1.5 days on the 1st of each month; balance above 9 days is cut on 1 June; Kosovo public holidays are excluded from working days; admin approves/rejects. Leave does not affect performance stats. (Accrual and cap read from code; the approval workflow not re-verified.)
 - ❓ **Legal (Juridike)**: proceedings with court, hearing dates, status INITIATED → IN_PROGRESS → JUDGMENT → ENFORCEMENT → CLOSED.
+- ✅ **Two case numbers** per proceeding (company request): **C.nr.** (court case number, `legal_case_number`, locked to the first proceeding's value when more proceedings are added to the same client) and **P.nr.** (enforcement agent / përmbarues number, `legal_case_number_p`, never locked, can be added or changed later in "Ndrysho Procedimin"). Both optional, both searchable, both shown in the list, the client's legal tab and the legal-cases Excel export (`legal_case_number_p` column).
 - ❓ **Reports**: PDF (case, portfolio), CSV (payments, activities), Excel (case status, collections, agreement status, overdue installments, legal cases, activity log, overdue clients, promises). Generated on the server.
 - ✅ **Security**: JWT + refresh cookie, optional TOTP MFA, login throttling, audit log of important actions, confidentiality acceptance per user.
 
@@ -117,7 +118,11 @@ One shared search (`api/src/common/case-search.ts`) is used by the top-bar searc
 - Upper/lower case and Albanian letters are ignored ("Perparim" finds "Përparim", "cerimi" finds "Çerimi").
 - Search runs on the **server over all rows** (not just the page loaded in the browser). It ignores the period filter.
 - Aktivitetet also matches words in the activity notes; Juridike also matches court and legal case number.
+- **Best match first** (while a search is typed; the clients list otherwise stays ordered by debt): 1) exact loan number / ID / DLR ref, 2) names (or loan numbers) that *start* with what was typed, 3) every word starts a word of the name, 4) words anywhere; inside each tier active clients before closed, then alphabetical.
+- Top-bar search: starts at 2 letters; ↑/↓ moves, Enter opens the highlighted (first = best) match, Esc closes; typed letters are highlighted; shows bank and personal ID to tell same-name clients apart; "Shiko të gjitha N rezultatet" opens the clients page with the same search. Out-of-date answers are ignored while typing fast.
 - Results show the **name and the bank loan number** (not the DLR reference). The DLR reference is still searchable, and still shown on the client's own page and in Excel exports.
+- **Finding a client is company-wide** (company request): any officer or manager who searches finds **every client in DLR**, not only their own — in the top bar, in the Klientët page on the "Të gjitha" tab, and in every "pick a client" box (register payment / activity / agreement / legal proceeding). Results show who handles the client (Zyrtari). Plain lists and work-queue tabs (Premtimet, Vonesat, Dështimet, Ndjekja, Sinjal 90+, Joaktive) stay limited to the user's own clients (officer) or office (manager); searching inside such a tab shows a hint to switch to "Të gjitha". Server rule: `GET /cases?search=…` without `view` ignores the officer/office limit (`cases.controller.ts`).
+- The record lists (Pagesat, Aktivitetet, Marrëveshjet, Juridike) still show only the user's own records (privacy of other officers' work). If a search finds none of the user's own records, the page still looks the client up in all of DLR and lists it with its officer, so the client can always be found (`ClientSearchFallback`).
 - Employee searches (users, monitoring) and dropdown searches are separate and unchanged.
 
 ## 14. Known unused leftovers (not removed on purpose)

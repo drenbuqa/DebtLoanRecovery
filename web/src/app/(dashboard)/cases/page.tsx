@@ -411,6 +411,15 @@ function CasesPageInner() {
     const t = setTimeout(() => { setSearch(searchInput); setPage(1); }, 300);
     return () => clearTimeout(t);
   }, [searchInput]);
+
+  // The top-bar search ("Shiko të gjitha rezultatet") links to /cases?search=…; when this page is already
+  // open the URL changes without remounting, so take the new search from the URL.
+  const urlSearch = searchParams.get("search") ?? "";
+  useEffect(() => {
+    setSearchInput(urlSearch);
+    setSearch(urlSearch);
+    setPage(1);
+  }, [urlSearch]);
   const [view, setView] = useState(searchParams.get("view") ?? "");
   const [status, setStatus] = useState(searchParams.get("status") ?? "");
   const [stage, setStage] = useState(searchParams.get("stage") ?? "");
@@ -438,11 +447,16 @@ function CasesPageInner() {
     return { dateFrom: from, dateTo: to, pickerValue: preset };
   }, [periodTouched, datePreset, pickedFrom, pickedTo, view]);
 
+  // FINDING a client is company-wide: a search on the "Të gjitha" tab covers every client in DLR, for every officer.
+  // Work-queue tabs (Premtimet, Vonesat …) stay limited to the user's own clients.
+  const companyWideSearch = !!search.trim() && !view;
+  const showScopeHint = (scopedToSelf || scopedToOffice) && !!search.trim() && !!view;
+
   const swrKey = useMemo(() => ['cases-list', {
     page, search, view, status, stage, dateFrom, dateTo,
-    officerId: scopedToSelf && user?.id ? user.id : undefined,
-    officeId: scopedToOffice && user?.officeId ? user.officeId : undefined,
-  }], [page, search, view, status, stage, dateFrom, dateTo, scopedToSelf, scopedToOffice, user?.id, user?.officeId]);
+    officerId: !companyWideSearch && scopedToSelf && user?.id ? user.id : undefined,
+    officeId: !companyWideSearch && scopedToOffice && user?.officeId ? user.officeId : undefined,
+  }], [page, search, view, status, stage, dateFrom, dateTo, companyWideSearch, scopedToSelf, scopedToOffice, user?.id, user?.officeId]);
 
   const { data: result, error, isLoading, isValidating, mutate } = useSWR(
     swrKey,
@@ -470,8 +484,8 @@ function CasesPageInner() {
         search: search || undefined, view: view || undefined, status: status || undefined,
         stage: stage || undefined,
         from: dateFrom || undefined, to: dateTo || undefined,
-        officerId: scopedToSelf && user?.id ? user.id : undefined,
-        officeId: scopedToOffice && user?.officeId ? user.officeId : undefined,
+        officerId: !companyWideSearch && scopedToSelf && user?.id ? user.id : undefined,
+        officeId: !companyWideSearch && scopedToOffice && user?.officeId ? user.officeId : undefined,
       };
       const allCases: any[] = [];
       let exportPage = 1;
@@ -541,8 +555,8 @@ function CasesPageInner() {
     <div className="flex flex-col">
       {showCreate && <CreateCaseModal onClose={() => setShowCreate(false)} onCreated={mutate} />}
       {deletingCaseId && <DeleteCaseModal caseId={deletingCaseId} onClose={() => setDeletingCaseId(null)} onDeleted={() => { setDeletingCaseId(null); mutate(); }} />}
-      <Topbar title="Klientët" subtitle={scopedToSelf ? `${meta.total.toLocaleString()} caktuara tek ju` : `${meta.total.toLocaleString()} gjithsej klient`} help={[
-        { title: "Si të gjeni një klient", body: `Shkruani emrin e debitorit, numrin personal ose referencën e rastit (p.sh. DLR-00123) në shiritin e kërkimit. Rezultatet shfaqen ndërsa shkruani. Mund të kombinoni kërkimin me filtrat e fazës dhe statusit.${scopedToSelf ? " Shihni vetëm klientët e caktuar tek ju." : " Mund të filtroni edhe sipas oficerit përgjegjës."}` },
+      <Topbar title="Klientët" subtitle={companyWideSearch ? `${meta.total.toLocaleString()} rezultate në të gjithë DLR` : scopedToSelf ? `${meta.total.toLocaleString()} caktuara tek ju` : `${meta.total.toLocaleString()} gjithsej klient`} help={[
+        { title: "Si të gjeni një klient", body: `Shkruani emrin e debitorit, numrin personal ose referencën e rastit (p.sh. DLR-00123) në shiritin e kërkimit. Rezultatet shfaqen ndërsa shkruani. Kërkimi te \"Të gjitha\" gjen çdo klient në DLR, edhe ata të zyrtarëve të tjerë. Mund ta kombinoni me filtrin e statusit.${scopedToSelf ? " Shihni vetëm klientët e caktuar tek ju." : " Mund të filtroni edhe sipas oficerit përgjegjës."}` },
         { title: "Si të hapni dhe punoni me një klient", body: "Klikoni mbi çdo rresht të listës për të hapur faqen e plotë të klientit. Atje do të gjeni të gjitha të dhënat, aktivitetet, pagesat, marrëveshjet dhe dokumentet. Nga faqja e klientit mund të regjistroni kontakte, pagesa dhe të ndryshoni statusin." },
         { title: "Statusi aktiv, juridik ose mbyllur", body: `Aktiv = rasti është në proces aktiv arkëtimi. Juridik = i kaluar departamentit ligjor. Mbyllur = zgjidhur (pagesa e plotë ose fshirje).${can("case:assign") ? " Mund të ndryshoni statusin dhe të caktoni oficerë nga faqja e klientit." : " Ndryshimi i statusit bëhet nga menaxheri ose administratori."}` },
         ...( can("case:create") ? [{ title: "Si të regjistroni një klient të ri", body: "Klikoni butonin 'Regjistro' në krye djathtas. Plotësoni emrin e debitorit, referencën, shumën e borxhit dhe ofcerin përgjegjës. Pas ruajtjes, klienti shfaqet menjëherë në listë." }] : [] ),
@@ -599,6 +613,12 @@ function CasesPageInner() {
               ]}
             />
           </div>
+
+          {showScopeHint && (
+            <div className="text-[12px] text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-1.5">
+              Në këtë shikim kërkimi shfaq vetëm klientët tuaj. Zgjidhni "Të gjitha" për të gjithë DLR.
+            </div>
+          )}
 
           {/* Count + refresh */}
           <div className="flex items-center justify-between px-0.5">
@@ -713,6 +733,12 @@ function CasesPageInner() {
             </button>
           </div>
         </div>
+
+        {showScopeHint && (
+          <div className="text-[12px] text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-1.5">
+            Në këtë shikim kërkimi shfaq vetëm klientët tuaj. Zgjidhni "Të gjitha" për të kërkuar në të gjithë DLR.
+          </div>
+        )}
 
         {/* Table */}
         <div className="flex-1 min-h-0 bg-white rounded-xl border border-gray-200 flex flex-col overflow-hidden" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.06)" }}>

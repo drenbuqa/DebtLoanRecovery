@@ -4,7 +4,7 @@ import { escapeLike, findCaseIdsBySearch } from '../common/case-search';
 
 const LP_SELECT = {
   id: true, caseId: true, proceedingRef: true, court: true,
-  legalCaseNumber: true, initiationDate: true,
+  legalCaseNumber: true, legalCaseNumberP: true, initiationDate: true,
   hearingDate: true, nextHearingDate: true, judgmentDate: true, judgmentAmount: true, status: true,
   notes: true, createdAt: true,
   case: {
@@ -51,6 +51,7 @@ export class LegalService {
         { caseId: { in: searchIds ?? [] } },
         { court: { contains: escapeLike(query.search.trim()), mode: 'insensitive' } },
         { legalCaseNumber: { contains: escapeLike(query.search.trim()), mode: 'insensitive' } },
+        { legalCaseNumberP: { contains: escapeLike(query.search.trim()), mode: 'insensitive' } },
       ]}];
     }
     // "initiated" view: INITIATED + IN_PROGRESS (active cases not yet in hearing phase)
@@ -101,7 +102,7 @@ export class LegalService {
     return this.prisma.legalProceeding.findFirst({
       where: { caseId },
       orderBy: { createdAt: 'asc' },
-      select: { legalCaseNumber: true, court: true, initiationDate: true },
+      select: { legalCaseNumber: true, legalCaseNumberP: true, court: true, initiationDate: true },
     });
   }
 
@@ -109,6 +110,7 @@ export class LegalService {
     caseId: string;
     court?: string;
     legalCaseNumber?: string;
+    legalCaseNumberP?: string;
     hearingDate: string;
     initiationDate: string;
     nextHearingDate?: string;
@@ -125,7 +127,8 @@ export class LegalService {
           caseId: dto.caseId,
           proceedingRef: ref,
           court: dto.court,
-          legalCaseNumber: dto.legalCaseNumber || undefined,
+          legalCaseNumber: dto.legalCaseNumber?.trim() || undefined,
+          legalCaseNumberP: dto.legalCaseNumberP?.trim() || undefined,
           hearingDate: new Date(dto.hearingDate),
           initiationDate: new Date(dto.initiationDate),
           nextHearingDate: dto.nextHearingDate ? new Date(dto.nextHearingDate) : undefined,
@@ -140,6 +143,7 @@ export class LegalService {
     status?: string;
     court?: string;
     legalCaseNumber?: string;
+    legalCaseNumberP?: string;
     hearingDate?: string;
     initiationDate?: string;
     nextHearingDate?: string;
@@ -152,7 +156,8 @@ export class LegalService {
       data: {
         ...(dto.status && { status: dto.status as any }),
         ...(dto.court !== undefined && { court: dto.court }),
-        ...(dto.legalCaseNumber !== undefined && { legalCaseNumber: dto.legalCaseNumber }),
+        ...(dto.legalCaseNumber !== undefined && { legalCaseNumber: dto.legalCaseNumber.trim() || null }),
+        ...(dto.legalCaseNumberP !== undefined && { legalCaseNumberP: dto.legalCaseNumberP.trim() || null }),
         ...(dto.hearingDate && { hearingDate: new Date(dto.hearingDate) }),
         ...(dto.initiationDate && { initiationDate: new Date(dto.initiationDate) }),
         ...(dto.nextHearingDate && { nextHearingDate: new Date(dto.nextHearingDate) }),

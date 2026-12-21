@@ -154,7 +154,7 @@ const CASE_DETAIL_EXTRA = {
     take: 5,
     select: {
       id: true, proceedingRef: true, status: true, court: true,
-      legalCaseNumber: true, initiationDate: true,
+      legalCaseNumber: true, legalCaseNumberP: true, initiationDate: true,
       hearingDate: true, nextHearingDate: true, judgmentDate: true, judgmentAmount: true, notes: true,
     },
   },
@@ -226,6 +226,30 @@ export class CasesService {
       }
     }
 
+    // Scope filters (officer / office / institution) — these also enforce the role-based data scoping
+    // that the controller sets (OFFICER → own clients, MANAGER → own office).
+    if (query.officeId) {
+      // Resolve officer IDs in this office so we can use a simple IN filter
+      // (avoids unreliable nested relation filter inside OR inside AND)
+      const officeOfficers = await this.prisma.user.findMany({
+        where: { officeId: query.officeId },
+        select: { id: true },
+      });
+      const officerIds = officeOfficers.map((u) => u.id);
+      if (!where.AND) where.AND = [];
+      if (officerIds.length > 0) {
+        where.AND.push({ OR: [
+          { officeId: query.officeId },
+          { assignedOfficerId: { in: officerIds } },
+          { secondaryOfficerId: { in: officerIds } },
+        ]});
+      } else {
+        where.AND.push({ officeId: query.officeId });
+      }
+    }
+    if (query.officerId) where.assignedOfficerId = query.officerId;
+    if (query.institutionId) where.loan = { institutionId: query.institutionId };
+
     // Use Kosovo's current date (UTC+2/CET) as the day boundary so comparisons
     // reflect the user's local date rather than the server's UTC date.
     const kosovoDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Belgrade' }).format(new Date());
@@ -273,25 +297,42 @@ export class CasesService {
     // Views that sort by promiseDate must fetch all rows so sorting is global across pages
     const needsPromiseSort = isPromiseView;
 
-    const [total, items] = await Promise.all([
-      this.prisma.case.count({ where }),
-      this.prisma.case.findMany({
-        where,
-        select: CASE_LIST_SELECT,
-        orderBy: (() => {
-          const byBalance = [
-            { loan: { currentOutstandingBalance: 'desc' as const } },
-            { updatedAt: 'desc' as const },
-          ];
-          if (query.view === 'ndjekja_radhes') {
-            return [{ nextActionDate: 'asc' as const }, { loan: { currentOutstandingBalance: 'desc' as const } }];
-          }
-          return byBalance;
-        })(),
-        // For promise-sorted views fetch all so we can sort globally before paginating
-        ...(needsPromiseSort ? {} : { skip, take: limit }),
-      }),
-    ]);
+    // While searching, results are in BEST-MATCH order (see common/case-search.ts) — except in the
+    // promise tabs and Ndjekja, which have their own date ordering.
+    const bestMatchOrder = !!searchIds && !needsPromiseSort && query.view !== 'ndjekja_radhes';
+
+    let total: number;
+    let items: any[];
+    if (bestMatchOrder) {
+      const matching = await this.prisma.case.findMany({ where, select: { id: true } });
+      const position = new Map(searchIds!.map((id, i) => [id, i]));
+      matching.sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
+      total = matching.length;
+      const pageIds = matching.slice(skip, skip + limit).map((m) => m.id);
+      const rows = await this.prisma.case.findMany({ where: { id: { in: pageIds } }, select: CASE_LIST_SELECT });
+      const byId = new Map(rows.map((r: any) => [r.id, r]));
+      items = pageIds.map((id) => byId.get(id)).filter(Boolean);
+    } else {
+      [total, items] = await Promise.all([
+        this.prisma.case.count({ where }),
+        this.prisma.case.findMany({
+          where,
+          select: CASE_LIST_SELECT,
+          orderBy: (() => {
+            const byBalance = [
+              { loan: { currentOutstandingBalance: 'desc' as const } },
+              { updatedAt: 'desc' as const },
+            ];
+            if (query.view === 'ndjekja_radhes') {
+              return [{ nextActionDate: 'asc' as const }, { loan: { currentOutstandingBalance: 'desc' as const } }];
+            }
+            return byBalance;
+          })(),
+          // For promise-sorted views fetch all so we can sort globally before paginating
+          ...(needsPromiseSort ? {} : { skip, take: limit }),
+        }),
+      ]);
+    }
 
     // One current promise/installment per case (see promises/promise-logic.ts)
     let data = items.map((c: any) => {

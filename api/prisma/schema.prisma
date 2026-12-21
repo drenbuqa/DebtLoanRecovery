@@ -422,7 +422,10 @@ model LegalProceeding {
   caseId           String                @map("case_id") @db.Uuid
   createdById      String?               @map("created_by_id") @db.Uuid
   proceedingRef    String                @unique @map("proceeding_ref") @db.VarChar(30)
+  // C.nr. — the court case number
   legalCaseNumber  String?               @map("legal_case_number") @db.VarChar(100)
+  // P.nr. — the enforcement (përmbarues) case number, usually added later
+  legalCaseNumberP String?               @map("legal_case_number_p") @db.VarChar(100)
   status           LegalProceedingStatus @default(INITIATED)
   court            String?               @db.VarChar(150)
   hearingDate      DateTime              @map("hearing_date") @db.Date

@@ -38,7 +38,13 @@ export class CasesController {
     @Query('to') to?: string,
   ) {
     const user = req.user;
-    if (user?.role === 'OFFICER') { officerId = user.id; officeId = undefined; }
+    // FINDING a client is company-wide: when someone searches (and is not inside a work-queue tab such as
+    // Premtimet/Vonesat), every officer and manager can find ANY client in DLR, not only their own.
+    // Work-queue tabs and plain lists stay limited to the user's own clients / office.
+    const companyWideSearch = !!search?.trim() && !view;
+    if (companyWideSearch && (user?.role === 'OFFICER' || user?.role === 'MANAGER')) {
+      officerId = undefined; officeId = undefined;
+    } else if (user?.role === 'OFFICER') { officerId = user.id; officeId = undefined; }
     else if (user?.role === 'MANAGER') { officeId = user.officeId ?? undefined; officerId = undefined; }
     return this.svc.findAll({
       page: page ? +page : undefined,

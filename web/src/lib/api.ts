@@ -213,7 +213,7 @@ export const legal = {
     return req<{ data: any[]; meta: any; stats: any }>(`/legal${qs ? `?${qs}` : ''}`);
   },
   get: (id: string) => req<any>(`/legal/${id}`),
-  getByCaseId: (caseId: string) => req<{ legalCaseNumber: string; court: string | null; initiationDate: string } | null>(`/legal/by-case/${caseId}`),
+  getByCaseId: (caseId: string) => req<{ legalCaseNumber: string; legalCaseNumberP: string | null; court: string | null; initiationDate: string } | null>(`/legal/by-case/${caseId}`),
   create: (data: any) => req('/legal', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: string, data: any) => req(`/legal/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
 };

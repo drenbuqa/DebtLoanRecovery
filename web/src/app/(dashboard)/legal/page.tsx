@@ -20,6 +20,7 @@ import { formatEnum } from "@/lib/utils";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
+import { ClientSearchFallback } from "@/components/ClientSearchFallback";
 
 const STATUS_LABELS: Record<string, string> = {
   INITIATED:   "Iniciuar",
@@ -59,6 +60,7 @@ function NewProceedingModal({ onClose, onCreated }: { onClose: () => void; onCre
   const [courtLocked, setCourtLocked] = useState(false);
   const [legalCaseNumber, setLegalCaseNumber] = useState("");
   const [legalCaseNumberLocked, setLegalCaseNumberLocked] = useState(false);
+  const [legalCaseNumberP, setLegalCaseNumberP] = useState("");
   const [hearingDate, setHearingDate] = useState("");
   const [initiationDate, setInitiationDate] = useState("");
   const [initiationDateLocked, setInitiationDateLocked] = useState(false);
@@ -89,6 +91,7 @@ function NewProceedingModal({ onClose, onCreated }: { onClose: () => void; onCre
       if (existing) {
         setLegalCaseNumber(existing.legalCaseNumber ?? "");
         setLegalCaseNumberLocked(true);
+        setLegalCaseNumberP(existing.legalCaseNumberP ?? ""); // P.nr. stays editable (it is often added later)
         setCourt(existing.court ?? "");
         setCourtLocked(!!existing.court);
         setInitiationDate(existing.initiationDate ? existing.initiationDate.slice(0, 10) : "");
@@ -121,6 +124,7 @@ function NewProceedingModal({ onClose, onCreated }: { onClose: () => void; onCre
         caseId: selectedCase.id,
         court: court.trim(),
         legalCaseNumber: legalCaseNumber.trim() || undefined,
+        legalCaseNumberP: legalCaseNumberP.trim() || undefined,
         hearingDate,
         initiationDate,
         nextHearingDate: nextHearing || undefined,
@@ -182,12 +186,18 @@ function NewProceedingModal({ onClose, onCreated }: { onClose: () => void; onCre
           </LF>
 
           <div className="grid grid-cols-2 gap-3">
-            <LF label="Numri i Lëndës">
+            <LF label="C.nr.">
               <input value={legalCaseNumber} onChange={(e) => { if (!legalCaseNumberLocked) setLegalCaseNumber(e.target.value); }}
                 placeholder="p.sh. C.nr.123/2026"
                 readOnly={legalCaseNumberLocked}
                 className={legalCaseNumberLocked ? `${inp(false)} bg-gray-50 text-gray-500 cursor-not-allowed` : inp(false)} />
             </LF>
+            <LF label="P.nr.">
+              <input value={legalCaseNumberP} onChange={(e) => setLegalCaseNumberP(e.target.value)}
+                placeholder="p.sh. P.nr.456/2026" className={inp(false)} />
+            </LF>
+          </div>
+          <div>
             <LF label="Gjykata/Përmbaruesi" required error={courtError}>
               <input value={court} onChange={(e) => { if (!courtLocked) { setCourt(e.target.value); touch("court"); } }}
                 placeholder="p.sh. Gjykata Themelore e Prishtinës"
@@ -261,6 +271,8 @@ export default function LegalPage() {
   const [editJudgmentDate, setEditJudgmentDate] = useState("");
   const [editJudgmentAmount, setEditJudgmentAmount] = useState("");
   const [editNotes, setEditNotes] = useState("");
+  const [editCnr, setEditCnr] = useState("");
+  const [editPnr, setEditPnr] = useState("");
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState("");
 
@@ -271,6 +283,8 @@ export default function LegalPage() {
     setEditJudgmentDate(lp.judgmentDate ? lp.judgmentDate.slice(0, 10) : "");
     setEditJudgmentAmount(lp.judgmentAmount != null ? String(lp.judgmentAmount) : "");
     setEditNotes(lp.notes ?? "");
+    setEditCnr(lp.legalCaseNumber ?? "");
+    setEditPnr(lp.legalCaseNumberP ?? "");
     setEditError("");
   }
 
@@ -283,6 +297,8 @@ export default function LegalPage() {
         judgmentDate: editJudgmentDate || undefined,
         judgmentAmount: editJudgmentAmount !== "" ? parseFloat(editJudgmentAmount) : undefined,
         notes: editNotes || undefined,
+        legalCaseNumber: editCnr,
+        legalCaseNumberP: editPnr,
       });
       setEditLp(null);
       mutate();
@@ -454,6 +470,7 @@ export default function LegalPage() {
               </div>
               <div>
                 <div className="text-[13px] font-semibold text-gray-700 mb-1">Nuk ka procedime gjyqësore</div>
+                {search && <ClientSearchFallback query={search} what="procedime" />}
                 <div className="text-[12px] text-gray-400 max-w-xs">Klientët e eskaluara në veprim gjyqësor do të shfaqen këtu.</div>
               </div>
             </div>
@@ -482,7 +499,8 @@ export default function LegalPage() {
                       <Tr key={lp.id} className="group" onClick={() => window.location.href = `/cases/${lp.case?.id}?tab=Legal`}>
                         <Td className="whitespace-nowrap">
                           <span className="font-mono text-[12px] text-brand-600">{lp.case?.loan?.loanNumber ?? "—"}</span>
-                          {lp.legalCaseNumber && <div className="text-[11px] text-gray-400 mt-0.5 font-mono">{lp.legalCaseNumber}</div>}
+                          {lp.legalCaseNumber && <div className="text-[11px] text-gray-400 mt-0.5 font-mono">C.nr. {lp.legalCaseNumber.replace(/^c\.?\s*nr\.?\s*/i, "")}</div>}
+                          {lp.legalCaseNumberP && <div className="text-[11px] text-gray-400 mt-0.5 font-mono">P.nr. {lp.legalCaseNumberP.replace(/^p\.?\s*nr\.?\s*/i, "")}</div>}
                         </Td>
                         <Td className="max-w-[200px]">
                           <div className="font-medium text-gray-900 truncate" title={lp.case?.loan?.borrower?.fullName ?? ""}>
@@ -552,6 +570,18 @@ export default function LegalPage() {
           <ModalHeader title="Ndrysho Procedimin" subtitle={`${editLp.case?.loan?.loanNumber ?? ""} · ${editLp.case?.loan?.borrower ? `${editLp.case.loan.borrower.fullName}` : ""}`} onClose={() => setEditLp(null)} />
           <ModalBody className="space-y-4">
             {editError && <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-[13px] text-red-700">{editError}</div>}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">C.nr.</label>
+                <input value={editCnr} onChange={(e) => setEditCnr(e.target.value)} placeholder="p.sh. C.nr.123/2026"
+                  className="w-full px-3 py-2 text-[13px] border border-gray-200 rounded-lg focus:outline-none focus:border-brand-400" />
+              </div>
+              <div>
+                <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">P.nr.</label>
+                <input value={editPnr} onChange={(e) => setEditPnr(e.target.value)} placeholder="p.sh. P.nr.456/2026"
+                  className="w-full px-3 py-2 text-[13px] border border-gray-200 rounded-lg focus:outline-none focus:border-brand-400" />
+              </div>
+            </div>
             <div>
               <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Statusi</label>
               <Select value={editStatus} onChange={setEditStatus} placeholder="Pa ndryshim" clearable

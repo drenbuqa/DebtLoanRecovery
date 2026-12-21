@@ -19,6 +19,7 @@ import { DatePicker } from "@/components/ui/DatePicker";
 import { DatePresetPicker, DatePreset, presetToRange } from "@/components/ui/DatePresetPicker";
 import { MobileFilterSheet } from "@/components/ui/MobileFilterSheet";
 import { useIsMobile } from "@/lib/useIsMobile";
+import { ClientSearchFallback } from "@/components/ClientSearchFallback";
 
 function AddPaymentModal({ officerId, onClose, onSuccess }: { officerId?: string; onClose: () => void; onSuccess: () => void }) {
   const [caseQuery, setCaseQuery] = useState("");
@@ -476,6 +477,7 @@ export default function PaymentsPage() {
               <div className="bg-white rounded-2xl border border-gray-200 flex flex-col items-center justify-center py-16 gap-4">
                 <CreditCard size={22} className="text-gray-400" />
                 <div className="text-[13px] font-semibold text-gray-700">Nuk u gjetën pagesa</div>
+                {search && <ClientSearchFallback query={search} what="pagesa" />}
               </div>
             ) : (
               <div className={`transition-opacity duration-150 ${paging ? "opacity-50 pointer-events-none" : ""}`}>
@@ -538,6 +540,7 @@ export default function PaymentsPage() {
                 </div>
                 <div>
                   <div className="text-[13px] font-semibold text-gray-700 mb-1">Nuk u gjetën pagesa</div>
+                  {search && <ClientSearchFallback query={search} what="pagesa" />}
                   <div className="text-[12px] text-gray-400 max-w-xs">
                     {dateFrom || dateTo ? "Provoni të ndryshoni intervalin e datave." : "Pagesat e regjistruara ndaj klientëve do të shfaqen këtu."}
                   </div>

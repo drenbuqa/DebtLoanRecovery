@@ -647,7 +647,7 @@ export default function CaseDetailPage() {
   const [deletingPayment, setDeletingPayment] = useState(false);
   const [showAgreement, setShowAgreement] = useState(false);
   const [showAddLegal, setShowAddLegal] = useState(false);
-  const [legalForm, setLegalForm] = useState({ court: "", legalCaseNumber: "", initiationDate: "", hearingDate: "", nextHearingDate: "", notes: "" });
+  const [legalForm, setLegalForm] = useState({ court: "", legalCaseNumber: "", legalCaseNumberP: "", initiationDate: "", hearingDate: "", nextHearingDate: "", notes: "" });
   const [legalSaving, setLegalSaving] = useState(false);
   const [legalError, setLegalError] = useState("");
   const [showStatusUpdate, setShowStatusUpdate] = useState(false);
@@ -777,13 +777,14 @@ export default function CaseDetailPage() {
         caseId,
         court: legalForm.court.trim(),
         legalCaseNumber: legalForm.legalCaseNumber.trim() || undefined,
+        legalCaseNumberP: legalForm.legalCaseNumberP.trim() || undefined,
         initiationDate: legalForm.initiationDate,
         hearingDate: legalForm.hearingDate,
         nextHearingDate: legalForm.nextHearingDate || undefined,
         notes: legalForm.notes.trim() || undefined,
       });
       setShowAddLegal(false);
-      setLegalForm({ court: "", legalCaseNumber: "", initiationDate: "", hearingDate: "", nextHearingDate: "", notes: "" });
+      setLegalForm({ court: "", legalCaseNumber: "", legalCaseNumberP: "", initiationDate: "", hearingDate: "", nextHearingDate: "", notes: "" });
       loadCase();
       toast("Procedimi juridik u regjistrua");
     } catch (e: any) { setLegalError(e.message); }
@@ -1565,9 +1566,13 @@ export default function CaseDetailPage() {
                         <input value={legalForm.court} onChange={(e) => setLegalForm((f) => ({ ...f, court: e.target.value }))} placeholder="p.sh. Gjykata Themelore Prishtinë" className={inp(!legalForm.court.trim() && legalError ? true : false)} />
                       </div>
                       <div>
-                        <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Numri i Lëndës</label>
-                        <input value={legalForm.legalCaseNumber} onChange={(e) => setLegalForm((f) => ({ ...f, legalCaseNumber: e.target.value }))} placeholder="Opsionale" className={inp()} />
+                        <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">C.nr.</label>
+                        <input value={legalForm.legalCaseNumber} onChange={(e) => setLegalForm((f) => ({ ...f, legalCaseNumber: e.target.value }))} placeholder="p.sh. C.nr.123/2026 (opsionale)" className={inp()} />
                       </div>
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">P.nr.</label>
+                      <input value={legalForm.legalCaseNumberP} onChange={(e) => setLegalForm((f) => ({ ...f, legalCaseNumberP: e.target.value }))} placeholder="p.sh. P.nr.456/2026 (opsionale)" className={inp()} />
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
@@ -1620,7 +1625,8 @@ export default function CaseDetailPage() {
                   </div>
                   <div className="px-5 py-4 grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
                     {[
-                      { label: "Numri i Lëndës", val: p.legalCaseNumber ?? "—" },
+                      { label: "C.nr.", val: p.legalCaseNumber || "—" },
+                      { label: "P.nr.", val: p.legalCaseNumberP || "—" },
                       { label: "Data e Inicimit", val: p.initiationDate ? new Date(p.initiationDate).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—" },
                       { label: "Data e Seancës", val: p.hearingDate ? new Date(p.hearingDate).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—" },
                       { label: "Seanca Tjetër", val: p.nextHearingDate ? new Date(p.nextHearingDate).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—" },

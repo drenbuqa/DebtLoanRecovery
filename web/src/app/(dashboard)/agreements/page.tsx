@@ -18,6 +18,7 @@ import { DatePresetPicker, DatePreset, presetToRange, TREND_PRESETS } from "@/co
 import { DatePicker } from "@/components/ui/DatePicker";
 import { useFormErrors } from "@/lib/form";
 import { useToast } from "@/components/ui/Toast";
+import { ClientSearchFallback } from "@/components/ClientSearchFallback";
 
 const STATUS_LABELS: Record<string, string> = {
   ACTIVE:    "Aktive",
@@ -344,6 +345,7 @@ export default function AgreementsPage() {
               </div>
               <div>
                 <div className="text-[13px] font-semibold text-gray-700 mb-1">Nuk u gjetën marrëveshje</div>
+                {search && <ClientSearchFallback query={search} what="marrëveshje" />}
                 <div className="text-[12px] text-gray-400 max-w-xs">Marrëveshjet e ripagimit të krijuara për klientët do të shfaqen këtu.</div>
               </div>
             </div>

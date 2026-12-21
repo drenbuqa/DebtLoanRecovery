@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { downloadExcel } from "@/lib/exportExcel";
 import { Pagination } from "@/components/ui/Pagination";
+import { ClientSearchFallback } from "@/components/ClientSearchFallback";
 
 // ── Activity type metadata ────────────────────────────────────────────────────
 const TYPE_META: Record<string, { icon: any; label: string; color: string; bg: string }> = {
@@ -248,10 +249,8 @@ export default function ActivitiesPage() {
     const timer = setTimeout(async () => {
       setCaseSearching(true);
       try {
-        const params: any = { search: caseQuery.trim(), limit: 10 };
-        if (scopedToSelf && user?.id) params.officerId = user.id;
-        if (scopedToOffice && user?.officeId) params.officeId = user.officeId;
-        const res = await casesApi.list(params);
+        // finding a client is company-wide (the server lifts the officer/office limit for searches)
+        const res = await casesApi.list({ search: caseQuery.trim(), limit: 10 });
         setCaseResults(res.data ?? []);
         setShowCaseDropdown(true);
       } catch { setCaseResults([]); }
@@ -665,6 +664,7 @@ export default function ActivitiesPage() {
             </div>
             <div>
               <div className="text-[13px] font-semibold text-gray-700 mb-1">Nuk u gjetën aktivitete</div>
+              {search && <ClientSearchFallback query={search} what="aktivitete" />}
               <div className="text-[12px] text-gray-400 max-w-xs">
                 {(typeFilter || actDateFrom || actDateTo || officerFilter || search)
                   ? "Provoni të ndryshoni filtrat ose kërkimin."

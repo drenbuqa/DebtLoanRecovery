@@ -19,15 +19,119 @@ interface TopbarProps {
   help?: HelpItem[];
 }
 
-// ── Global search ────────────────────────────────────────────
-function GlobalSearch() {
+// ── Client search (shared by desktop + mobile) ───────────────
+const SEARCH_MIN_CHARS = 2;
+const SEARCH_LIMIT = 8;
+
+// Same accent folding as the server (api/src/common/case-search.ts): ë→e, ç→c … one character stays one character
+const ACCENTED = "ëçéèêàáâíìîóòôúùûüöäñËÇÉÈÊÀÁÂÍÌÎÓÒÔÚÙÛÜÖÄÑ";
+const PLAIN    = "eceeeaaaiiioooouuuuoan" + "eceeeaaaiiioooouuuuoan";
+function fold(text: string): string {
+  let out = "";
+  for (const ch of text) {
+    const i = ACCENTED.indexOf(ch);
+    if (i >= 0) { out += PLAIN[i]; continue; }
+    const lower = ch.toLowerCase();
+    out += lower.length === 1 ? lower : ch;
+  }
+  return out;
+}
+
+/** Name with the typed words highlighted (ignores case and Albanian letters). */
+function HighlightedName({ text, query }: { text: string; query: string }) {
+  const folded = fold(text);
+  const marks: [number, number][] = [];
+  for (const token of query.trim().split(/\s+/).filter(Boolean).map(fold)) {
+    let from = 0;
+    while (token && from <= folded.length - token.length) {
+      const i = folded.indexOf(token, from);
+      if (i < 0) break;
+      marks.push([i, i + token.length]);
+      from = i + token.length;
+    }
+  }
+  if (marks.length === 0) return <>{text}</>;
+  marks.sort((x, y) => x[0] - y[0]);
+  const merged: [number, number][] = [];
+  for (const m of marks) {
+    const last = merged[merged.length - 1];
+    if (last && m[0] <= last[1]) last[1] = Math.max(last[1], m[1]);
+    else merged.push([...m] as [number, number]);
+  }
+  const parts: React.ReactNode[] = [];
+  let pos = 0;
+  merged.forEach(([from, to], idx) => {
+    if (from > pos) parts.push(text.slice(pos, from));
+    parts.push(<span key={idx} className="bg-amber-100 text-gray-900 rounded-[3px]">{text.slice(from, to)}</span>);
+    pos = to;
+  });
+  if (pos < text.length) parts.push(text.slice(pos));
+  return <>{parts}</>;
+}
+
+/** Search the clients as you type: waits for 2 letters, ignores out-of-date answers. */
+function useClientSearch() {
   const [query, setQuery]     = useState("");
   const [results, setResults] = useState<any[]>([]);
+  const [total, setTotal]     = useState(0);
   const [loading, setLoading] = useState(false);
-  const [open, setOpen]       = useState(false);
-  const ref                   = useRef<HTMLDivElement>(null);
-  const timer                 = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const router                = useRouter();
+  const latest                = useRef(0);
+
+  useEffect(() => {
+    const q = query.trim();
+    const ticket = ++latest.current;
+    if (q.length < SEARCH_MIN_CHARS) { setResults([]); setTotal(0); setLoading(false); return; }
+    setLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await casesApi.list({ search: q, limit: SEARCH_LIMIT });
+        if (ticket !== latest.current) return; // a newer search has started — drop this answer
+        setResults(res.data ?? []);
+        setTotal(res.meta?.total ?? (res.data ?? []).length);
+      } catch {
+        if (ticket === latest.current) { setResults([]); setTotal(0); }
+      } finally {
+        if (ticket === latest.current) setLoading(false);
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const clear = () => { latest.current++; setQuery(""); setResults([]); setTotal(0); setLoading(false); };
+  return { query, setQuery, results, total, loading, clear, ready: query.trim().length >= SEARCH_MIN_CHARS };
+}
+
+/** Second line of a result: bank loan number · bank · personal ID (so same-name clients can be told apart). */
+function resultMeta(c: any) {
+  const pid = c.loan?.borrower?.personalId;
+  return {
+    loanNumber: c.loan?.loanNumber ?? "—",
+    bank: c.loan?.institution?.shortName as string | undefined,
+    personalId: pid && !String(pid).startsWith("NOID-") ? String(pid) : undefined,
+    officer: c.assignedOfficer?.fullName as string | undefined,
+  };
+}
+
+const STATUS_BADGE: Record<string, string> = {
+  ACTIVE: "bg-emerald-100 text-emerald-700",
+  SUSPENDED: "bg-amber-100 text-amber-700",
+  LEGAL: "bg-brand-100 text-brand-700",
+  CLOSED: "bg-gray-100 text-gray-500",
+  ANKES: "bg-purple-100 text-purple-700",
+  AKTGJYKIM: "bg-blue-100 text-blue-700",
+};
+const STATUS_LABEL: Record<string, string> = {
+  ACTIVE: "Aktiv", SUSPENDED: "Pezulluar", CLOSED: "Mbyllur",
+  LEGAL: "Juridike", ANKES: "Ankesë", AKTGJYKIM: "Aktgjykim",
+};
+
+// ── Global search ────────────────────────────────────────────
+function GlobalSearch() {
+  const { query, setQuery, results, total, loading, clear, ready } = useClientSearch();
+  const [open, setOpen]     = useState(false);
+  const [active, setActive] = useState(0);
+  const ref                 = useRef<HTMLDivElement>(null);
+  const router              = useRouter();
 
   useEffect(() => {
     function handler(e: MouseEvent) {
@@ -37,29 +141,27 @@ function GlobalSearch() {
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
+  // The best match (first row) is always the highlighted one, so Enter opens it
+  useEffect(() => { setActive(0); }, [results]);
   useEffect(() => {
-    clearTimeout(timer.current);
-    if (!query.trim()) { setResults([]); setOpen(false); return; }
-    timer.current = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const res = await casesApi.list({ search: query.trim(), limit: 7 });
-        setResults(res.data ?? []);
-        setOpen(true);
-      } catch { setResults([]); }
-      finally { setLoading(false); }
-    }, 300);
-    return () => clearTimeout(timer.current);
-  }, [query]);
+    ref.current?.querySelector<HTMLElement>(`[data-result="${active}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [active]);
 
   function go(id: string) {
     router.push(`/cases/${id}`);
-    setQuery(""); setResults([]); setOpen(false);
+    clear(); setOpen(false);
+  }
+  function seeAll() {
+    router.push(`/cases?search=${encodeURIComponent(query.trim())}`);
+    setOpen(false);
   }
 
   function onKey(e: React.KeyboardEvent) {
-    if (e.key === "Escape") { setQuery(""); setOpen(false); }
-    if (e.key === "Enter" && results.length === 1) go(results[0].id);
+    if (e.key === "Escape") { clear(); setOpen(false); return; }
+    if (!results.length) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((i) => Math.min(i + 1, results.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
+    else if (e.key === "Enter") { e.preventDefault(); go(results[Math.min(active, results.length - 1)].id); }
   }
 
   return (
@@ -68,54 +170,67 @@ function GlobalSearch() {
       <input
         type="text"
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onFocus={() => results.length > 0 && setOpen(true)}
+        onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+        onFocus={() => query.trim() && setOpen(true)}
         onKeyDown={onKey}
         placeholder="Kërko emër, mbiemër ose nr. kredie…"
         data-global-search
+        role="combobox"
+        aria-expanded={open}
+        aria-controls="global-search-results"
         className="w-full h-8 pl-8 pr-8 bg-gray-50 border border-gray-200 rounded-md text-[13px] text-gray-700 placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-400 focus:border-brand-400 transition"
       />
       {query && (
-        <button onClick={() => { setQuery(""); setResults([]); setOpen(false); }}
+        <button onClick={() => { clear(); setOpen(false); }}
           className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
           <X size={12} />
         </button>
       )}
 
-      {open && (
-        <div className="absolute top-full mt-1.5 left-0 w-80 bg-white border border-gray-200 rounded-xl shadow-xl z-50 overflow-hidden">
-          {loading ? (
+      {open && query.trim() && (
+        <div id="global-search-results" role="listbox"
+          className="absolute top-full mt-1.5 right-0 w-[34rem] max-w-[calc(100vw-2rem)] max-h-[70vh] overflow-y-auto bg-white border border-gray-200 rounded-xl shadow-xl z-50">
+          {!ready ? (
+            <div className="px-4 py-3 text-[12px] text-gray-400">Shkruani të paktën {SEARCH_MIN_CHARS} shkronja…</div>
+          ) : loading && results.length === 0 ? (
             <div className="px-4 py-3 text-[12px] text-gray-400">Duke kërkuar…</div>
           ) : results.length === 0 ? (
-            <div className="px-4 py-3 text-[12px] text-gray-400">Nuk u gjet asgjë për "<strong>{query}</strong>"</div>
+            <div className="px-4 py-3 text-[12px] text-gray-400">Nuk u gjet asnjë klient për "<strong>{query.trim()}</strong>"</div>
           ) : (
             <>
-              <div className="px-3 pt-2.5 pb-1 text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Klientët</div>
-              {results.map((c) => {
-                const borrower = c.loan?.borrower;
-                const name = borrower ? `${borrower.fullName}` : "—";
+              <div className="px-3 pt-2.5 pb-1 flex items-center justify-between text-[10px] font-semibold text-gray-400 uppercase tracking-wide">
+                <span>Klientët · {total.toLocaleString()}</span>
+                <span className="normal-case font-normal text-gray-300">↑↓ për të lëvizur · Enter për të hapur</span>
+              </div>
+              {results.map((c, i) => {
+                const name = c.loan?.borrower?.fullName ?? "—";
+                const m = resultMeta(c);
                 return (
-                  <button key={c.id} onClick={() => go(c.id)}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-gray-50 transition-colors text-left">
-                    <div className="w-7 h-7 rounded-lg bg-brand-50 flex items-center justify-center shrink-0">
+                  <button key={c.id} data-result={i} role="option" aria-selected={i === active}
+                    onClick={() => go(c.id)} onMouseEnter={() => setActive(i)}
+                    className={`w-full flex items-start gap-3 px-3 py-2.5 transition-colors text-left border-b border-gray-50 last:border-0 ${i === active ? "bg-brand-50/60" : "hover:bg-gray-50"}`}>
+                    <div className="w-7 h-7 rounded-lg bg-brand-50 flex items-center justify-center shrink-0 mt-0.5">
                       <FolderOpen size={12} className="text-brand-600" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[13px] font-medium text-gray-900 truncate">{name}</div>
-                      <div className="text-[11px] text-gray-400 font-mono">{c.loan?.loanNumber ?? "—"}</div>
+                      <div className="text-[13px] font-medium text-gray-900 leading-snug break-words"><HighlightedName text={name} query={query} /></div>
+                      <div className="text-[11px] text-gray-400 mt-0.5 break-all">
+                        <span className="font-mono"><HighlightedName text={m.loanNumber} query={query} /></span>
+                        {m.bank && <span> · {m.bank}</span>}
+                        {m.personalId && <span> · ID <HighlightedName text={m.personalId} query={query} /></span>}
+                        {m.officer && <span> · Zyrtari: {m.officer}</span>}
+                      </div>
                     </div>
-                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded uppercase ${
-                      c.status === "ACTIVE" ? "bg-emerald-100 text-emerald-700" :
-                      c.status === "LEGAL"  ? "bg-brand-100 text-brand-700" :
-                      "bg-gray-100 text-gray-500"
-                    }`}>{c.status}</span>
+                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded uppercase shrink-0 ${STATUS_BADGE[c.status] ?? "bg-gray-100 text-gray-500"}`}>
+                      {STATUS_LABEL[c.status] ?? c.status}
+                    </span>
                   </button>
                 );
               })}
-              {results.length === 7 && (
-                <button onClick={() => { router.push(`/cases?search=${encodeURIComponent(query)}`); setOpen(false); }}
+              {total > results.length && (
+                <button onClick={seeAll}
                   className="w-full flex items-center justify-center gap-1 px-3 py-2.5 text-[12px] text-brand-600 hover:bg-brand-50 border-t border-gray-100 font-medium transition-colors">
-                  Shiko të gjitha rezultatet <ChevronRight size={12} />
+                  Shiko të gjitha {total.toLocaleString()} rezultatet <ChevronRight size={12} />
                 </button>
               )}
             </>
@@ -382,43 +497,13 @@ function HelpPanel({ items }: { items: HelpItem[] }) {
 
 // ── Mobile search overlay ────────────────────────────────────
 function MobileSearchOverlay({ onClose }: { onClose: () => void }) {
-  const [query, setQuery]     = useState("");
-  const [results, setResults] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
-  const inputRef              = useRef<HTMLInputElement>(null);
-  const timer                 = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const router                = useRouter();
+  const { query, results, total, loading, setQuery, ready } = useClientSearch();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const router   = useRouter();
 
   useEffect(() => { inputRef.current?.focus(); }, []);
 
-  useEffect(() => {
-    clearTimeout(timer.current);
-    if (!query.trim()) { setResults([]); return; }
-    timer.current = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const res = await casesApi.list({ search: query.trim(), limit: 7 });
-        setResults(res.data ?? []);
-      } catch { setResults([]); }
-      finally { setLoading(false); }
-    }, 300);
-    return () => clearTimeout(timer.current);
-  }, [query]);
-
   function go(id: string) { router.push(`/cases/${id}`); onClose(); }
-
-  const stageColor: Record<string, string> = {
-    ACTIVE: "bg-emerald-100 text-emerald-700",
-    SUSPENDED: "bg-amber-100 text-amber-700",
-    LEGAL: "bg-brand-100 text-brand-700",
-    CLOSED: "bg-gray-100 text-gray-500",
-    ANKES: "bg-purple-100 text-purple-700",
-    AKTGJYKIM: "bg-blue-100 text-blue-700",
-  };
-  const statusLabel: Record<string, string> = {
-    ACTIVE: "Aktiv", SUSPENDED: "Pezulluar", CLOSED: "Mbyllur",
-    LEGAL: "Juridike", ANKES: "Ankesë", AKTGJYKIM: "Aktgjykim",
-  };
 
   return (
     <div className="fixed inset-0 z-[60] flex flex-col" style={{ background: "rgba(0,0,0,0.45)", backdropFilter: "blur(4px)" }}>
@@ -431,6 +516,7 @@ function MobileSearchOverlay({ onClose }: { onClose: () => void }) {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && results.length) go(results[0].id); }}
               placeholder="Kërko emër, mbiemër ose nr. kredie…"
               className="flex-1 text-[15px] text-gray-900 placeholder:text-gray-400 bg-transparent outline-none"
             />
@@ -446,7 +532,9 @@ function MobileSearchOverlay({ onClose }: { onClose: () => void }) {
         </div>
         <div className="h-px bg-gray-100" />
         <div className="max-h-[70vh] overflow-y-auto">
-          {loading ? (
+          {query.trim() && !ready ? (
+            <div className="px-4 py-6 text-[13px] text-gray-400 text-center">Shkruani të paktën {SEARCH_MIN_CHARS} shkronja…</div>
+          ) : loading && results.length === 0 ? (
             <div className="px-4 py-5 space-y-3">
               {Array.from({ length: 3 }).map((_, i) => (
                 <div key={i} className="flex items-center gap-3 animate-pulse">
@@ -458,43 +546,48 @@ function MobileSearchOverlay({ onClose }: { onClose: () => void }) {
                 </div>
               ))}
             </div>
-          ) : query && results.length === 0 ? (
+          ) : ready && results.length === 0 ? (
             <div className="px-4 py-10 text-center">
               <div className="w-12 h-12 rounded-2xl bg-gray-100 flex items-center justify-center mx-auto mb-3">
                 <Search size={18} className="text-gray-400" />
               </div>
-              <div className="text-[14px] font-medium text-gray-600">Nuk u gjet asgjë</div>
+              <div className="text-[14px] font-medium text-gray-600">Nuk u gjet asnjë klient</div>
               <div className="text-[12px] text-gray-400 mt-1">Provoni me fjalë të tjera</div>
             </div>
           ) : results.length > 0 ? (
             <>
-              <div className="px-4 pt-4 pb-1.5 text-[10px] font-bold text-gray-400 uppercase tracking-widest">Klientët</div>
+              <div className="px-4 pt-4 pb-1.5 text-[10px] font-bold text-gray-400 uppercase tracking-widest">Klientët · {total.toLocaleString()}</div>
               {results.map((c) => {
-                const borrower = c.loan?.borrower;
-                const name = borrower ? `${borrower.fullName}` : "—";
+                const name = c.loan?.borrower?.fullName ?? "—";
                 const initials = name !== "—"
                   ? name.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase()
                   : "?";
+                const m = resultMeta(c);
                 return (
                   <button key={c.id} onClick={() => go(c.id)}
-                    className="w-full flex items-center gap-3 px-4 py-3 border-b border-gray-50 text-left active:bg-brand-50 transition-colors">
+                    className="w-full flex items-start gap-3 px-4 py-3 border-b border-gray-50 text-left active:bg-brand-50 transition-colors">
                     <div className="w-10 h-10 rounded-2xl bg-brand-50 flex items-center justify-center shrink-0">
                       <span className="text-brand-600 text-[12px] font-bold">{initials}</span>
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[14px] font-semibold text-gray-900 truncate">{name}</div>
-                      <div className="text-[12px] text-gray-400 font-mono mt-0.5">{c.loan?.loanNumber ?? "—"}</div>
+                      <div className="text-[14px] font-semibold text-gray-900 leading-snug break-words"><HighlightedName text={name} query={query} /></div>
+                      <div className="text-[12px] text-gray-400 mt-0.5 break-all">
+                        <span className="font-mono"><HighlightedName text={m.loanNumber} query={query} /></span>
+                        {m.bank && <span> · {m.bank}</span>}
+                        {m.personalId && <span> · ID <HighlightedName text={m.personalId} query={query} /></span>}
+                        {m.officer && <span> · Zyrtari: {m.officer}</span>}
+                      </div>
                     </div>
-                    <span className={`text-[10px] font-bold px-2 py-1 rounded-lg uppercase shrink-0 ${stageColor[c.status] ?? "bg-gray-100 text-gray-500"}`}>
-                      {statusLabel[c.status] ?? c.status}
+                    <span className={`text-[10px] font-bold px-2 py-1 rounded-lg uppercase shrink-0 ${STATUS_BADGE[c.status] ?? "bg-gray-100 text-gray-500"}`}>
+                      {STATUS_LABEL[c.status] ?? c.status}
                     </span>
                   </button>
                 );
               })}
-              {results.length === 7 && (
-                <button onClick={() => { router.push(`/cases?search=${encodeURIComponent(query)}`); onClose(); }}
+              {total > results.length && (
+                <button onClick={() => { router.push(`/cases?search=${encodeURIComponent(query.trim())}`); onClose(); }}
                   className="w-full flex items-center justify-center gap-1.5 px-4 py-4 text-[13px] text-brand-600 font-semibold active:bg-brand-50">
-                  Shiko të gjitha rezultatet <ChevronRight size={14} />
+                  Shiko të gjitha {total.toLocaleString()} rezultatet <ChevronRight size={14} />
                 </button>
               )}
             </>
