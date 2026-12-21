@@ -792,8 +792,8 @@ export class CasesService {
       activityWhere.case = { officeId };
     }
 
-    // Monthly collections + institution outstanding + office collections + aging + activity outcomes
-    const [rawPayments, loansByInstitution, officePaymentRows, agingLoans, activitiesByOutcomeRaw] = await Promise.all([
+    // Monthly collections + institution outstanding + office collections + activity outcomes
+    const [rawPayments, loansByInstitution, officePaymentRows, activitiesByOutcomeRaw] = await Promise.all([
       this.prisma.payment.findMany({
         where: {
           paymentDate: { gte: rangeFrom, lt: rangeTo },
@@ -818,11 +818,6 @@ export class CasesService {
           AND c.office_id IS NOT NULL
         GROUP BY c.office_id
       `,
-      // Aging: days since last payment for all active/legal cases
-      this.prisma.loan.findMany({
-        where: { case: { status: { in: ['ACTIVE', 'LEGAL'] as any[] }, ...caseScope } },
-        select: { currentOutstandingBalance: true, lastPaymentDate: true, disbursementDate: true, case: { select: { createdAt: true } } },
-      }),
       this.prisma.activity.groupBy({
         by: ['outcome'],
         where: activityWhere,
@@ -891,33 +886,6 @@ export class CasesService {
       collectionsThisMonth: officeCollMap.get(o.id) ?? 0,
     })).sort((a, b) => b.collectionsThisMonth - a.collectionsThisMonth);
 
-    // Portfolio aging: days since last payment → 5 DPD buckets
-    const agingBuckets: Record<string, { count: number; outstanding: number }> = {
-      '0-30':   { count: 0, outstanding: 0 },
-      '31-60':  { count: 0, outstanding: 0 },
-      '61-90':  { count: 0, outstanding: 0 },
-      '91-120': { count: 0, outstanding: 0 },
-      '120+':   { count: 0, outstanding: 0 },
-    };
-    const todayMs = now.getTime();
-    for (const loan of agingLoans) {
-      let dpd: number;
-      if (loan.lastPaymentDate) {
-        dpd = Math.floor((todayMs - new Date(loan.lastPaymentDate).getTime()) / 86400000);
-      } else {
-        const fallback = loan.disbursementDate ?? (loan as any).case?.createdAt;
-        dpd = fallback ? Math.floor((todayMs - new Date(fallback).getTime()) / 86400000) : 999;
-      }
-      const key = dpd > 120 ? '120+' : dpd > 90 ? '91-120' : dpd > 60 ? '61-90' : dpd > 30 ? '31-60' : '0-30';
-      agingBuckets[key].count++;
-      agingBuckets[key].outstanding += Number(loan.currentOutstandingBalance ?? 0);
-    }
-    const agingAnalysis = Object.entries(agingBuckets).map(([bucket, d]) => ({
-      bucket,
-      count: d.count,
-      outstanding: d.outstanding,
-    }));
-
     return {
       activeCases,
       totalOutstanding: Number(totalOutstanding._sum.currentOutstandingBalance ?? 0),
@@ -932,7 +900,6 @@ export class CasesService {
       activitiesByOutcome,
       outstandingByInstitution,
       officeComparison,
-      agingAnalysis,
     };
   }
 }

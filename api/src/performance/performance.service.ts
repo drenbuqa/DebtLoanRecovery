@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { caseScopeSql, caseScopeWhere, kosovoToday, resolveCaseScope } from '../common/case-scope';
+import { ACTIVE_PROMISE_FILTER, currentPromise, promiseBucket } from '../promises/promise-logic';
+
+/** 'YYYY-MM-DD' of a UTC-midnight date, so SQL can cast it with ::date (independent of any time zone). */
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
 const MONTH_SHORT = ['Jan','Shk','Mar','Pri','Maj','Qer','Kor','Gus','Sht','Tet','Nën','Dhj'];
 
@@ -65,7 +71,7 @@ export class PerformanceService {
         SELECT a.officer_id, a.activity_type, COUNT(a.id)::text AS cnt
         FROM activities a
         JOIN cases c ON c.id = a.case_id AND c.assigned_officer_id = a.officer_id
-        WHERE a.occurred_at >= ${from} AND a.occurred_at <= ${to}
+        WHERE a.deleted_at IS NULL AND a.occurred_at >= ${from} AND a.occurred_at <= ${to}
         GROUP BY a.officer_id, a.activity_type
       `,
       // All activities on cases where officer is secondary
@@ -74,16 +80,17 @@ export class PerformanceService {
         FROM activities a
         JOIN cases c ON c.id = a.case_id
         WHERE c.secondary_officer_id IS NOT NULL
-          AND a.occurred_at >= ${from} AND a.occurred_at <= ${to}
+          AND a.deleted_at IS NULL AND a.occurred_at >= ${from} AND a.occurred_at <= ${to}
         GROUP BY c.secondary_officer_id, a.activity_type
       `,
-      // Payments recorded by officer on their PRIMARY cases
+      // Payments on the officer's PRIMARY cases — the primary officer gets the credit for collections on their cases
       this.prisma.$queryRaw<{ officer_id: string; cnt: string; total: string }[]>`
-        SELECT p.officer_id, COUNT(p.id)::text AS cnt, COALESCE(SUM(p.amount), 0)::text AS total
+        SELECT c.assigned_officer_id AS officer_id, COUNT(p.id)::text AS cnt, COALESCE(SUM(p.amount), 0)::text AS total
         FROM payments p
-        JOIN cases c ON c.id = p.case_id AND c.assigned_officer_id = p.officer_id
-        WHERE p.payment_date >= ${from} AND p.payment_date <= ${to} AND p.voided_at IS NULL
-        GROUP BY p.officer_id
+        JOIN cases c ON c.id = p.case_id
+        WHERE c.assigned_officer_id IS NOT NULL
+          AND p.payment_date >= ${from} AND p.payment_date <= ${to} AND p.voided_at IS NULL
+        GROUP BY c.assigned_officer_id
       `,
       // All payments on cases where officer is secondary
       this.prisma.$queryRaw<{ officer_id: string; cnt: string; total: string }[]>`
@@ -410,112 +417,6 @@ export class PerformanceService {
     }));
   }
 
-  async activityTrend(query: { from?: string; to?: string; officeId?: string; officerId?: string }) {
-    const CALL_TYPES  = ['CALL', 'CALL_BORROWER', 'CALL_GUARANTOR', 'SMS', 'WARNING_LETTER'];
-    const VISIT_TYPES = ['VISIT', 'FIELD_VISIT', 'VISIT_BORROWER', 'VISIT_GUARANTOR', 'MEETING_BORROWER', 'MEETING_GUARANTOR'];
-
-    // Parse date-only strings as local midnight to avoid UTC day-shift
-    const parseDate = (s: string) => {
-      const parts = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-      return parts ? new Date(+parts[1], +parts[2] - 1, +parts[3]) : new Date(s);
-    };
-    const from = query.from ? parseDate(query.from) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    const to   = query.to   ? parseDate(query.to)   : new Date();
-    // Make `to` inclusive: cover the full last day
-    to.setHours(23, 59, 59, 999);
-
-    const diffDays = (to.getTime() - from.getTime()) / 86_400_000;
-    // ≤14 days → daily, ≤400 days → weekly (covers 6 months ~183d and this year ~301d), else monthly
-    const mode: 'day' | 'week' | 'month' = diffDays <= 14 ? 'day' : diffDays <= 400 ? 'week' : 'month';
-
-    // For week mode, rewind fetch start to the Monday that starts the first bucket.
-    // For month mode, rewind to the 1st of the from-month so the first bucket covers the full month.
-    let fetchFrom = new Date(from);
-    if (mode === 'week') {
-      const dow = fetchFrom.getDay();
-      fetchFrom.setDate(fetchFrom.getDate() - (dow === 0 ? 6 : dow - 1));
-      fetchFrom.setHours(0, 0, 0, 0);
-    } else if (mode === 'month') {
-      fetchFrom = new Date(from.getFullYear(), from.getMonth(), 1);
-    }
-
-    const actWhere: any = { occurredAt: { gte: fetchFrom, lte: to } };
-    if (query.officerId) {
-      actWhere.officerId = query.officerId;
-    } else if (query.officeId) {
-      const officeOfficers = await this.prisma.user.findMany({
-        where: { officeId: query.officeId },
-        select: { id: true },
-      });
-      const officerIds = officeOfficers.map((u) => u.id);
-      actWhere.case = officerIds.length > 0
-        ? { OR: [{ officeId: query.officeId }, { assignedOfficerId: { in: officerIds } }, { secondaryOfficerId: { in: officerIds } }] }
-        : { officeId: query.officeId };
-    }
-
-    const activities = await this.prisma.activity.findMany({
-      where: actWhere,
-      select: { activityType: true, occurredAt: true },
-      orderBy: { occurredAt: 'asc' },
-    });
-
-    // Local-date helper: "YYYY-MM-DD"
-    const localDay = (d: Date) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    // Local-month helper: "YYYY-MM"
-    const localMonth = (d: Date) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-
-    type Bucket = { label: string; key: string; calls: number; visits: number; other: number };
-    const buckets: Bucket[] = [];
-
-    if (mode === 'day') {
-      const d = new Date(from); d.setHours(0, 0, 0, 0);
-      const end = new Date(to);
-      while (d <= end) {
-        buckets.push({ label: `${d.getDate()} ${MONTH_SHORT[d.getMonth()]}`, key: localDay(d), calls: 0, visits: 0, other: 0 });
-        d.setDate(d.getDate() + 1);
-      }
-    } else if (mode === 'week') {
-      const d = new Date(fetchFrom);
-      while (d <= to) {
-        buckets.push({ label: `${d.getDate()} ${MONTH_SHORT[d.getMonth()]}`, key: localDay(d), calls: 0, visits: 0, other: 0 });
-        d.setDate(d.getDate() + 7);
-      }
-    } else {
-      const d = new Date(from.getFullYear(), from.getMonth(), 1);
-      while (d <= to) {
-        // Add year suffix when the month is in a different year than `from`, or when it's January mid-range
-        const needsYear = d.getFullYear() !== from.getFullYear() || (buckets.length > 0 && d.getMonth() === 0);
-        const yearSuffix = needsYear ? ` '${String(d.getFullYear()).slice(2)}` : '';
-        buckets.push({ label: MONTH_SHORT[d.getMonth()] + yearSuffix, key: localMonth(d), calls: 0, visits: 0, other: 0 });
-        d.setMonth(d.getMonth() + 1);
-      }
-    }
-
-    for (const act of activities) {
-      const d = new Date(act.occurredAt);
-      let key: string;
-      if (mode === 'day') {
-        key = localDay(d);
-      } else if (mode === 'week') {
-        const dow = d.getDay();
-        const mon = new Date(d); mon.setHours(0, 0, 0, 0);
-        mon.setDate(d.getDate() - (dow === 0 ? 6 : dow - 1));
-        key = localDay(mon);
-      } else {
-        key = localMonth(d);
-      }
-      const bucket = buckets.find((b) => b.key === key);
-      if (!bucket) continue;
-      if (CALL_TYPES.includes(act.activityType))  bucket.calls++;
-      else if (VISIT_TYPES.includes(act.activityType)) bucket.visits++;
-      else bucket.other++;
-    }
-
-    return { mode, buckets };
-  }
-
   async activityBreakdown(query: { from?: string; to?: string; officeId?: string; officerId?: string }) {
     const from = query.from ? new Date(query.from) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
     const to   = query.to   ? new Date(query.to)   : new Date();
@@ -541,7 +442,7 @@ export class PerformanceService {
 
     const actRows = await this.prisma.activity.groupBy({
       by: ['officerId', 'activityType'],
-      where: { officerId: { in: officerIds }, occurredAt: { gte: from, lte: to } },
+      where: { officerId: { in: officerIds }, deletedAt: null, occurredAt: { gte: from, lte: to } },
       _count: { id: true },
     });
 
@@ -641,5 +542,263 @@ export class PerformanceService {
       const rate = due > 0 ? Math.round((p.kept / due) * 100) : null;
       return { id: o.id, fullName: o.fullName, office: o.office, made: p.made, kept: p.kept, missed: p.missed, due, rate };
     }).filter((o) => o.made > 0 || o.kept > 0).sort((a, b) => (b.rate ?? 0) - (a.rate ?? 0));
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // Charts of the Performance / Analytics pages
+  // Definitions (see docs/BUSINESS_LOGIC.md §9):
+  //  - collected by an officer = non-voided payments on the officer's own (primary) clients
+  //  - activities of an officer = non-deleted calls/visits/meetings/SMS/letters/legal actions they logged
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  /** Calendar month (Kosovo) as { y, m (0-11) }. */
+  private kosovoMonth(now = new Date()) {
+    const t = kosovoToday(now);
+    return { y: t.getUTCFullYear(), m: t.getUTCMonth() };
+  }
+
+  /** Collections (€) and number of payments for each of the last `months` months. */
+  async monthlySeries(query: { officerId?: string; officeId?: string; months?: number }) {
+    const months = Math.min(Math.max(query.months ?? 12, 1), 36);
+    const scope = await resolveCaseScope(this.prisma as any, query);
+    const { y, m } = this.kosovoMonth();
+    const start = new Date(Date.UTC(y, m - (months - 1), 1));
+    const end = new Date(Date.UTC(y, m + 1, 1));
+
+    const rows = await this.prisma.$queryRaw<{ month: string; total: string; cnt: string }[]>`
+      SELECT to_char(p.payment_date, 'YYYY-MM') AS month,
+             COALESCE(SUM(p.amount), 0)::text AS total,
+             COUNT(p.id)::text AS cnt
+      FROM payments p
+      JOIN cases c ON c.id = p.case_id
+      WHERE p.voided_at IS NULL
+        AND p.payment_date >= ${ymd(start)}::date AND p.payment_date < ${ymd(end)}::date
+        AND ${caseScopeSql(scope)}
+      GROUP BY 1
+    `;
+    const byMonth = new Map(rows.map((r) => [r.month, { collected: Number(r.total), payments: Number(r.cnt) }]));
+
+    const FULL = ['Janar','Shkurt','Mars','Prill','Maj','Qershor','Korrik','Gusht','Shtator','Tetor','Nëntor','Dhjetor'];
+    const out = Array.from({ length: months }, (_, i) => {
+      const d = new Date(Date.UTC(y, m - (months - 1) + i, 1));
+      const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+      const v = byMonth.get(key) ?? { collected: 0, payments: 0 };
+      return {
+        key,
+        label: MONTH_SHORT[d.getUTCMonth()],
+        year: d.getUTCFullYear(),
+        fullLabel: `${FULL[d.getUTCMonth()]} ${d.getUTCFullYear()}`,
+        collected: v.collected,
+        payments: v.payments,
+        isCurrent: i === months - 1,
+      };
+    });
+    return {
+      scope: scope.officerId ? 'officer' : scope.officeId ? 'office' : 'all',
+      months: out,
+      totals: {
+        collected: out.reduce((s, r) => s + r.collected, 0),
+        payments: out.reduce((s, r) => s + r.payments, 0),
+      },
+    };
+  }
+
+  /**
+   * Every active officer of DLR with this month's collections and activities.
+   * Visible to everybody (company decision: officers compare themselves with the whole team).
+   */
+  async teamMonth() {
+    const { y, m } = this.kosovoMonth();
+    const from = new Date(Date.UTC(y, m, 1));
+    const to = new Date(Date.UTC(y, m + 1, 1)); // exclusive
+    const FULL = ['Janar','Shkurt','Mars','Prill','Maj','Qershor','Korrik','Gusht','Shtator','Tetor','Nëntor','Dhjetor'];
+
+    const [officers, pay, act] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { isActive: true, role: { in: ['OFFICER', 'MANAGER'] as any[] } },
+        select: { id: true, fullName: true, office: { select: { name: true } } },
+      }),
+      this.prisma.$queryRaw<{ officer_id: string; total: string; cnt: string }[]>`
+        SELECT c.assigned_officer_id AS officer_id, COALESCE(SUM(p.amount), 0)::text AS total, COUNT(p.id)::text AS cnt
+        FROM payments p JOIN cases c ON c.id = p.case_id
+        WHERE p.voided_at IS NULL AND c.assigned_officer_id IS NOT NULL
+          AND p.payment_date >= ${ymd(from)}::date AND p.payment_date < ${ymd(to)}::date
+        GROUP BY c.assigned_officer_id
+      `,
+      this.prisma.activity.groupBy({
+        by: ['officerId', 'activityType'],
+        where: {
+          deletedAt: null,
+          occurredAt: { gte: from, lt: to },
+          activityType: { in: ['CALL', 'CALL_BORROWER', 'CALL_GUARANTOR', 'VISIT', 'FIELD_VISIT', 'VISIT_BORROWER', 'VISIT_GUARANTOR', 'MEETING_BORROWER', 'MEETING_GUARANTOR', 'SMS', 'LETTER', 'WARNING_LETTER', 'LEGAL_ACTION'] as any[] },
+        },
+        _count: { id: true },
+      }),
+    ]);
+
+    const payMap = new Map(pay.map((r) => [r.officer_id, { collected: Number(r.total), payments: Number(r.cnt) }]));
+    const CALLS = ['CALL', 'CALL_BORROWER', 'CALL_GUARANTOR'];
+    const VISITS = ['VISIT', 'FIELD_VISIT', 'VISIT_BORROWER', 'VISIT_GUARANTOR', 'MEETING_BORROWER', 'MEETING_GUARANTOR'];
+    const actMap = new Map<string, { calls: number; visits: number; other: number }>();
+    for (const r of act) {
+      if (!r.officerId) continue;
+      const e = actMap.get(r.officerId) ?? { calls: 0, visits: 0, other: 0 };
+      const n = r._count.id;
+      if (CALLS.includes(r.activityType)) e.calls += n;
+      else if (VISITS.includes(r.activityType)) e.visits += n;
+      else e.other += n;
+      actMap.set(r.officerId, e);
+    }
+
+    return {
+      month: `${FULL[m]} ${y}`,
+      officers: officers.map((o) => {
+        const p = payMap.get(o.id) ?? { collected: 0, payments: 0 };
+        const a = actMap.get(o.id) ?? { calls: 0, visits: 0, other: 0 };
+        return {
+          id: o.id,
+          fullName: o.fullName,
+          office: o.office?.name ?? null,
+          collected: p.collected,
+          payments: p.payments,
+          activities: a.calls + a.visits + a.other,
+          calls: a.calls,
+          visits: a.visits,
+          other: a.other,
+        };
+      }),
+    };
+  }
+
+  /**
+   * How many clients have a date that already passed, per filter of the Klientët page
+   * (same rules as the tabs, so the numbers match what staff see when they click through):
+   *  - followUp   : "Ndjekja e radhës" date before today
+   *  - promises   : the client's current promise date already passed and is not paid (= late + failed)
+   *  - late       : "Vonesat"    — promise 1–30 days late
+   *  - failed     : "Dështimet"  — promise more than 30 days late
+   */
+  async overdueMonitor(query: { officerId?: string; officeId?: string }) {
+    const scope = await resolveCaseScope(this.prisma as any, query);
+    const today = kosovoToday();
+    const tomorrow = new Date(today); tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    const base: any = { archivedAt: null };
+    const scopeWhere = caseScopeWhere(scope);
+
+    const [followUpOverdue, followUpToday, candidates] = await Promise.all([
+      this.prisma.case.count({ where: { AND: [base, scopeWhere, { nextActionDate: { lt: today } }] } }),
+      this.prisma.case.count({ where: { AND: [base, scopeWhere, { nextActionDate: { gte: today, lt: tomorrow } }] } }),
+      this.prisma.case.findMany({
+        where: {
+          AND: [
+            base, scopeWhere,
+            { OR: [
+              { promises: { some: ACTIVE_PROMISE_FILTER } },
+              { agreements: { some: { status: { in: ['ACTIVE', 'BROKEN'] as any[] }, installments: { some: { status: { in: ['PENDING', 'OVERDUE'] as any[] } } } } } },
+            ] },
+          ],
+        },
+        select: {
+          promises: {
+            where: ACTIVE_PROMISE_FILTER,
+            orderBy: [{ createdAt: 'desc' as const }, { promiseDate: 'desc' as const }],
+            take: 1,
+            select: { promiseDate: true, promisedAmount: true, status: true },
+          },
+          agreements: {
+            where: { status: { in: ['ACTIVE', 'BROKEN'] as any[] } },
+            orderBy: { createdAt: 'desc' as const },
+            take: 1,
+            select: { installments: { where: { status: { in: ['PENDING', 'OVERDUE'] as any[] } }, orderBy: { dueDate: 'asc' as const }, take: 2, select: { dueDate: true, amount: true, status: true } } },
+          },
+        },
+      }),
+    ]);
+
+    let late = 0, failed = 0, promisesToday = 0, upcoming = 0;
+    for (const c of candidates as any[]) {
+      const cp = currentPromise(c.promises?.[0], c.agreements?.[0]?.installments ?? [], today);
+      if (!cp) continue;
+      const b = promiseBucket(cp.promiseDate, today);
+      if (b.isLate31plus) failed++;
+      else if (b.isLate1to30) late++;
+      else if (b.isToday) promisesToday++;
+      else upcoming++;
+    }
+    return {
+      scope: scope.officerId ? 'officer' : scope.officeId ? 'office' : 'all',
+      asOf: today.toISOString().slice(0, 10),
+      followUp: followUpOverdue,
+      promises: late + failed,
+      late,
+      failed,
+      today: { followUp: followUpToday, promises: promisesToday },
+      upcomingPromises: upcoming,
+    };
+  }
+
+  /**
+   * Clients grouped by their payment history, and how many of each group paid THIS month.
+   * Group = when the client's last payment BEFORE this month was:
+   *   first  — never paid before (a first payment this month)
+   *   m3     — in the 3 months before this month
+   *   m6     — 3–6 months before
+   *   m12    — 6–12 months before
+   *   older  — more than 12 months before
+   */
+  async paymentHistory(query: { officerId?: string; officeId?: string }) {
+    const scope = await resolveCaseScope(this.prisma as any, query);
+    const { y, m } = this.kosovoMonth();
+    const monthStart = new Date(Date.UTC(y, m, 1));
+    const nextMonth = new Date(Date.UTC(y, m + 1, 1));
+    const m3 = new Date(Date.UTC(y, m - 3, 1));
+    const m6 = new Date(Date.UTC(y, m - 6, 1));
+    const m12 = new Date(Date.UTC(y, m - 12, 1));
+    const FULL = ['Janar','Shkurt','Mars','Prill','Maj','Qershor','Korrik','Gusht','Shtator','Tetor','Nëntor','Dhjetor'];
+
+    const rows = await this.prisma.$queryRaw<{ bucket: string; total: string; paid: string }[]>`
+      WITH pay AS (
+        SELECT p.case_id,
+               MAX(p.payment_date) FILTER (WHERE p.payment_date < ${ymd(monthStart)}::date) AS last_before,
+               BOOL_OR(p.payment_date >= ${ymd(monthStart)}::date AND p.payment_date < ${ymd(nextMonth)}::date) AS paid_now
+        FROM payments p
+        WHERE p.voided_at IS NULL AND p.payment_date < ${ymd(nextMonth)}::date
+        GROUP BY p.case_id
+      )
+      SELECT bucket, COUNT(*)::text AS total, COUNT(*) FILTER (WHERE paid_now)::text AS paid
+      FROM (
+        SELECT
+          CASE
+            WHEN pay.last_before IS NULL THEN 'first'
+            WHEN pay.last_before >= ${ymd(m3)}::date  THEN 'm3'
+            WHEN pay.last_before >= ${ymd(m6)}::date  THEN 'm6'
+            WHEN pay.last_before >= ${ymd(m12)}::date THEN 'm12'
+            ELSE 'older'
+          END AS bucket,
+          pay.paid_now
+        FROM pay
+        JOIN cases c ON c.id = pay.case_id
+        WHERE c.archived_at IS NULL
+          AND ${caseScopeSql(scope)}
+          AND (pay.last_before IS NOT NULL OR pay.paid_now)
+      ) t
+      GROUP BY bucket
+    `;
+    const by = new Map(rows.map((r) => [r.bucket, { total: Number(r.total), paid: Number(r.paid) }]));
+    const seg = (key: string, label: string, hint: string) => {
+      const v = by.get(key) ?? { total: 0, paid: 0 };
+      return { key, label, hint, total: v.total, paidThisMonth: v.paid };
+    };
+    return {
+      scope: scope.officerId ? 'officer' : scope.officeId ? 'office' : 'all',
+      month: `${FULL[m]} ${y}`,
+      segments: [
+        seg('first', 'Pagesë për herë të parë', 'Klientë që nuk kishin paguar kurrë më parë dhe paguan këtë muaj'),
+        seg('m3', 'Paguan në 3 muajt e fundit', 'Klientë me pagesë të fundit brenda 3 muajve para këtij muaji'),
+        seg('m6', 'Paguan 3–6 muaj më parë', 'Pagesa e fundit para këtij muaji ka qenë 3 deri 6 muaj më parë'),
+        seg('m12', 'Paguan 6–12 muaj më parë', 'Pagesa e fundit para këtij muaji ka qenë 6 deri 12 muaj më parë'),
+        seg('older', 'Më shumë se 12 muaj', 'Klientë që nuk kishin paguar për më shumë se 12 muaj'),
+      ],
+    };
   }
 }
