@@ -311,3 +311,23 @@ body:has(.modal-backdrop) {
     min-width: 540px;
   }
 }
+
+
+/* ── Charts: entrance animation (disabled for people who prefer reduced motion) ── */
+@keyframes chart-rise {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes chart-shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.chart-rise { animation: chart-rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.chart-shimmer {
+  background: linear-gradient(90deg, #f3f4f6 25%, #e9eaee 37%, #f3f4f6 63%);
+  background-size: 200% 100%;
+  animation: chart-shimmer 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chart-rise, .chart-shimmer { animation: none !important; }
+}

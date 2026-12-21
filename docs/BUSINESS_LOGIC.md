@@ -90,6 +90,15 @@ Changing the primary officer (case edit screen) closes the previous assignment, 
 - Monitoring page: admin only. ✅
 - Days past due: ❓ (rules in the old notes: from last payment date, else disbursement date, else case creation — not re-verified).
 
+## 9b. Performance & Analytics charts ✅ (company request, premium redesign)
+Definitions: **collected by an officer** = non-voided payments on that officer's own (primary) clients, whoever registered them; **activities of an officer** = non-deleted calls/visits/meetings/SMS/letters/legal actions they logged (notes and payments are not counted).
+- **Performance** (all roles): 4 KPI tiles, then 4 charts — collections (€) last 12 months, number of payments last 12 months (officer: switch *Të miat / Gjithë DLR*; manager: *Zyra ime / Gjithë DLR*; admin: office filter), and collections / activities per officer **for every officer of DLR** this month (the viewer's own bar is marked "Ju"; officers with 0 are shown). Managers/admins also get the period-based detail below (leaderboard, activity types, promise fulfilment, offices, table). The old "Aktiviteti ditor i ekipit" chart was removed.
+- **Analytics for officers** (menu item now visible to officers): own KPIs; the four *date passed* cards; activity-result donut; payment-history groups — all limited to the officer's own clients.
+- **Analytics for manager / admin / viewer**: KPIs; collections for the chosen period (bars, months start on the 1st so totals match); **number of payments last 12 months** (replaces the collection-rate chart); **filter monitor** (replaces the aging chart); activity results; payment history; debt by institution; branch comparison (admin).
+- **"Date passed" counts** use the same rules as the Klientët tabs, so numbers match when clicked: *Ndjekja e radhës* = follow-up date before today; *Premtimet* = current promise date passed and unpaid (= Vonesat + Dështimet); *Vonesat* = 1–30 days late; *Dështimet* = more than 30 days late. Cards link to the tab with all periods (`?period=all`).
+- **Payment history** groups clients by when their last payment *before this month* was: first-ever payment (this month), within 3 months, 3–6, 6–12, more than 12 months — and shows how many of each group paid this month.
+- Endpoints: `GET /performance/monthly-series`, `team-month`, `overdue-monitor`, `payment-history`.
+
 ## 10. Import ✅ (admin only)
 Portfolio import adds/updates cases; cases missing from the file are left alone. Activities import, payments import, and bulk-update imports exist. Imports can be rolled back within 48 h if nothing was manually added to the affected cases. The `currency` column is still accepted but ignored (EUR only).
 

@@ -11,7 +11,9 @@ import { useAuth } from "@/lib/auth";
 import { AccessGuard } from "@/components/AccessGuard";
 import { Select } from "@/components/ui/Select";
 import { DatePresetPicker, DatePreset, presetToRange, PERFORMANCE_PRESETS } from "@/components/ui/DatePresetPicker";
-import { ActivityTrendChart } from "@/components/charts/ActivityTrendChart";
+import { ChartCard as PremiumCard, HeaderStat, KpiTile, SegmentToggle, fmtEuroCompact, fmtInt } from "@/components/charts/kit";
+import { MonthlyBarChart, OfficerBarChart } from "@/components/charts/premium";
+import { Activity, BarChart3, Banknote, CreditCard, Trophy, Users } from "lucide-react";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -737,13 +739,50 @@ function PerformancePageInner() {
   const isOfficer = user?.role === "OFFICER";
   const isManager = user?.role === "MANAGER";
   const isAdmin   = user?.role === "ADMIN";
+  const meId = user?.id;
 
+  // Officers / managers can switch the 12-month charts between "mine" and the whole of DLR
+  const canToggleScope = isOfficer || isManager;
+  const [scope, setScope] = useState<"mine" | "all">("mine");
+  const [officeFilter, setOfficeFilter] = useState("");
+
+  // Detailed analysis (managers / admins): chosen period
   const [datePreset, setDatePreset] = useState<DatePreset>("last_month");
   const [dateFrom,   setDateFrom]   = useState(() => presetToRange("last_month").from);
   const [dateTo,     setDateTo]     = useState(() => presetToRange("last_month").to);
-  const [officeFilter, setOfficeFilter] = useState("");
 
+  // ── The four charts ──
+  const { data: team, isLoading: teamLoading } = useSWR("perf-team-month", () => perfApi.teamMonth(), { revalidateOnFocus: false });
+  const { data: series, isLoading: seriesLoading } = useSWR(
+    ["perf-series", canToggleScope ? scope : "-", isAdmin ? officeFilter : ""],
+    () => perfApi.monthlySeries({
+      scope: canToggleScope ? scope : undefined,
+      officeId: !canToggleScope && officeFilter ? officeFilter : undefined,
+    }),
+    { keepPreviousData: true, revalidateOnFocus: false },
+  );
 
+  const monthPoints = (key: "collected" | "payments") =>
+    (series?.months ?? []).map((m) => ({ key: m.key, label: m.label, fullLabel: m.fullLabel, value: m[key], isCurrent: m.isCurrent }));
+
+  const teamOfficers = team?.officers ?? [];
+  const collectedRows = teamOfficers.map((o) => ({ id: o.id, name: o.fullName, office: o.office, value: o.collected, detail: `${o.payments} pagesa këtë muaj` }));
+  const activityRows  = teamOfficers.map((o) => ({
+    id: o.id, name: o.fullName, office: o.office, value: o.activities,
+    detail: `${o.calls} telefonata · ${o.visits} vizita/takime · ${o.other} të tjera`,
+  }));
+  const me = teamOfficers.find((o) => o.id === meId);
+  const rankByCollected = [...teamOfficers].sort((a, b) => b.collected - a.collected || a.fullName.localeCompare(b.fullName));
+  const myRank = me ? rankByCollected.findIndex((o) => o.id === me.id) + 1 : 0;
+  const teamTotals = teamOfficers.reduce((t, o) => ({ collected: t.collected + o.collected, payments: t.payments + o.payments, activities: t.activities + o.activities, withPay: t.withPay + (o.collected > 0 ? 1 : 0) }), { collected: 0, payments: 0, activities: 0, withPay: 0 });
+
+  const scopeLabels = isOfficer
+    ? [{ value: "mine" as const, label: "Të miat" }, { value: "all" as const, label: "Gjithë DLR" }]
+    : [{ value: "mine" as const, label: "Zyra ime" }, { value: "all" as const, label: "Gjithë DLR" }];
+  const scopeText = canToggleScope ? (scope === "mine" ? (isOfficer ? "klientët e mi" : "zyra ime") : "gjithë DLR") : (officeFilter ? "zyra e zgjedhur" : "gjithë DLR");
+  const scopeToggle = canToggleScope ? <SegmentToggle value={scope} options={scopeLabels} onChange={setScope} /> : undefined;
+
+  // ── Detailed analysis data (managers / admins) ──
   const params = useMemo(() => {
     const p: any = { from: dateFrom, to: dateTo };
     if (!isOfficer && officeFilter) p.officeId = officeFilter;
@@ -751,204 +790,195 @@ function PerformancePageInner() {
   }, [dateFrom, dateTo, officeFilter, isOfficer]);
 
   const { data: perfData, error, isLoading: loading, isValidating: refreshing, mutate } = useSWR(
-    ["perf-officers", params],
+    !isOfficer ? ["perf-officers", params] : null,
     async () => {
       const [officers, offices] = await Promise.all([
         perfApi.officers(params),
-        (isAdmin || isManager) ? officesApi.list() : Promise.resolve([]),
+        officesApi.list(),
       ]);
       return { officers, offices };
     },
     { keepPreviousData: true },
   );
-
-  const { data: trendData, isLoading: trendLoading } = useSWR(
-    ["perf-trend", params],
-    () => perfApi.activityTrend(params),
-    { keepPreviousData: true },
-  );
-
   const { data: breakdownData, isLoading: breakdownLoading } = useSWR(
     !isOfficer ? ["perf-breakdown", params] : null,
     () => perfApi.activityBreakdown(params),
     { keepPreviousData: true },
   );
-
   const { data: promiseData, isLoading: promiseLoading } = useSWR(
-    !isOfficer ? ["perf-promises", params] : null,
+    ["perf-promises", params],
     () => perfApi.promiseFulfillment(params),
     { keepPreviousData: true },
   );
 
   const officers = perfData?.officers ?? [];
   const offices  = perfData?.offices  ?? [];
-
-  const activeStats     = officers.map((o: any) => o["primary"] ?? {});
-  const totalCollected  = activeStats.reduce((s: number, o: any) => s + (o.collectedAmount ?? 0), 0);
-  const totalActivities = activeStats.reduce((s: number, o: any) => s + (o.totalActivities ?? 0), 0);
-  const totalCalls      = activeStats.reduce((s: number, o: any) => s + (o.calls ?? 0), 0);
-  const officersWithCollections = activeStats.filter((o: any) => (o.collectedAmount ?? 0) > 0).length;
-
   const promiseRows = promiseData ?? [];
   const withRate = promiseRows.filter((r: any) => r.rate !== null);
-  const avgRate = withRate.length > 0
-    ? withRate.reduce((s: number, r: any) => s + (r.rate ?? 0), 0) / withRate.length
-    : null;
-
-  const trendBuckets = trendData?.buckets ?? [];
-  const trendMode    = trendData?.mode ?? "month";
-  const trendLabel   = trendMode === "day" ? "Ditore" : trendMode === "week" ? "Javore" : "Mujore";
+  const myPromise = promiseRows.find((r: any) => r.id === meId);
+  const avgRate = isOfficer
+    ? (myPromise?.rate ?? null)
+    : withRate.length > 0 ? withRate.reduce((s: number, r: any) => s + (r.rate ?? 0), 0) / withRate.length : null;
   const breakdownRows = breakdownData ?? [];
+  const totalActivitiesPeriod = officers.reduce((s: number, o: any) => s + (o["primary"]?.totalActivities ?? 0), 0);
+
+  const kpiLoading = teamLoading;
 
   return (
     <div className="flex flex-col">
       <Topbar
         title="Performanca"
-        subtitle="Statistikat e ekipit dhe oficerëve"
+        subtitle={isOfficer ? "Rezultatet tuaja dhe krahasimi me ekipin" : "Statistikat e ekipit dhe oficerëve"}
         help={[
-          { title: "Çfarë tregon kjo faqe?", body: isOfficer ? "Statistikat tuaja personale — aktivitetet, arkëtimet dhe premtimet e bëra në periudhën e zgjedhur." : "Pasqyrë e plotë e performancës së ekipit — kush po arrin targetin, cili tip aktiviteti dominon dhe si po realizohen premtimet." },
-          { title: "Kualiteti i premtimeve", body: "Shkalla e realizimit tregon % e premtimeve të mbajtura nga totali i premtimeve të bëra. Mbi 70% konsiderohet e mirë; nën 40% kërkon vëmendje." },
-          { title: "Aktivitetet sipas tipit", body: "Grafiku horizontal tregon shpërndarjen e aktiviteteve: telefonata, vizita, takime, SMS, letra paralajmëruese dhe veprime juridike — me ngjyra për çdo tip." },
+          { title: "Çfarë tregon kjo faqe?", body: isOfficer ? "Rezultatet tuaja të këtij muaji dhe krahasimi me kolegët: sa keni arkëtuar, sa pagesa kanë hyrë dhe sa aktivitete keni bërë." : "Pasqyrë e plotë e performancës: arkëtimet dhe pagesat e 12 muajve të fundit, krahasimi i oficerëve këtë muaj, dhe më poshtë analiza e detajuar sipas periudhës." },
+          { title: "Si t'i lexoj grafikët?", body: "Çdo shtyllë është një muaj ose një oficer. Shtylla më e errët është muaji aktual ose ju. Kaloni miun mbi një shtyllë për të parë shumën e saktë. Shkronjat 'Ju' tregojnë rreshtin tuaj." },
+          { title: "Kush merr kredi për një arkëtim?", body: "Arkëtimi llogaritet për oficerin kryesor të klientit — pavarësisht kush e ka regjistruar pagesën." },
         ]}
       />
-      <div className="p-4 md:p-6 space-y-4">
 
-        {/* Filters */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <DatePresetPicker
-            label="Periudha"
-            value={datePreset}
-            presets={PERFORMANCE_PRESETS}
-            customRange={datePreset === "custom" ? { from: dateFrom, to: dateTo } : undefined}
-            onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); }}
-          />
-          {(isAdmin || isManager) && (
-            <div className="w-44 md:w-52">
-              <Select
-                label="Zyra"
-                value={officeFilter}
-                onChange={setOfficeFilter}
-                placeholder="Të gjitha"
-                clearable
-                options={offices.map((o: any) => ({ value: o.id, label: o.name }))}
+      <div className="p-4 md:p-6 space-y-5">
+
+        {/* ── KPI tiles ── */}
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+          {isOfficer ? (
+            <>
+              <KpiTile label="Arkëtuar këtë muaj" value={me?.collected ?? 0} format={fmtEuroCompact} sub={team?.month} icon={<Banknote size={18} />} tone="emerald" loading={kpiLoading} delay={0} />
+              <KpiTile label="Pagesa këtë muaj" value={me?.payments ?? 0} sub="pagesa të regjistruara" icon={<CreditCard size={18} />} tone="violet" loading={kpiLoading} delay={60} />
+              <KpiTile label="Aktivitete këtë muaj" value={me?.activities ?? 0} sub={`${me?.calls ?? 0} telefonata · ${me?.visits ?? 0} vizita/takime`} icon={<Activity size={18} />} tone="violet" loading={kpiLoading} delay={120} />
+              <KpiTile label="Renditja juaj" value={myRank > 0 ? `#${myRank} nga ${teamOfficers.length}` : "—"} sub="sipas arkëtimeve këtë muaj" icon={<Trophy size={18} />} tone="amber" loading={kpiLoading} delay={180} />
+            </>
+          ) : (
+            <>
+              <KpiTile label="Arkëtuar këtë muaj" value={teamTotals.collected} format={fmtEuroCompact} sub={`${team?.month ?? ""} · gjithë DLR`} icon={<Banknote size={18} />} tone="emerald" loading={kpiLoading} delay={0} />
+              <KpiTile label="Pagesa këtë muaj" value={teamTotals.payments} sub="gjithë DLR" icon={<CreditCard size={18} />} tone="violet" loading={kpiLoading} delay={60} />
+              <KpiTile label="Aktivitete këtë muaj" value={teamTotals.activities} sub="telefonata, vizita, takime, SMS, letra" icon={<Activity size={18} />} tone="violet" loading={kpiLoading} delay={120} />
+              <KpiTile label="Oficerë me arkëtime" value={teamTotals.withPay} format={(v) => `${Math.round(v)} nga ${teamOfficers.length}`} sub="këtë muaj" icon={<Users size={18} />} tone="amber" loading={kpiLoading} delay={180} />
+            </>
+          )}
+        </div>
+
+        {/* ── Charts 1 + 2: the last 12 months ── */}
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+          <PremiumCard
+            title="Arkëtimet — 12 muajt e fundit"
+            subtitle={`Shuma e arkëtuar çdo muaj · ${scopeText}`}
+            icon={<Banknote size={18} />}
+            info="Çdo shtyllë është shuma e pagesave të arkëtuara në atë muaj. Shtylla e errët është muaji aktual (ende në vazhdim). Vija e ndërprerë është mesatarja mujore."
+            actions={scopeToggle}
+            right={<HeaderStat value={fmtEuroCompact(series?.totals.collected ?? 0)} label="gjithsej 12 muaj" tone="emerald" />}
+            delay={240}
+          >
+            <MonthlyBarChart data={monthPoints("collected")} kind="money" tone="emerald" loading={seriesLoading} valueLabel="arkëtuar" />
+          </PremiumCard>
+
+          <PremiumCard
+            title="Numri i pagesave — 12 muajt e fundit"
+            subtitle={`Sa pagesa kanë hyrë çdo muaj · ${scopeText}`}
+            icon={<CreditCard size={18} />}
+            info="Çdo shtyllë tregon sa pagesa janë regjistruar në atë muaj, pavarësisht shumës. Shtylla e errët është muaji aktual."
+            actions={scopeToggle}
+            right={<HeaderStat value={fmtInt(series?.totals.payments ?? 0)} label="pagesa gjithsej" tone="violet" />}
+            delay={300}
+          >
+            <MonthlyBarChart data={monthPoints("payments")} kind="count" tone="violet" loading={seriesLoading} valueLabel="pagesa" />
+          </PremiumCard>
+        </div>
+
+        {/* ── Charts 3 + 4: every officer of DLR this month ── */}
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+          <PremiumCard
+            title={`Arkëtimet sipas oficerit — ${team?.month ?? "muaji aktual"}`}
+            subtitle={isOfficer && myRank > 0 ? `Ju jeni #${myRank} nga ${teamOfficers.length} oficerë` : "Të gjithë oficerët e DLR"}
+            icon={<Trophy size={18} />}
+            info="Sa ka arkëtuar secili oficer këtë muaj nga klientët e vet. Rreshti 'Ju' është i juaji. Renditja është nga më i larti te më i ulëti."
+            right={<HeaderStat value={fmtEuroCompact(teamTotals.collected)} label="gjithë ekipi" tone="emerald" />}
+            delay={360}
+          >
+            <OfficerBarChart rows={collectedRows} meId={meId} kind="money" tone="emerald" loading={teamLoading} valueLabel="arkëtuar" />
+          </PremiumCard>
+
+          <PremiumCard
+            title={`Aktivitetet sipas oficerit — ${team?.month ?? "muaji aktual"}`}
+            subtitle="Telefonata, vizita, takime, SMS, letra dhe veprime juridike"
+            icon={<Activity size={18} />}
+            info="Sa aktivitete ka regjistruar secili oficer këtë muaj. Nuk numërohen shënimet e thjeshta dhe pagesat. Kaloni miun mbi një shtyllë për ndarjen sipas llojit."
+            right={<HeaderStat value={fmtInt(teamTotals.activities)} label="gjithë ekipi" tone="violet" />}
+            delay={420}
+          >
+            <OfficerBarChart rows={activityRows} meId={meId} kind="count" tone="violet" loading={teamLoading} valueLabel="aktivitete" />
+          </PremiumCard>
+        </div>
+
+        {/* ── Detailed analysis by period (managers / admins) ── */}
+        {!isOfficer && (
+          <>
+            <div className="pt-2 flex items-center gap-3 flex-wrap">
+              <div className="flex items-center gap-2 mr-2">
+                <BarChart3 size={16} className="text-brand-600" />
+                <h2 className="text-[14px] font-semibold text-gray-900">Analizë e detajuar sipas periudhës</h2>
+              </div>
+              <DatePresetPicker
+                label="Periudha"
+                value={datePreset}
+                presets={PERFORMANCE_PRESETS}
+                customRange={datePreset === "custom" ? { from: dateFrom, to: dateTo } : undefined}
+                onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); }}
               />
-            </div>
-          )}
-          <button onClick={() => mutate()} className="p-1.5 text-gray-400 hover:text-gray-600 transition-colors shrink-0 ml-auto">
-            <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
-          </button>
-        </div>
-
-        {/* KPI tiles */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-          <KpiCard
-            label="I Mbledhur"
-            value={loading ? "—" : fmtShort(totalCollected)}
-            sub={`${officersWithCollections} oficerë aktiv`}
-            loading={loading}
-          />
-          <KpiCard
-            label="Aktivitete Totale"
-            value={loading ? "—" : totalActivities.toLocaleString()}
-            sub={`${totalCalls.toLocaleString()} telefonata`}
-            loading={loading}
-          />
-          <KpiCard
-            label="Premtime Realizuar"
-            value={promiseLoading ? "—" : avgRate !== null ? `${avgRate.toFixed(0)}%` : "—"}
-            sub={`${withRate.length} oficerë me premtime`}
-            loading={promiseLoading}
-          />
-          <KpiCard
-            label={isOfficer ? "Klientë Aktive" : "Oficerë"}
-            value={loading ? "—" : isOfficer ? (officers[0]?.["primary"]?.activeCases ?? 0).toString() : officers.length.toString()}
-            sub={isOfficer ? "portofoli juaj" : "në periudhën e zgjedhur"}
-            loading={loading}
-          />
-        </div>
-
-        {error && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-[13px] text-red-700">
-            {error?.message ?? String(error)}
-          </div>
-        )}
-
-        {/* Leaderboard + activity trend */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-
-          {!isOfficer && (
-            <Leaderboard officers={officers} loading={loading} />
-          )}
-
-          {/* Daily activity trend */}
-          <div className={`bg-white rounded-xl border border-gray-200 flex flex-col ${isOfficer ? "lg:col-span-2" : ""}`}
-            style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-            <div className="px-5 pt-4 pb-3 border-b border-gray-100 flex items-start justify-between gap-4">
-              <div>
-                <h3 className="text-[13px] font-semibold text-gray-900">Aktiviteti Ditor i Ekipit — {trendLabel}</h3>
-                <p className="text-[11.5px] text-gray-400 mt-0.5">Gjithsej aktivitete sipas periudhës</p>
+              <div className="w-44 md:w-52">
+                <Select
+                  label="Zyra"
+                  value={officeFilter}
+                  onChange={setOfficeFilter}
+                  placeholder="Të gjitha"
+                  clearable
+                  options={offices.map((o: any) => ({ value: o.id, label: o.name }))}
+                />
               </div>
-              <div className="text-right shrink-0">
-                <div className="text-[17px] font-bold text-gray-900 leading-tight">{totalActivities.toLocaleString()}</div>
-                <div className="text-[11px] text-gray-400 mt-0.5">aktivitete</div>
+              <button onClick={() => mutate()} className="p-1.5 text-gray-400 hover:text-gray-600 transition-colors shrink-0 ml-auto" title="Rifresko">
+                <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+              </button>
+            </div>
+
+            {error && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-[13px] text-red-700">
+                {error?.message ?? String(error)}
               </div>
+            )}
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+              <KpiCard label="I Mbledhur" value={loading ? "—" : fmtShort(officers.reduce((s: number, o: any) => s + (o["primary"]?.collectedAmount ?? 0), 0))} sub="në periudhën e zgjedhur" loading={loading} />
+              <KpiCard label="Aktivitete Totale" value={loading ? "—" : totalActivitiesPeriod.toLocaleString()} sub="në periudhën e zgjedhur" loading={loading} />
+              <KpiCard label="Premtime Realizuar" value={promiseLoading ? "—" : avgRate !== null ? `${avgRate.toFixed(0)}%` : "—"} sub={`${withRate.length} oficerë me premtime`} loading={promiseLoading} />
+              <KpiCard label="Oficerë" value={loading ? "—" : officers.length.toString()} sub="në periudhën e zgjedhur" loading={loading} />
             </div>
-            <div className="px-3 pb-3 flex-1" style={{ minHeight: 240 }}>
-              {trendLoading ? (
-                <svg viewBox="0 0 560 260" className="w-full" style={{ display: "block" }}>
-                  {/* Y-axis ticks */}
-                  {[0.2, 0.45, 0.7, 0.9].map((t, i) => (
-                    <rect key={i} x={0} y={10 + (1 - t) * 210} width={32} height={8} rx={4} fill="#f3f4f6" />
-                  ))}
-                  {/* Area */}
-                  <path d="M40,220 C90,200 130,165 185,135 C240,105 280,120 330,95 C380,72 430,60 540,42 L540,240 L40,240 Z" fill="#f9fafb" />
-                  {/* Line */}
-                  <path d="M40,220 C90,200 130,165 185,135 C240,105 280,120 330,95 C380,72 430,60 540,42" fill="none" stroke="#e5e7eb" strokeWidth="2.5" strokeLinecap="round" />
-                  {/* X-axis labels */}
-                  {[0,1,2,3,4,5,6].map((i) => (
-                    <rect key={i} x={40 + (500/7)*i} y={248} width={28} height={8} rx={4} fill="#f3f4f6" />
-                  ))}
-                </svg>
-              ) : (
-                <ActivityTrendChart buckets={trendBuckets} mode={trendMode} />
-              )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <Leaderboard officers={officers} loading={loading} />
+              <ActivityBreakdownChart data={breakdownRows} loading={breakdownLoading} totalActivities={totalActivitiesPeriod} />
             </div>
-          </div>
-        </div>
 
-        {/* Activity breakdown by officer */}
-        {!isOfficer && (
-          <ActivityBreakdownChart data={breakdownRows} loading={breakdownLoading} totalActivities={totalActivities} />
+            <PromiseFulfillmentChart data={promiseRows} loading={promiseLoading} />
+
+            {(() => {
+              const byOffice: Record<string, { name: string; officers: number; collected: number; calls: number; kept: number; due: number }> = {};
+              for (const o of officers) {
+                const key = o.office?.name ?? "—";
+                if (!byOffice[key]) byOffice[key] = { name: key, officers: 0, collected: 0, calls: 0, kept: 0, due: 0 };
+                byOffice[key].officers++;
+                byOffice[key].collected += o["primary"]?.collectedAmount ?? 0;
+                byOffice[key].calls += o["primary"]?.calls ?? 0;
+              }
+              for (const r of promiseRows) {
+                const key = r.office?.name ?? "—";
+                if (byOffice[key]) { byOffice[key].kept += r.kept ?? 0; byOffice[key].due += r.due ?? 0; }
+              }
+              const officeRows = Object.values(byOffice).sort((a, b) => b.collected - a.collected);
+              return <OfficePerformanceChart rows={officeRows} loading={loading} dateFrom={dateFrom} dateTo={dateTo} />;
+            })()}
+
+            {loading ? <TableSkeleton /> : <OfficerTable officers={officers} />}
+          </>
         )}
-
-        {/* Promise fulfillment */}
-        {!isOfficer && (
-          <PromiseFulfillmentChart data={promiseRows} loading={promiseLoading} />
-        )}
-
-        {/* Office performance summary */}
-        {!isOfficer && (() => {
-          const byOffice: Record<string, { name: string; officers: number; collected: number; calls: number; kept: number; due: number }> = {};
-          for (const o of officers) {
-            const key = o.office?.name ?? "—";
-            if (!byOffice[key]) byOffice[key] = { name: key, officers: 0, collected: 0, calls: 0, kept: 0, due: 0 };
-            byOffice[key].officers++;
-            byOffice[key].collected += o["primary"]?.collectedAmount ?? 0;
-            byOffice[key].calls += o["primary"]?.calls ?? 0;
-          }
-          for (const r of promiseRows) {
-            const key = r.office?.name ?? "—";
-            if (byOffice[key]) { byOffice[key].kept += r.kept ?? 0; byOffice[key].due += r.due ?? 0; }
-          }
-          const officeRows = Object.values(byOffice).sort((a, b) => b.collected - a.collected);
-          return <OfficePerformanceChart rows={officeRows} loading={loading} dateFrom={dateFrom} dateTo={dateTo} />;
-        })()}
-
-        {/* Full officer table */}
-        {!isOfficer && (
-          loading ? <TableSkeleton /> : <OfficerTable officers={officers} />
-        )}
-
       </div>
     </div>
   );

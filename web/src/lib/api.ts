@@ -287,10 +287,6 @@ export const performance = {
     const qs = params ? new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined) as any).toString() : '';
     return req<any[]>(`/performance/institutions${qs ? `?${qs}` : ''}`);
   },
-  activityTrend: (params?: { from?: string; to?: string; officeId?: string; officerId?: string }) => {
-    const qs = params ? new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined) as any).toString() : '';
-    return req<{ mode: 'day' | 'week' | 'month'; buckets: { label: string; key: string; calls: number; visits: number; other: number }[] }>(`/performance/activity-trend${qs ? `?${qs}` : ''}`);
-  },
   activityBreakdown: (params?: { from?: string; to?: string; officeId?: string; officerId?: string }) => {
     const qs = params ? new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined) as any).toString() : '';
     return req<{ id: string; fullName: string; office: any; calls: number; visits: number; meetings: number; sms: number; letters: number; legal: number; total: number }[]>(`/performance/activity-breakdown${qs ? `?${qs}` : ''}`);
@@ -298,6 +294,23 @@ export const performance = {
   promiseFulfillment: (params?: { from?: string; to?: string; officeId?: string; officerId?: string }) => {
     const qs = params ? new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined) as any).toString() : '';
     return req<{ id: string; fullName: string; office: any; made: number; kept: number; missed: number; due: number; rate: number | null }[]>(`/performance/promise-fulfillment${qs ? `?${qs}` : ''}`);
+  },
+  /** Collections (€) + number of payments for each of the last 12 months. scope "all" = whole DLR. */
+  monthlySeries: (params?: { scope?: 'mine' | 'all'; officeId?: string; months?: number }) => {
+    const qs = params ? new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)])).toString() : '';
+    return req<{ scope: string; months: { key: string; label: string; year: number; fullLabel: string; collected: number; payments: number; isCurrent: boolean }[]; totals: { collected: number; payments: number } }>(`/performance/monthly-series${qs ? `?${qs}` : ''}`);
+  },
+  /** Every officer of DLR with this month's collections and activities. */
+  teamMonth: () => req<{ month: string; officers: { id: string; fullName: string; office: string | null; collected: number; payments: number; activities: number; calls: number; visits: number; other: number }[] }>('/performance/team-month'),
+  /** Clients whose follow-up / promise / late / failed date has passed. */
+  overdueMonitor: (params?: { officeId?: string }) => {
+    const qs = params?.officeId ? `?officeId=${params.officeId}` : '';
+    return req<{ scope: string; asOf: string; followUp: number; promises: number; late: number; failed: number; today: { followUp: number; promises: number }; upcomingPromises: number }>(`/performance/overdue-monitor${qs}`);
+  },
+  /** Clients grouped by payment history + how many paid this month. */
+  paymentHistory: (params?: { officeId?: string }) => {
+    const qs = params?.officeId ? `?officeId=${params.officeId}` : '';
+    return req<{ scope: string; month: string; segments: { key: string; label: string; hint: string; total: number; paidThisMonth: number }[] }>(`/performance/payment-history${qs}`);
   },
 };
 

@@ -402,7 +402,8 @@ function CasesPageInner() {
   const [searchInput, setSearchInput] = useState(initialSearch);
   // Period ("Periudha"): by default every section shows THIS MONTH only (each section by its own date — see
   // docs/BUSINESS_LOGIC.md). Until the user picks a period themselves, the default follows the section.
-  const [periodTouched, setPeriodTouched] = useState(false);
+  // /cases?...&period=all (links from the Analytics cards) opens the tab for ALL periods, so the list matches the number clicked
+  const [periodTouched, setPeriodTouched] = useState(searchParams.get("period") === "all");
   const [datePreset, setDatePreset] = useState<DatePreset>("");
   const [pickedFrom, setPickedFrom] = useState("");
   const [pickedTo, setPickedTo] = useState("");

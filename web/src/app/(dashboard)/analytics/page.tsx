@@ -3,12 +3,14 @@
 import React, { useState, useMemo } from "react";
 import useSWR from "swr";
 import Topbar from "@/components/layout/Topbar";
-import { cases as casesApi, offices as officesApi } from "@/lib/api";
+import { cases as casesApi, offices as officesApi, performance as perfApi } from "@/lib/api";
+import { Banknote, CreditCard, History, MessageSquareText, Percent, ShieldAlert, Users, Wallet } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { AccessGuard } from "@/components/AccessGuard";
 import { Select } from "@/components/ui/Select";
 import { DatePresetPicker, DatePreset, ANALYTICS_PRESETS, presetToRange } from "@/components/ui/DatePresetPicker";
-import AgingChart from "@/components/charts/AgingChart";
+import { ChartCard as PremiumCard, HeaderStat, KpiTile, fmtEuroCompact, fmtInt } from "@/components/charts/kit";
+import { MonthlyBarChart, OutcomeDonut, OverdueMonitor, PaymentHistoryChart } from "@/components/charts/premium";
 
 type CustomRange = { from: string; to: string };
 
@@ -21,38 +23,6 @@ function fmtShort(v: number) {
   if (v >= 1_000)     return `€${(v / 1_000).toFixed(1)}k`;
   return `€${v.toLocaleString()}`;
 }
-function fmtFull(v: number) {
-  return `€${v.toLocaleString("sq-AL", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
-}
-function computeNiceAxis(maxRaw: number): { max: number; ticks: number[] } {
-  if (maxRaw <= 0) return { max: 1000, ticks: [250, 500, 750, 1000] };
-  const roughStep = maxRaw / 4;
-  const mag = Math.pow(10, Math.floor(Math.log10(roughStep)));
-  const norm = roughStep / mag;
-  const niceMult = norm <= 1 ? 1 : norm <= 1.5 ? 1.5 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
-  const step = niceMult * mag;
-  const nTicks = Math.ceil((maxRaw * 1.1) / step);
-  const max = nTicks * step;
-  return { max, ticks: Array.from({ length: nTicks }, (_, i) => step * (i + 1)) };
-}
-
-const OUTCOME_COLORS: Record<string, string> = {
-  NO_ANSWER:        "#f59e0b",
-  CONTACTED:        "#10b981",
-  PROMISE_RECEIVED: "#6366f1",
-  REFUSED:          "#ef4444",
-  DISPUTE:          "#f97316",
-  DECEASED:         "#9ca3af",
-};
-const OUTCOME_LABEL: Record<string, string> = {
-  NO_ANSWER:        "Nuk Është Përgjigjur",
-  CONTACTED:        "Kontaktuar — Pa Premtim",
-  PROMISE_RECEIVED: "Kontaktuar — Me Premtim",
-  REFUSED:          "Ka Refuzuar",
-  DISPUTE:          "Ka Kundërshtuar Borxhin",
-  DECEASED:         "I/E Ndjerë",
-};
-
 function presetToNMonths(preset: DatePreset): number {
   if (preset === "last_month") return 1;
   if (preset === "3months")    return 3;
@@ -94,8 +64,8 @@ function ChartCard({
   children: React.ReactNode; badge?: React.ReactNode; className?: string;
 }) {
   return (
-    <div className={`bg-white rounded-xl border border-gray-200 overflow-hidden flex flex-col ${className}`}
-      style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+    <div className={`chart-rise bg-white rounded-2xl border border-gray-200/80 overflow-hidden flex flex-col ${className}`}
+      style={{ boxShadow: "0 1px 2px rgba(16,24,40,0.04), 0 10px 28px -14px rgba(16,24,40,0.10)" }}>
       <div className="px-5 pt-4 pb-3 border-b border-gray-100 flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
@@ -113,342 +83,6 @@ function ChartCard({
       </div>
       <div className="flex flex-col flex-1">{children}</div>
     </div>
-  );
-}
-
-// ── KPI tile ─────────────────────────────────────────────────────────────────
-
-function KpiCard({ label, value, sub, loading }: { label: string; value: string; sub?: string; loading?: boolean }) {
-  return (
-    <div className="bg-white rounded-xl border border-gray-200 px-5 py-4" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-      {loading ? (
-        <>
-          <div className="h-2.5 w-28 bg-gray-100 animate-pulse rounded mb-2" />
-          <div className="h-7 w-24 bg-gray-100 animate-pulse rounded mb-1.5" />
-          <div className="h-2 w-20 bg-gray-100 animate-pulse rounded" />
-        </>
-      ) : (
-        <>
-          <div className="text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide mb-1.5">{label}</div>
-          <div className="text-[22px] font-bold text-gray-900 tabular leading-none">{value}</div>
-          {sub && <div className="text-[11px] text-gray-400 mt-1.5">{sub}</div>}
-        </>
-      )}
-    </div>
-  );
-}
-
-// ── Monthly collections bar chart ─────────────────────────────────────────────
-
-function MonthlyCollectionsChart({
-  data, loading, kpiValue, kpiLabel, rangeLabel,
-}: {
-  data: { label: string; total: number; isCurrent?: boolean }[];
-  loading: boolean; kpiValue: string; kpiLabel: string; rangeLabel: string;
-}) {
-  const [hovered, setHovered] = useState<number | null>(null);
-  const W = 600; const H = 240; const PL = 50; const PR = 12; const PT = 12; const PB = 30;
-  const chartW = W - PL - PR; const chartH = H - PT - PB;
-  const n = data.length;
-  const colW = n > 0 ? chartW / n : chartW;
-  const barW = Math.max(Math.floor(colW * 0.52), 6);
-
-  const maxBar = Math.max(...data.map((d) => d.total), 1);
-  const { max: barMax, ticks: barTicks } = computeNiceAxis(maxBar);
-  // Show at most ~8 labels; always show current month
-  const labelEvery = n <= 12 ? 1 : Math.ceil(n / 8);
-
-  return (
-    <ChartCard title="Arkëtimet Mujore" subtitle={rangeLabel} kpiValue={kpiValue} kpiLabel={kpiLabel}>
-      {loading ? (
-        <div className="px-4 pb-4 pt-2">
-          <svg viewBox="0 0 600 240" className="w-full" style={{ display: "block" }}>
-            {/* Y-axis ticks */}
-            {[0.2, 0.45, 0.7, 0.9].map((t, i) => (
-              <rect key={i} x={0} y={12 + (1 - t) * 198} width={38} height={8} rx={4} fill="#f3f4f6" />
-            ))}
-            {/* Bars */}
-            {[55,70,45,85,60,90,40,75,50,65,80,35].map((h, i) => {
-              const colW = 550 / 12;
-              const barW = colW * 0.52;
-              const bh = (h / 100) * 198;
-              return <rect key={i} x={50 + colW * i + (colW - barW) / 2} y={12 + 198 - bh} width={barW} rx={3} height={bh} fill="#f3f4f6" />;
-            })}
-            {/* X-axis labels */}
-            {[0,2,4,6,8,10].map((i) => (
-              <rect key={i} x={50 + (550/12)*i + 2} y={224} width={28} height={8} rx={4} fill="#f3f4f6" />
-            ))}
-          </svg>
-        </div>
-      ) : (
-        <div className="px-4 pb-4 pt-2 select-none" style={{ userSelect: "none" }}>
-          <div style={{ position: "relative" }}>
-            <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ display: "block", overflow: "visible" }}>
-              {barTicks.map((t) => {
-                const y = PT + chartH * (1 - t / barMax);
-                return (
-                  <g key={t}>
-                    <line x1={PL} y1={y} x2={W - PR} y2={y} stroke="#f3f4f6" strokeWidth={1} />
-                    <text x={PL - 7} y={y + 3.5} textAnchor="end" fontSize={9} fill="#d1d5db" fontFamily="system-ui">{fmtShort(t)}</text>
-                  </g>
-                );
-              })}
-              <line x1={PL} y1={PT + chartH} x2={W - PR} y2={PT + chartH} stroke="#e5e7eb" strokeWidth={1} />
-
-              {data.map((d, i) => {
-                const cx = PL + colW * i + colW / 2;
-                const bx = cx - barW / 2;
-                const bh = d.total > 0 ? Math.max((d.total / barMax) * chartH, 3) : 0;
-                const by = PT + chartH - bh;
-                const isHov = hovered === i;
-                const isCur = !!d.isCurrent;
-                let fill = d.total > 0 ? (isCur ? "#1a6b48" : "#7ec9a4") : "none";
-                if (isHov && !isCur && d.total > 0) fill = "#5aad88";
-                if (isHov && isCur) fill = "#0f5234";
-                const showLabel = i % labelEvery === 0 || isCur || i === n - 1;
-                return (
-                  <g key={i} onMouseEnter={() => setHovered(i)} onMouseLeave={() => setHovered(null)} style={{ cursor: "default" }}>
-                    <rect x={PL + colW * i} y={PT} width={colW} height={chartH + PB} fill="transparent" />
-                    {d.total > 0 && (
-                      <rect x={bx} y={by} width={barW} height={bh} rx={3} fill={fill} style={{ transition: "fill 0.12s" }} />
-                    )}
-                    {showLabel && (
-                      <text x={cx} y={PT + chartH + 20} textAnchor="middle" fontSize={9.5}
-                        fontWeight={isCur ? "600" : "400"} fill={isCur ? "#1a6b48" : isHov ? "#4b5563" : "#9ca3af"}
-                        fontFamily="system-ui" style={{ transition: "fill 0.1s" }}>
-                        {d.label}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
-            </svg>
-
-            {hovered !== null && data[hovered] && data[hovered].total > 0 && (() => {
-              const d = data[hovered];
-              const bh = Math.max((d.total / barMax) * chartH, 3);
-              const by = PT + chartH - bh;
-              const leftPct = ((PL + hovered * colW + colW / 2) / W) * 100;
-              const topPct  = (by / H) * 100;
-              return (
-                <div style={{ position: "absolute", top: `${topPct}%`, left: `${leftPct}%`, transform: "translateX(-50%) translateY(-100%) translateY(-8px)", pointerEvents: "none", zIndex: 10 }}>
-                  <div className="bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-white text-center whitespace-nowrap"
-                    style={{ boxShadow: "0 4px 16px rgba(0,0,0,0.25)" }}>
-                    <div className="text-[11px] text-gray-400 mb-0.5">{d.label}</div>
-                    <div className="text-[14px] font-bold">{fmtFull(d.total)}</div>
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-        </div>
-      )}
-    </ChartCard>
-  );
-}
-
-// ── Collection rate line chart ────────────────────────────────────────────────
-
-function CollectionRateChart({
-  data, loading, kpiValue, kpiLabel, rangeLabel,
-}: {
-  data: { label: string; rate: number; isCurrent?: boolean }[];
-  loading: boolean; kpiValue: string; kpiLabel: string; rangeLabel: string;
-}) {
-  const [hovered, setHovered] = useState<number | null>(null);
-  const W = 600; const H = 240; const PL = 46; const PR = 12; const PT = 12; const PB = 30;
-  const chartW = W - PL - PR; const chartH = H - PT - PB;
-  const n = data.length;
-  const colW = n > 0 ? chartW / n : chartW;
-
-  const completedRates = data.filter((d) => !d.isCurrent && d.rate > 0).map((d) => d.rate);
-  const minRate = completedRates.length > 0 ? Math.min(...completedRates) : 0;
-  const maxRate = completedRates.length > 0 ? Math.max(...completedRates) : 2;
-  const rateRange = Math.max(maxRate - minRate, 0.1);
-  const ratePad = rateRange * 0.35;
-  const rateMin = Math.max(0, minRate - ratePad);
-  const rateMax = maxRate + ratePad;
-  const rateStep = (rateMax - rateMin) / 4;
-  const rateTicks = Array.from({ length: 4 }, (_, i) => rateMin + rateStep * (i + 1));
-
-  const lineX = (i: number) => PL + colW * i + colW / 2;
-  const lineY = (r: number) => PT + chartH - ((r - rateMin) / (rateMax - rateMin)) * chartH;
-
-  const validPoints = data
-    .map((d, i) => ({ x: lineX(i), y: lineY(d.rate), rate: d.rate, label: d.label, isCur: d.isCurrent }))
-    .filter((p) => p.rate > 0 && !p.isCur);
-
-  let linePath = "";
-  let areaPath = "";
-  if (validPoints.length > 0) {
-    linePath = validPoints.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-    const bottom = PT + chartH;
-    areaPath = `${linePath} L${validPoints[validPoints.length - 1].x.toFixed(1)},${bottom} L${validPoints[0].x.toFixed(1)},${bottom} Z`;
-  }
-
-  const labelEveryRate = n <= 12 ? 1 : Math.ceil(n / 8);
-
-  return (
-    <ChartCard title="Shkalla e Arkëtimit" subtitle={rangeLabel} kpiValue={kpiValue} kpiLabel={kpiLabel}>
-      {loading ? (
-        <div className="px-4 pb-4 pt-2">
-          <svg viewBox="0 0 600 240" className="w-full" style={{ display: "block" }}>
-            {/* Y-axis ticks */}
-            {[0.2, 0.45, 0.7, 0.9].map((t, i) => (
-              <rect key={i} x={0} y={12 + (1 - t) * 198} width={38} height={8} rx={4} fill="#f3f4f6" />
-            ))}
-            {/* Area */}
-            <path d="M50,190 C110,175 160,150 220,120 C280,90 330,100 390,80 C440,65 500,55 588,42 L588,210 L50,210 Z" fill="#f9fafb" />
-            {/* Line */}
-            <path d="M50,190 C110,175 160,150 220,120 C280,90 330,100 390,80 C440,65 500,55 588,42" fill="none" stroke="#e5e7eb" strokeWidth="2.5" strokeLinecap="round" />
-            {/* X-axis labels */}
-            {[0,2,4,6,8,10].map((i) => (
-              <rect key={i} x={50 + (538/12)*i + 2} y={224} width={28} height={8} rx={4} fill="#f3f4f6" />
-            ))}
-          </svg>
-        </div>
-      ) : (
-        <div className="px-4 pb-4 pt-2 select-none" style={{ userSelect: "none" }}>
-          <div style={{ position: "relative" }}>
-            <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ display: "block", overflow: "visible" }}>
-              <defs>
-                <linearGradient id="rateAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#4f46e5" stopOpacity="0.14" />
-                  <stop offset="100%" stopColor="#4f46e5" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-
-              {rateTicks.map((t) => {
-                const y = lineY(t);
-                return (
-                  <g key={t}>
-                    <line x1={PL} y1={y} x2={W - PR} y2={y} stroke="#f3f4f6" strokeWidth={1} />
-                    <text x={PL - 7} y={y + 3.5} textAnchor="end" fontSize={9} fill="#d1d5db" fontFamily="system-ui">{t.toFixed(2)}%</text>
-                  </g>
-                );
-              })}
-              <line x1={PL} y1={PT + chartH} x2={W - PR} y2={PT + chartH} stroke="#e5e7eb" strokeWidth={1} />
-
-              {areaPath && <path d={areaPath} fill="url(#rateAreaGrad)" />}
-              {linePath && <path d={linePath} fill="none" stroke="#4f46e5" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />}
-
-              {data.map((d, i) => {
-                const x = lineX(i);
-                const hasData = d.rate > 0 && !d.isCurrent;
-                const isHov = hovered === i;
-                const showLabel = i % labelEveryRate === 0 || !!d.isCurrent || i === n - 1;
-                return (
-                  <g key={i} onMouseEnter={() => setHovered(i)} onMouseLeave={() => setHovered(null)} style={{ cursor: "default" }}>
-                    <rect x={PL + colW * i} y={PT} width={colW} height={chartH + PB} fill="transparent" />
-                    {hasData && (
-                      <circle cx={x} cy={lineY(d.rate)} r={isHov ? 5 : 3}
-                        fill={isHov ? "#4f46e5" : "white"} stroke="#4f46e5" strokeWidth={2}
-                        style={{ transition: "r 0.1s" }} />
-                    )}
-                    {showLabel && (
-                      <text x={x} y={PT + chartH + 20} textAnchor="middle" fontSize={9.5}
-                        fill={isHov ? "#4b5563" : "#9ca3af"} fontFamily="system-ui" style={{ transition: "fill 0.1s" }}>
-                        {d.label}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
-            </svg>
-
-            {hovered !== null && data[hovered]?.rate > 0 && !data[hovered]?.isCurrent && (() => {
-              const d = data[hovered];
-              const cx = lineX(hovered);
-              const cy = lineY(d.rate);
-              const leftPct = (cx / W) * 100;
-              const topPct  = (cy / H) * 100;
-              return (
-                <div style={{ position: "absolute", top: `${topPct}%`, left: `${leftPct}%`, transform: "translate(-50%, -100%) translateY(-10px)", pointerEvents: "none", zIndex: 10 }}>
-                <div className="bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-white text-center whitespace-nowrap"
-                  style={{ boxShadow: "0 4px 16px rgba(0,0,0,0.25)" }}>
-                  <div className="text-[11px] text-gray-400 mb-0.5">{d.label}</div>
-                  <div className="text-[14px] font-bold text-indigo-300">{d.rate.toFixed(2)}%</div>
-                </div>
-              </div>
-            );
-          })()}
-          </div>
-        </div>
-      )}
-    </ChartCard>
-  );
-}
-
-// ── Activities by outcome (horizontal bars) ───────────────────────────────────
-
-function OutcomeChart({ data, loading, dateLabel }: { data: { outcome: string | null; count: number }[]; loading: boolean; dateLabel: string }) {
-  const [hovered, setHovered] = useState<string | null>(null);
-  const [tooltip, setTooltip] = useState<{ x: number; y: number; label: string; count: number; pct: number } | null>(null);
-  const sorted = [...data].sort((a, b) => b.count - a.count);
-  const total = sorted.reduce((s, r) => s + r.count, 0);
-  const maxCount = sorted[0]?.count ?? 1;
-
-  return (
-    <ChartCard
-      title="Rezultatet e Aktiviteteve"
-      subtitle={dateLabel}
-      kpiValue={loading ? "—" : total.toLocaleString()}
-      kpiLabel="aktivitete"
-    >
-      {loading ? (
-        <div className="p-5 space-y-4">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-3">
-              <div className="h-3 bg-gray-100 animate-pulse rounded shrink-0" style={{ width: 110 }} />
-              <div className="flex-1 h-5 bg-gray-100 animate-pulse rounded" />
-              <div className="h-3 w-20 bg-gray-100 animate-pulse rounded shrink-0" />
-            </div>
-          ))}
-        </div>
-      ) : sorted.length === 0 ? (
-        <div className="py-10 text-center text-[12.5px] text-gray-400">Nuk ka aktivitete për periudhën e zgjedhur</div>
-      ) : (
-        <div className="px-5 py-4 flex flex-col flex-1 justify-around">
-          {sorted.map((r) => {
-            const pct = total > 0 ? (r.count / total) * 100 : 0;
-            const barPct = maxCount > 0 ? (r.count / maxCount) * 100 : 0;
-            const key = r.outcome ?? "OTHER";
-            const color = OUTCOME_COLORS[key] ?? "#9ca3af";
-            const label = OUTCOME_LABEL[key] ?? key;
-            const isHov = hovered === key;
-
-            return (
-              <div key={key} className="flex items-center gap-3 rounded-lg transition-colors"
-                onMouseEnter={(e) => { setHovered(key); const rect = e.currentTarget.getBoundingClientRect(); setTooltip({ x: rect.left + rect.width / 2, y: rect.top, label, count: r.count, pct }); }}
-                onMouseLeave={() => { setHovered(null); setTooltip(null); }}
-                style={{ cursor: "default" }}>
-                <div className="text-[11.5px] text-gray-600 shrink-0 truncate text-right"
-                  style={{ width: 110, fontWeight: isHov ? 500 : 400, color: isHov ? "#374151" : "#6b7280", transition: "color 0.1s" }}>
-                  {label}
-                </div>
-                <div className="flex-1 relative h-5 overflow-hidden rounded-sm bg-gray-100">
-                  <div className="h-full rounded-sm transition-all duration-500"
-                    style={{ width: `${barPct}%`, backgroundColor: color, opacity: isHov ? 1 : 0.8 }} />
-                </div>
-                <div className="shrink-0 flex items-center gap-2 tabular">
-                  <span className="text-[12.5px] font-semibold text-gray-900" style={{ minWidth: 44, textAlign: "right" }}>{r.count.toLocaleString()}</span>
-                  <span className="text-[11px] text-gray-400" style={{ minWidth: 36, textAlign: "right" }}>{pct.toFixed(1)}%</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-      {tooltip && (
-        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x, top: tooltip.y - 8, transform: "translate(-50%, -100%)" }}>
-          <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
-            <div className="font-semibold text-[11.5px]">{tooltip.label}</div>
-            <div className="text-gray-300">{tooltip.count.toLocaleString()} aktivitete</div>
-            <div className="text-gray-400">{tooltip.pct.toFixed(1)}% e totalit</div>
-          </div>
-        </div>
-      )}
-    </ChartCard>
   );
 }
 
@@ -649,6 +283,8 @@ function BranchComparisonChart({ data, rangeLabel, loading, isAdmin }: {
 function AnalyticsPageInner() {
   const { user } = useAuth();
   const isAdmin   = user?.role === "ADMIN";
+  const isOfficer = user?.role === "OFFICER";
+  const isManager = user?.role === "MANAGER";
 
   const now = new Date();
   const yr  = now.getFullYear();
@@ -660,23 +296,29 @@ function AnalyticsPageInner() {
   const [dateTo,   setDateTo]   = useState(() => presetToRange("6months").to);
   const [officeFilter, setOfficeFilter] = useState("");
 
+  // Admin picks an office; managers are limited to their own; officers to their own clients (the server enforces it)
   const officeId = isAdmin ? (officeFilter || undefined) : user?.officeId ?? undefined;
+  const chartOffice = isAdmin ? (officeFilter || undefined) : undefined;
 
-  const { data: stats, isLoading: loading } = useSWR(
-    ["analytics-stats", officeId, dateFrom, dateTo],
-    () => casesApi.dashboardStats(officeId, undefined, dateFrom, dateTo),
+  const { data: offices } = useSWR(isAdmin ? "offices-list" : null, () => officesApi.list(), { revalidateOnFocus: false });
+  const { data: series, isLoading: seriesLoading } = useSWR(
+    !isOfficer ? ["analytics-series", chartOffice ?? "-"] : null,
+    () => perfApi.monthlySeries({ officeId: chartOffice }),
     { revalidateOnFocus: false },
   );
-
-  const { data: offices } = useSWR(
-    isAdmin ? "offices-list" : null,
-    () => officesApi.list(),
+  const { data: monitor, isLoading: monitorLoading } = useSWR(
+    ["analytics-monitor", chartOffice ?? "-"],
+    () => perfApi.overdueMonitor({ officeId: chartOffice }),
+    { revalidateOnFocus: false },
+  );
+  const { data: history, isLoading: historyLoading } = useSWR(
+    ["analytics-history", chartOffice ?? "-"],
+    () => perfApi.paymentHistory({ officeId: chartOffice }),
     { revalidateOnFocus: false },
   );
 
   const isWeekly = useWeeklyGranularity(datePreset, customRange);
 
-  // Build month buckets (for 6m+ periods)
   const chartMonths = useMemo(() => {
     const months: Date[] = [];
     if (datePreset === "custom" && customRange?.from && customRange?.to) {
@@ -694,10 +336,9 @@ function AnalyticsPageInner() {
     return months;
   }, [datePreset, customRange, yr, mo]);
 
-  // Build week buckets (for last_month / 3months / short custom ranges)
   const chartWeeks = useMemo(() => {
     const weeks: Date[] = [];
-    const currentMonday = getMondayOfWeek(now);
+    const currentMonday = getMondayOfWeek(new Date());
     if (datePreset === "custom" && customRange?.from && customRange?.to) {
       const d = getMondayOfWeek(new Date(customRange.from));
       const end = new Date(customRange.to);
@@ -711,7 +352,16 @@ function AnalyticsPageInner() {
       }
     }
     return weeks;
-  }, [datePreset, customRange, now]);
+  }, [datePreset, customRange]);
+
+  // Month-based periods start on the 1st of the first month shown, so the totals, the KPI tile and the bars always agree
+  const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const queryFrom = !isWeekly && datePreset !== "custom" && chartMonths[0] ? ymd(chartMonths[0]) : dateFrom;
+  const { data: stats, isLoading: loading } = useSWR(
+    ["analytics-stats", officeId, queryFrom, dateTo],
+    () => casesApi.dashboardStats(officeId, undefined, queryFrom, dateTo),
+    { revalidateOnFocus: false },
+  );
 
   const rangeStart = isWeekly ? (chartWeeks[0] ?? now) : (chartMonths[0] ?? new Date(yr, mo, 1));
   const rangeEnd   = isWeekly ? (chartWeeks[chartWeeks.length - 1] ?? now) : (chartMonths[chartMonths.length - 1] ?? new Date(yr, mo, 1));
@@ -719,170 +369,165 @@ function AnalyticsPageInner() {
     ? `${fmtWeekLabel(rangeStart, yr)} – ${fmtWeekLabel(rangeEnd, yr)} (javore)`
     : `${MONTHS[rangeStart.getMonth()]} ${rangeStart.getFullYear()} – ${MONTHS[rangeEnd.getMonth()]} ${rangeEnd.getFullYear()}`;
 
-  const chartData = useMemo(() => {
+  // Collections for the chosen period (bars)
+  const periodPoints = useMemo(() => {
     if (isWeekly) {
-      const weekMap = new Map(
-        ((stats as any)?.weeklyCollections ?? [] as { week: string; total: number; rate: number }[])
-          .map((w: { week: string; total: number; rate: number }) => [w.week, w])
-      );
-      const currentMonday = getMondayOfWeek(now);
-      const currentKey = `${currentMonday.getFullYear()}-${String(currentMonday.getMonth()+1).padStart(2,"0")}-${String(currentMonday.getDate()).padStart(2,"0")}`;
+      const weekMap = new Map(((stats as any)?.weeklyCollections ?? []).map((w: { week: string; total: number }) => [w.week, w]));
+      const currentMonday = getMondayOfWeek(new Date());
+      const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       return chartWeeks.map((monday) => {
-        const key = `${monday.getFullYear()}-${String(monday.getMonth()+1).padStart(2,"0")}-${String(monday.getDate()).padStart(2,"0")}`;
-        const d = weekMap.get(key) as { total: number; rate: number } | undefined;
-        return { label: fmtWeekLabel(monday, yr), total: d?.total ?? 0, rate: d?.rate ?? 0, isCurrent: key === currentKey };
+        const key = keyOf(monday);
+        const label = fmtWeekLabel(monday, yr);
+        return { key, label, fullLabel: `Java e ${label}`, value: (weekMap.get(key) as any)?.total ?? 0, isCurrent: key === keyOf(currentMonday) };
       });
     }
-    const map: Record<string, { total: number; rate: number }> = {};
-    for (const m of ((stats?.monthlyCollections ?? []) as { month: string; total: number; rate: number }[])) map[m.month] = m;
+    const map: Record<string, number> = {};
+    for (const m of ((stats?.monthlyCollections ?? []) as { month: string; total: number }[])) map[m.month] = m.total;
     return chartMonths.map((d) => {
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       return {
+        key,
         label: MONTHS_SHORT[d.getMonth()] + (d.getFullYear() !== yr ? ` '${String(d.getFullYear()).slice(2)}` : ""),
-        total: map[key]?.total ?? 0,
-        rate:  map[key]?.rate  ?? 0,
+        fullLabel: `${MONTHS[d.getMonth()]} ${d.getFullYear()}`,
+        value: map[key] ?? 0,
         isCurrent: key === `${yr}-${String(mo + 1).padStart(2, "0")}`,
       };
     });
-  }, [isWeekly, stats, chartWeeks, chartMonths, yr, mo, now]);
+  }, [isWeekly, stats, chartWeeks, chartMonths, yr, mo]);
+  const periodTotal = periodPoints.reduce((s, p) => s + p.value, 0);
 
-  // Last completed month stats (for KPI headers)
-  const prevMonthKey = `${yr}-${String(mo).padStart(2, "0")}`;
-  const prevMonthData = (stats?.monthlyCollections ?? [] as { month: string; total: number; rate?: number }[])
-    .find((m: { month: string; total: number; rate?: number }) => m.month === prevMonthKey);
-  const prevMonthTotal = prevMonthData?.total ?? 0;
-  const prevMonthRate  = prevMonthData?.rate  ?? 0;
-  const prevMonthLabel = `${MONTHS[mo === 0 ? 11 : mo - 1]} ${mo === 0 ? yr - 1 : yr}`;
+  const seriesPoints = (series?.months ?? []).map((m) => ({ key: m.key, label: m.label, fullLabel: m.fullLabel, value: m.payments, isCurrent: m.isCurrent }));
 
   const outcomeData: { outcome: string | null; count: number }[] = stats?.activitiesByOutcome ?? [];
+  const institutionData: { institutionId: string; name: string; shortName: string; outstanding: number }[] = stats?.outstandingByInstitution ?? [];
+  const officeData: { id: string; name: string; activeCases: number; collectionsThisMonth: number }[] = stats?.officeComparison ?? [];
+  const currentRate = stats?.totalOutstanding ? ((stats.collectionsThisMonth ?? 0) / stats.totalOutstanding) * 100 : 0;
+  const todayLabel = new Date().toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" });
+  const periodHint = queryFrom && dateTo
+    ? `${new Date(queryFrom).toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })} – ${new Date(dateTo).toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })}`
+    : "Periudha e zgjedhur";
 
-  const institutionData: { institutionId: string; name: string; shortName: string; outstanding: number }[] =
-    stats?.outstandingByInstitution ?? [];
+  const filters = (
+    <div className="flex items-center gap-2 flex-wrap">
+      <DatePresetPicker
+        label="Periudha"
+        value={datePreset}
+        presets={ANALYTICS_PRESETS}
+        customRange={datePreset === "custom" ? customRange : undefined}
+        onChange={(p, r) => {
+          setDatePreset(p); setDateFrom(r.from); setDateTo(r.to);
+          if (p === "custom") setCustomRange(r); else setCustomRange(undefined);
+        }}
+      />
+      {isAdmin && (
+        <div className="w-44">
+          <Select label="Zyra" value={officeFilter} onChange={setOfficeFilter} placeholder="Të gjitha zyrat" clearable
+            options={(offices ?? []).map((o: any) => ({ value: o.id, label: o.name }))} />
+        </div>
+      )}
+    </div>
+  );
 
-  const officeData: { id: string; name: string; activeCases: number; collectionsThisMonth: number }[] =
-    stats?.officeComparison ?? [];
+  // ── Officer: focused on their own work ──
+  if (isOfficer) {
+    return (
+      <div className="flex flex-col">
+        <Topbar
+          title="Analitikë"
+          subtitle="Çfarë ka kaluar datën, rezultatet e aktiviteteve dhe historia e pagesave"
+          help={[
+            { title: "Çfarë tregon kjo faqe?", body: "Numri i klientëve tuaj që kanë një datë të kaluar (ndjekje, premtim, vonesë, dështim), rezultatet e aktiviteteve tuaja dhe si paguajnë klientët tuaj." },
+            { title: "Klikoni mbi një kartë", body: "Çdo kartë hap listën e atyre klientëve te faqja 'Klientët', që të dini saktësisht kë të telefononi." },
+          ]}
+        />
+        <div className="p-4 md:p-6 space-y-5">
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+            <KpiTile label="Arkëtuar në periudhë" value={stats?.collectionsThisMonth ?? 0} format={fmtEuroCompact} sub={rangeLabel} icon={<Banknote size={18} />} tone="emerald" loading={loading} delay={0} />
+            <KpiTile label="Klientë aktivë" value={stats?.activeCases ?? 0} sub={`Deri më ${todayLabel}`} icon={<Users size={18} />} tone="violet" loading={loading} delay={60} />
+            <KpiTile label="Borxhi aktual" value={stats?.totalOutstanding ?? 0} format={fmtEuroCompact} sub="i portofolit tuaj" icon={<Wallet size={18} />} tone="amber" loading={loading} delay={120} />
+            <KpiTile label="Premtime për sot" value={stats?.promisesToday ?? 0} sub="klientë me afat sot" icon={<ShieldAlert size={18} />} tone="rose" loading={loading} delay={180} />
+          </div>
 
-  const agingData: { bucket: string; count: number; outstanding: number }[] =
-    stats?.agingAnalysis ?? [];
+          <PremiumCard title="Klientët me datë të kaluar" subtitle="Sa nga klientët tuaj kanë kaluar datën — klikoni për t'i parë"
+            icon={<ShieldAlert size={18} />} delay={220}
+            info="Ndjekja e radhës: data e ndjekjes ka kaluar. Premtimet: data e premtimit ka kaluar dhe klienti nuk ka paguar. Vonesat: 1–30 ditë pas afatit. Dështimet: mbi 30 ditë pas afatit. Një pagesë e plotë e heq klientin nga lista.">
+            <OverdueMonitor data={monitor} loading={monitorLoading} />
+          </PremiumCard>
 
-  const currentRate = stats?.totalOutstanding
-    ? ((stats.collectionsThisMonth ?? 0) / stats.totalOutstanding) * 100
-    : 0;
+          <div className="flex items-center gap-2 flex-wrap">{filters}</div>
 
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <PremiumCard title="Rezultatet e aktiviteteve" subtitle={periodHint} icon={<MessageSquareText size={18} />} delay={280}
+              info="Çfarë ka dalë nga telefonatat, vizitat dhe takimet tuaja në periudhën e zgjedhur: sa klientë kanë premtuar, sa kanë refuzuar, sa nuk janë përgjigjur etj.">
+              <OutcomeDonut data={outcomeData} loading={loading} />
+            </PremiumCard>
+            <PremiumCard title="Historia e pagesave" subtitle={history ? `Si paguajnë klientët tuaj · ${history.month}` : "Si paguajnë klientët tuaj"} icon={<History size={18} />} delay={340}
+              right={<HeaderStat value={fmtInt((history?.segments ?? []).reduce((s, x) => s + x.paidThisMonth, 0))} label="kanë paguar këtë muaj" tone="emerald" />}
+              info="Klientët ndahen sipas kohës kur kanë paguar për herë të fundit para këtij muaji. Shtylla jeshile tregon sa prej tyre kanë paguar sërish këtë muaj.">
+              <PaymentHistoryChart segments={history?.segments ?? []} loading={historyLoading} />
+            </PremiumCard>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Manager / Admin / Viewer ──
   return (
     <div className="flex flex-col">
       <Topbar
         title="Analitikë"
-        subtitle="Arkëtimet, shkalla e rikuperimit dhe shpërndarje e portofolit"
+        subtitle="Arkëtimet, pagesat, klientët me datë të kaluar dhe shpërndarja e portofolit"
         help={[
-          { title: "Çfarë tregon kjo faqe?", body: "Pasqyrë e shëndetit të portofolit — trendet e arkëtimeve mujore, shkalla e rikuperimit dhe shpërndarjen e klientëve sipas fazave." },
-          { title: "Shkalla e arkëtimit", body: "Llogaritet si shuma e arkëtuar këtë muaj pjesëtuar me borxhin total aktual. Tregon sa shpejt po rikuperohet portofoli." },
-          { title: "Grafikët", body: "Shtyllat jeshile tregojnë shumën e arkëtuar mujore. Vija blu tregon shkallën e rikuperimit." },
+          { title: "Çfarë tregon kjo faqe?", body: "Pasqyrë e shëndetit të portofolit: arkëtimet dhe pagesat mujore, klientët me datë të kaluar, rezultatet e aktiviteteve dhe historia e pagesave." },
+          { title: "Klientët me datë të kaluar", body: "Monitoron filtrat e faqes 'Klientët': ndjekja e radhës, premtimet, vonesat dhe dështimet që kanë kaluar datën. Klikoni një kartë për të hapur listën." },
+          { title: "Historia e pagesave", body: "Klientët ndahen sipas kohës së pagesës së fundit para këtij muaji, dhe shihni sa prej tyre kanë paguar sërish këtë muaj." },
         ]}
       />
-
       <div className="p-4 md:p-6 space-y-5">
+        {filters}
 
-        {/* Filters */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <DatePresetPicker
-            label="Periudha"
-            value={datePreset}
-            presets={ANALYTICS_PRESETS}
-            customRange={datePreset === "custom" ? customRange : undefined}
-            onChange={(p, r) => {
-              setDatePreset(p);
-              setDateFrom(r.from);
-              setDateTo(r.to);
-              if (p === "custom") setCustomRange(r);
-              else setCustomRange(undefined);
-            }}
-          />
-          {isAdmin && (
-            <div className="w-44">
-              <Select
-                label="Zyra"
-                value={officeFilter}
-                onChange={setOfficeFilter}
-                placeholder="Të gjitha zyrat"
-                clearable
-                options={(offices ?? []).map((o: any) => ({ value: o.id, label: o.name }))}
-              />
-            </div>
-          )}
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+          <KpiTile label="Arkëtuar në periudhë" value={stats?.collectionsThisMonth ?? 0} format={fmtEuroCompact} sub={rangeLabel} icon={<Banknote size={18} />} tone="emerald" loading={loading} delay={0} />
+          <KpiTile label="Shkalla e arkëtimit" value={currentRate} format={(v) => `${v.toFixed(2)}%`} sub="arkëtuar ndaj borxhit aktual" icon={<Percent size={18} />} tone="violet" loading={loading} delay={60} />
+          <KpiTile label="Borxhi aktual" value={stats?.totalOutstanding ?? 0} format={fmtEuroCompact} sub={`Deri më ${todayLabel}`} icon={<Wallet size={18} />} tone="amber" loading={loading} delay={120} />
+          <KpiTile label="Klientë aktivë" value={stats?.activeCases ?? 0} sub={`Deri më ${todayLabel}`} icon={<Users size={18} />} tone="violet" loading={loading} delay={180} />
         </div>
 
-        {/* KPI tiles */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <KpiCard
-            label="Arkëtuar në Periudhë"
-            value={loading ? "—" : fmtShort(stats?.collectionsThisMonth ?? 0)}
-            sub={rangeLabel}
-            loading={loading}
-          />
-          <KpiCard
-            label="Shkalla e Arkëtimit"
-            value={loading ? "—" : `${currentRate.toFixed(2)}%`}
-            sub={rangeLabel}
-            loading={loading}
-          />
-          <KpiCard
-            label="Borxhi Aktual"
-            value={loading ? "—" : fmtShort(stats?.totalOutstanding ?? 0)}
-            sub={`Deri më ${new Date().toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })}`}
-            loading={loading}
-          />
-          <KpiCard
-            label="Klientë Aktive"
-            value={loading ? "—" : (stats?.activeCases ?? 0).toLocaleString()}
-            sub={`Deri më ${new Date().toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })}`}
-            loading={loading}
-          />
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+          <PremiumCard title="Arkëtimet" subtitle={rangeLabel} icon={<Banknote size={18} />} delay={220}
+            right={<HeaderStat value={fmtEuroCompact(periodTotal)} label="në periudhë" tone="emerald" />}
+            info="Shuma e arkëtuar për çdo muaj (ose javë) të periudhës së zgjedhur. Shtylla e errët është periudha aktuale.">
+            <MonthlyBarChart data={periodPoints} kind="money" tone="emerald" loading={loading} valueLabel="arkëtuar" />
+          </PremiumCard>
+          <PremiumCard title="Numri i pagesave — 12 muajt e fundit" subtitle={isAdmin && !officeFilter ? "Gjithë DLR" : isManager ? "Zyra juaj" : "Sa pagesa kanë hyrë çdo muaj"} icon={<CreditCard size={18} />} delay={280}
+            right={<HeaderStat value={fmtInt(series?.totals.payments ?? 0)} label="pagesa gjithsej" tone="violet" />}
+            info="Sa pagesa janë regjistruar çdo muaj, pavarësisht shumës. Shtylla e errët është muaji aktual.">
+            <MonthlyBarChart data={seriesPoints} kind="count" tone="violet" loading={seriesLoading} valueLabel="pagesa" />
+          </PremiumCard>
         </div>
 
-        {/* Monthly collections + Collection rate */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div>
-            <MonthlyCollectionsChart
-              data={chartData}
-              loading={loading}
-              kpiValue={loading ? "—" : fmtFull(prevMonthTotal)}
-              kpiLabel={`në ${prevMonthLabel}`}
-              rangeLabel={rangeLabel}
-            />
-          </div>
-          <div>
-            <CollectionRateChart
-              data={chartData}
-              loading={loading}
-              kpiValue={loading ? "—" : `${prevMonthRate.toFixed(2)}%`}
-              kpiLabel={`në ${prevMonthLabel}`}
-              rangeLabel="Rikuperim ndaj borxhit fillestar"
-            />
-          </div>
+        <PremiumCard title="Monitorimi i filtrave — klientë me datë të kaluar" subtitle="Ndjekja e radhës, premtimet, vonesat dhe dështimet që kanë kaluar datën" icon={<ShieldAlert size={18} />} delay={340}
+          info="Numri i klientëve në çdo filter të faqes 'Klientët' që e ka kaluar datën. Numrat janë të njëjtë me ato që shihni kur hapni filterin. Një pagesë e plotë e heq klientin nga lista.">
+          <OverdueMonitor data={monitor} loading={monitorLoading} withChart />
+        </PremiumCard>
+
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+          <PremiumCard title="Rezultatet e aktiviteteve" subtitle={periodHint} icon={<MessageSquareText size={18} />} delay={400}
+            info="Çfarë ka dalë nga telefonatat, vizitat dhe takimet në periudhën e zgjedhur.">
+            <OutcomeDonut data={outcomeData} loading={loading} />
+          </PremiumCard>
+          <PremiumCard title="Historia e pagesave" subtitle={history ? `Klientët sipas pagesës së fundit · ${history.month}` : "Klientët sipas pagesës së fundit"} icon={<History size={18} />} delay={460}
+            right={<HeaderStat value={fmtInt((history?.segments ?? []).reduce((s, x) => s + x.paidThisMonth, 0))} label="kanë paguar këtë muaj" tone="emerald" />}
+            info="Klientët ndahen sipas kohës kur kanë paguar për herë të fundit para këtij muaji. Shtylla jeshile tregon sa prej tyre kanë paguar sërish këtë muaj.">
+            <PaymentHistoryChart segments={history?.segments ?? []} loading={historyLoading} />
+          </PremiumCard>
         </div>
 
-        {/* Phase breakdown + Institution outstanding */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-          <OutcomeChart data={outcomeData} loading={loading} dateLabel={dateFrom && dateTo ? `${new Date(dateFrom).toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })} – ${new Date(dateTo).toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })}` : "Periudha e zgjedhur"} />
-          <InstitutionChart
-            data={institutionData}
-            totalOutstanding={stats?.totalOutstanding ?? 0}
-            loading={loading}
-          />
+        <div className="grid grid-cols-1 gap-4">
+          <InstitutionChart data={institutionData} totalOutstanding={stats?.totalOutstanding ?? 0} loading={loading} />
+          {isAdmin && <BranchComparisonChart data={officeData} rangeLabel={rangeLabel} loading={loading} isAdmin={isAdmin} />}
         </div>
-
-        {/* Branch comparison */}
-        <BranchComparisonChart
-          data={officeData}
-          rangeLabel={rangeLabel}
-          loading={loading}
-          isAdmin={isAdmin}
-        />
-
-        {/* Portfolio aging */}
-        <AgingChart data={agingData} />
-
       </div>
     </div>
   );
