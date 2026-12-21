@@ -11,7 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { AccessGuard } from "@/components/AccessGuard";
 import { Select } from "@/components/ui/Select";
 import { DatePresetPicker, DatePreset, presetToRange, PERFORMANCE_PRESETS } from "@/components/ui/DatePresetPicker";
-import { ChartCard as PremiumCard, HeaderStat, KpiTile, SegmentToggle, fmtEuroCompact, fmtInt } from "@/components/charts/kit";
+import { ChartCard as PremiumCard, HeaderStat, KpiTile, SegmentToggle, fmtEuroCompact, fmtInt, useMounted } from "@/components/charts/kit";
 import { MonthlyBarChart, OfficerBarChart } from "@/components/charts/premium";
 import { Activity, BarChart3, Banknote, CreditCard, Trophy, Users } from "lucide-react";
 
@@ -88,11 +88,11 @@ function ChartCard({
   children: React.ReactNode; className?: string; onExpand?: () => void; actions?: React.ReactNode;
 }) {
   return (
-    <div className={`bg-white rounded-xl border border-gray-200 overflow-hidden ${className}`}
-      style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-      <div className="px-5 pt-4 pb-3 border-b border-gray-100 flex items-center justify-between gap-3">
+    <div className={`chart-rise bg-white rounded-2xl border border-gray-200/80 overflow-hidden ${className}`}
+      style={{ boxShadow: "0 1px 2px rgba(16,24,40,0.04), 0 10px 28px -14px rgba(16,24,40,0.10)" }}>
+      <div className="px-5 pt-4 pb-3 flex items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h3 className="text-[13px] font-semibold text-gray-900">{title}</h3>
+          <h3 className="text-[14px] font-semibold text-gray-900">{title}</h3>
           {subtitle && <p className="text-[11.5px] text-gray-400 mt-0.5">{subtitle}</p>}
         </div>
         {actions && <div className="shrink-0">{actions}</div>}
@@ -120,8 +120,8 @@ function ChartCard({
 
 function KpiCard({ label, value, sub, loading }: { label: string; value: string; sub?: string; loading?: boolean }) {
   return (
-    <div className="bg-white rounded-xl border border-gray-200 px-4 py-3.5"
-      style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+    <div className="chart-rise bg-white rounded-2xl border border-gray-200/80 px-4 py-3.5"
+      style={{ boxShadow: "0 1px 2px rgba(16,24,40,0.04), 0 8px 22px -14px rgba(16,24,40,0.10)" }}>
       {loading ? (
         <>
           <div className="h-2 bg-gray-100 animate-pulse rounded w-24 mb-2.5" />
@@ -148,6 +148,7 @@ function Leaderboard({ officers, loading, maxRows = 7, forModal = false, roleOve
   const [hovered, setHovered] = useState<string | null>(null);
   const [tooltip, setTooltip] = useState<{ x: number; y: number; name: string; collected: number; cases: number; office: string } | null>(null);
   const [showModal, setShowModal] = useState(false);
+  const mounted = useMounted();
   const [role, setRole] = useState<"primary" | "secondary">(roleOverride ?? "primary");
   const effectiveRole = roleOverride ?? role;
 
@@ -226,8 +227,8 @@ function Leaderboard({ officers, loading, maxRows = 7, forModal = false, roleOve
               <div className="flex-1 min-w-0">
                 <div className="text-[12.5px] font-medium text-gray-900 mb-0.5">{o.name}</div>
                 <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                  <div className="h-full rounded-full transition-all duration-700"
-                    style={{ width: `${pct}%`, backgroundColor: isFirst ? "#059669" : "#10b981" }} />
+                  <div className="h-full rounded-full transition-[width] duration-[900ms] ease-out"
+                    style={{ width: mounted ? `${pct}%` : "0%", background: isFirst ? "linear-gradient(90deg,#34d399,#059669)" : "linear-gradient(90deg,#a7f3d0,#34d399)" }} />
                 </div>
               </div>
               <div className="text-right shrink-0">
@@ -276,12 +277,12 @@ function Leaderboard({ officers, loading, maxRows = 7, forModal = false, roleOve
 // ── Activity by officer (stacked horizontal bars) ─────────────────────────────
 
 const ACT_TYPES = [
-  { key: "calls",    label: "Telefonata",  color: "#6366f1" },
-  { key: "visits",   label: "Vizita",      color: "#10b981" },
+  { key: "calls",    label: "Telefonata",  color: "#6d28d9" },
+  { key: "visits",   label: "Vizita",      color: "#8b5cf6" },
   { key: "meetings", label: "Takime",      color: "#a78bfa" },
-  { key: "sms",      label: "SMS",         color: "#94a3b8" },
-  { key: "letters",  label: "Letra",       color: "#374151" },
-  { key: "legal",    label: "Juridike",    color: "#7c3aed" },
+  { key: "sms",      label: "SMS",         color: "#c4b5fd" },
+  { key: "letters",  label: "Letra",       color: "#ddd6fe" },
+  { key: "legal",    label: "Juridike",    color: "#4c1d95" },
 ] as const;
 
 function ActivityBreakdownChart({ data, loading, totalActivities, maxRows = 10, forModal = false }: {
@@ -348,8 +349,8 @@ function ActivityBreakdownChart({ data, loading, totalActivities, maxRows = 10, 
                 {shortName(o.fullName)}
               </div>
               <div className="flex-1 relative group">
-                <div className="h-6 bg-gray-100 rounded overflow-hidden">
-                  <div className="relative h-full overflow-hidden rounded transition-all duration-500"
+                <div className="h-5 bg-gray-100 rounded-full overflow-hidden">
+                  <div className="relative h-full overflow-hidden rounded-full transition-all duration-500"
                     style={{ width: `${totalW}%` }}>
                     {segments.map((s) => (
                       <div key={s.key} className="absolute top-0 bottom-0"
@@ -476,11 +477,11 @@ function PromiseFulfillmentChart({ data, loading, maxRows = 10, forModal = false
               {hasData ? (
                 <>
                   <div className="flex-1 relative">
-                    <div className="h-5 bg-gray-100 rounded overflow-hidden flex">
+                    <div className="h-4 bg-gray-100 rounded-full overflow-hidden flex">
                       <div className="h-full transition-all duration-500"
-                        style={{ width: `${keptPct}%`, backgroundColor: "#059669" }} />
+                        style={{ width: `${keptPct}%`, background: "linear-gradient(90deg,#34d399,#059669)" }} />
                       <div className="h-full transition-all duration-500"
-                        style={{ width: `${missedPct}%`, backgroundColor: "#fca5a5" }} />
+                        style={{ width: `${missedPct}%`, backgroundColor: "#fecdd3" }} />
                     </div>
                   </div>
                   <div className="shrink-0 flex items-center gap-3 tabular">
@@ -578,7 +579,7 @@ function OfficePerformanceChart({ rows, loading, dateFrom, dateTo }: {
                 onMouseLeave={() => setTooltip(null)}>
                 <span className="text-[12.5px] font-medium text-gray-800 truncate">{r.name}</span>
                 <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-                  <div className="h-full bg-emerald-400 rounded-full transition-all duration-700" style={{ width: `${(r.collected / maxColl) * 100}%` }} />
+                  <div className="h-full rounded-full transition-all duration-700" style={{ width: `${(r.collected / maxColl) * 100}%`, background: "linear-gradient(90deg,#a7f3d0,#10b981)" }} />
                 </div>
                 <span className="text-[13px] font-bold text-emerald-700 tabular text-right">{fmtShort(r.collected)}</span>
                 <span className="text-[12.5px] font-semibold tabular text-right" style={{ color: rateColor }}>{rate !== null ? `${rate}%` : "—"}</span>
@@ -610,8 +611,8 @@ function OfficerTable({ officers }: { officers: any[] }) {
     .sort((a, b) => b.stats.collectedAmount - a.stats.collectedAmount);
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 overflow-hidden"
-      style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.06)" }}>
+    <div className="chart-rise bg-white rounded-2xl border border-gray-200/80 overflow-hidden"
+      style={{ boxShadow: "0 1px 2px rgba(16,24,40,0.04), 0 10px 28px -14px rgba(16,24,40,0.10)" }}>
       <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between gap-3">
         <div>
           <h3 className="text-[13px] font-semibold text-gray-900">Të gjithë Oficerët</h3>
@@ -645,8 +646,8 @@ function OfficerTable({ officers }: { officers: any[] }) {
               <Tr key={o.id}>
                 <Td>
                   <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-full bg-indigo-50 flex items-center justify-center shrink-0">
-                      <span className="text-indigo-600 text-[10px] font-bold">
+                    <div className="w-7 h-7 rounded-full bg-violet-50 flex items-center justify-center shrink-0">
+                      <span className="text-violet-700 text-[10px] font-bold">
                         {o.fullName.split(" ").map((n: string) => n[0]).join("").slice(0, 2)}
                       </span>
                     </div>
@@ -669,7 +670,7 @@ function OfficerTable({ officers }: { officers: any[] }) {
                   {s.collectionRate !== null ? (
                     <div className="flex items-center gap-2">
                       <div className="w-16 h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                        <div className="h-full bg-indigo-400 rounded-full" style={{ width: `${Math.min(s.collectionRate, 100)}%` }} />
+                        <div className="h-full bg-violet-400 rounded-full" style={{ width: `${Math.min(s.collectionRate, 100)}%` }} />
                       </div>
                       <span className="text-[12px] text-gray-600 tabular">{s.collectionRate}%</span>
                     </div>
@@ -744,6 +745,8 @@ function PerformancePageInner() {
   // Officers / managers can switch the 12-month charts between "mine" and the whole of DLR
   const canToggleScope = isOfficer || isManager;
   const [scope, setScope] = useState<"mine" | "all">("mine");
+  // Managers / admins: "this month" (the four charts) or the detailed analysis by period
+  const [tab, setTab] = useState<"month" | "period">("month");
   const [officeFilter, setOfficeFilter] = useState("");
 
   // Detailed analysis (managers / admins): chosen period
@@ -765,14 +768,16 @@ function PerformancePageInner() {
   const monthPoints = (key: "collected" | "payments") =>
     (series?.months ?? []).map((m) => ({ key: m.key, label: m.label, fullLabel: m.fullLabel, value: m[key], isCurrent: m.isCurrent }));
 
-  const teamOfficers = team?.officers ?? [];
+  const allTeam = team?.officers ?? [];
+  const officeLimit = isManager ? (scope === "mine" ? user?.officeId ?? undefined : undefined) : (!isOfficer && officeFilter ? officeFilter : undefined);
+  const teamOfficers = officeLimit ? allTeam.filter((o) => o.officeId === officeLimit) : allTeam;
   const collectedRows = teamOfficers.map((o) => ({ id: o.id, name: o.fullName, office: o.office, value: o.collected, detail: `${o.payments} pagesa këtë muaj` }));
   const activityRows  = teamOfficers.map((o) => ({
     id: o.id, name: o.fullName, office: o.office, value: o.activities,
     detail: `${o.calls} telefonata · ${o.visits} vizita/takime · ${o.other} të tjera`,
   }));
-  const me = teamOfficers.find((o) => o.id === meId);
-  const rankByCollected = [...teamOfficers].sort((a, b) => b.collected - a.collected || a.fullName.localeCompare(b.fullName));
+  const me = allTeam.find((o) => o.id === meId);
+  const rankByCollected = [...allTeam].sort((a, b) => b.collected - a.collected || a.fullName.localeCompare(b.fullName));
   const myRank = me ? rankByCollected.findIndex((o) => o.id === me.id) + 1 : 0;
   const teamTotals = teamOfficers.reduce((t, o) => ({ collected: t.collected + o.collected, payments: t.payments + o.payments, activities: t.activities + o.activities, withPay: t.withPay + (o.collected > 0 ? 1 : 0) }), { collected: 0, payments: 0, activities: 0, withPay: 0 });
 
@@ -780,7 +785,7 @@ function PerformancePageInner() {
     ? [{ value: "mine" as const, label: "Të miat" }, { value: "all" as const, label: "Gjithë DLR" }]
     : [{ value: "mine" as const, label: "Zyra ime" }, { value: "all" as const, label: "Gjithë DLR" }];
   const scopeText = canToggleScope ? (scope === "mine" ? (isOfficer ? "klientët e mi" : "zyra ime") : "gjithë DLR") : (officeFilter ? "zyra e zgjedhur" : "gjithë DLR");
-  const scopeToggle = canToggleScope ? <SegmentToggle value={scope} options={scopeLabels} onChange={setScope} /> : undefined;
+  const scopeToggle = isOfficer ? <SegmentToggle value={scope} options={scopeLabels} onChange={setScope} /> : undefined;
 
   // ── Detailed analysis data (managers / admins) ──
   const params = useMemo(() => {
@@ -790,7 +795,7 @@ function PerformancePageInner() {
   }, [dateFrom, dateTo, officeFilter, isOfficer]);
 
   const { data: perfData, error, isLoading: loading, isValidating: refreshing, mutate } = useSWR(
-    !isOfficer ? ["perf-officers", params] : null,
+    !isOfficer && tab === "period" ? ["perf-officers", params] : null,
     async () => {
       const [officers, offices] = await Promise.all([
         perfApi.officers(params),
@@ -801,18 +806,19 @@ function PerformancePageInner() {
     { keepPreviousData: true },
   );
   const { data: breakdownData, isLoading: breakdownLoading } = useSWR(
-    !isOfficer ? ["perf-breakdown", params] : null,
+    !isOfficer && tab === "period" ? ["perf-breakdown", params] : null,
     () => perfApi.activityBreakdown(params),
     { keepPreviousData: true },
   );
   const { data: promiseData, isLoading: promiseLoading } = useSWR(
-    ["perf-promises", params],
+    isOfficer || tab === "period" ? ["perf-promises", params] : null,
     () => perfApi.promiseFulfillment(params),
     { keepPreviousData: true },
   );
 
+  const { data: officeList } = useSWR(!isOfficer && !isManager ? "perf-offices" : null, () => officesApi.list(), { revalidateOnFocus: false });
   const officers = perfData?.officers ?? [];
-  const offices  = perfData?.offices  ?? [];
+  const offices  = perfData?.offices  ?? officeList ?? [];
   const promiseRows = promiseData ?? [];
   const withRate = promiseRows.filter((r: any) => r.rate !== null);
   const myPromise = promiseRows.find((r: any) => r.id === meId);
@@ -838,6 +844,26 @@ function PerformancePageInner() {
 
       <div className="p-4 md:p-6 space-y-5">
 
+        {/* ── Managers / admins: this month ↔ detailed analysis; manager: own office ↔ all of DLR; admin: office ── */}
+        {!isOfficer && (
+          <div className="flex items-center gap-3 flex-wrap">
+            <SegmentToggle value={tab} onChange={setTab}
+              options={[{ value: "month", label: "Ky muaj" }, { value: "period", label: "Analizë sipas periudhës" }]} />
+            {tab === "month" && isManager && (
+              <SegmentToggle value={scope} onChange={setScope}
+                options={[{ value: "mine", label: "Zyra ime" }, { value: "all", label: "Gjithë DLR" }]} />
+            )}
+            {!isManager && (
+              <div className="w-44 md:w-52">
+                <Select label="Zyra" value={officeFilter} onChange={setOfficeFilter} placeholder="Të gjitha zyrat" clearable
+                  options={offices.map((o: any) => ({ value: o.id, label: o.name }))} />
+              </div>
+            )}
+          </div>
+        )}
+
+        {(isOfficer || tab === "month") && (
+          <>
         {/* ── KPI tiles ── */}
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
           {isOfficer ? (
@@ -845,12 +871,12 @@ function PerformancePageInner() {
               <KpiTile label="Arkëtuar këtë muaj" value={me?.collected ?? 0} format={fmtEuroCompact} sub={team?.month} icon={<Banknote size={18} />} tone="emerald" loading={kpiLoading} delay={0} />
               <KpiTile label="Pagesa këtë muaj" value={me?.payments ?? 0} sub="pagesa të regjistruara" icon={<CreditCard size={18} />} tone="violet" loading={kpiLoading} delay={60} />
               <KpiTile label="Aktivitete këtë muaj" value={me?.activities ?? 0} sub={`${me?.calls ?? 0} telefonata · ${me?.visits ?? 0} vizita/takime`} icon={<Activity size={18} />} tone="violet" loading={kpiLoading} delay={120} />
-              <KpiTile label="Renditja juaj" value={myRank > 0 ? `#${myRank} nga ${teamOfficers.length}` : "—"} sub="sipas arkëtimeve këtë muaj" icon={<Trophy size={18} />} tone="amber" loading={kpiLoading} delay={180} />
+              <KpiTile label="Renditja juaj" value={myRank > 0 ? `#${myRank} nga ${allTeam.length}` : "—"} sub="sipas arkëtimeve këtë muaj" icon={<Trophy size={18} />} tone="amber" loading={kpiLoading} delay={180} />
             </>
           ) : (
             <>
-              <KpiTile label="Arkëtuar këtë muaj" value={teamTotals.collected} format={fmtEuroCompact} sub={`${team?.month ?? ""} · gjithë DLR`} icon={<Banknote size={18} />} tone="emerald" loading={kpiLoading} delay={0} />
-              <KpiTile label="Pagesa këtë muaj" value={teamTotals.payments} sub="gjithë DLR" icon={<CreditCard size={18} />} tone="violet" loading={kpiLoading} delay={60} />
+              <KpiTile label="Arkëtuar këtë muaj" value={teamTotals.collected} format={fmtEuroCompact} sub={`${team?.month ?? ""} · ${officeLimit ? (isManager ? "zyra ime" : "zyra e zgjedhur") : "gjithë DLR"}`} icon={<Banknote size={18} />} tone="emerald" loading={kpiLoading} delay={0} />
+              <KpiTile label="Pagesa këtë muaj" value={teamTotals.payments} sub={officeLimit ? (isManager ? "zyra ime" : "zyra e zgjedhur") : "gjithë DLR"} icon={<CreditCard size={18} />} tone="violet" loading={kpiLoading} delay={60} />
               <KpiTile label="Aktivitete këtë muaj" value={teamTotals.activities} sub="telefonata, vizita, takime, SMS, letra" icon={<Activity size={18} />} tone="violet" loading={kpiLoading} delay={120} />
               <KpiTile label="Oficerë me arkëtime" value={teamTotals.withPay} format={(v) => `${Math.round(v)} nga ${teamOfficers.length}`} sub="këtë muaj" icon={<Users size={18} />} tone="amber" loading={kpiLoading} delay={180} />
             </>
@@ -888,10 +914,10 @@ function PerformancePageInner() {
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           <PremiumCard
             title={`Arkëtimet sipas oficerit — ${team?.month ?? "muaji aktual"}`}
-            subtitle={isOfficer && myRank > 0 ? `Ju jeni #${myRank} nga ${teamOfficers.length} oficerë` : "Të gjithë oficerët e DLR"}
+            subtitle={isOfficer && myRank > 0 ? `Ju jeni #${myRank} nga ${allTeam.length} oficerë` : officeLimit ? (isManager ? "Oficerët e zyrës suaj" : "Oficerët e zyrës së zgjedhur") : "Të gjithë oficerët e DLR"}
             icon={<Trophy size={18} />}
             info="Sa ka arkëtuar secili oficer këtë muaj nga klientët e vet. Rreshti 'Ju' është i juaji. Renditja është nga më i larti te më i ulëti."
-            right={<HeaderStat value={fmtEuroCompact(teamTotals.collected)} label="gjithë ekipi" tone="emerald" />}
+            right={<HeaderStat value={fmtEuroCompact(teamTotals.collected)} label={officeLimit ? "zyra" : "gjithë ekipi"} tone="emerald" />}
             delay={360}
           >
             <OfficerBarChart rows={collectedRows} meId={meId} kind="money" tone="emerald" loading={teamLoading} valueLabel="arkëtuar" />
@@ -899,20 +925,23 @@ function PerformancePageInner() {
 
           <PremiumCard
             title={`Aktivitetet sipas oficerit — ${team?.month ?? "muaji aktual"}`}
-            subtitle="Telefonata, vizita, takime, SMS, letra dhe veprime juridike"
+            subtitle={officeLimit ? (isManager ? "Oficerët e zyrës suaj · telefonata, vizita, takime, SMS, letra" : "Oficerët e zyrës së zgjedhur · telefonata, vizita, takime, SMS, letra") : "Telefonata, vizita, takime, SMS, letra dhe veprime juridike"}
             icon={<Activity size={18} />}
             info="Sa aktivitete ka regjistruar secili oficer këtë muaj. Nuk numërohen shënimet e thjeshta dhe pagesat. Kaloni miun mbi një shtyllë për ndarjen sipas llojit."
-            right={<HeaderStat value={fmtInt(teamTotals.activities)} label="gjithë ekipi" tone="violet" />}
+            right={<HeaderStat value={fmtInt(teamTotals.activities)} label={officeLimit ? "zyra" : "gjithë ekipi"} tone="violet" />}
             delay={420}
           >
             <OfficerBarChart rows={activityRows} meId={meId} kind="count" tone="violet" loading={teamLoading} valueLabel="aktivitete" />
           </PremiumCard>
         </div>
 
+          </>
+        )}
+
         {/* ── Detailed analysis by period (managers / admins) ── */}
-        {!isOfficer && (
+        {!isOfficer && tab === "period" && (
           <>
-            <div className="pt-2 flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-3 flex-wrap">
               <div className="flex items-center gap-2 mr-2">
                 <BarChart3 size={16} className="text-brand-600" />
                 <h2 className="text-[14px] font-semibold text-gray-900">Analizë e detajuar sipas periudhës</h2>
@@ -924,16 +953,6 @@ function PerformancePageInner() {
                 customRange={datePreset === "custom" ? { from: dateFrom, to: dateTo } : undefined}
                 onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); }}
               />
-              <div className="w-44 md:w-52">
-                <Select
-                  label="Zyra"
-                  value={officeFilter}
-                  onChange={setOfficeFilter}
-                  placeholder="Të gjitha"
-                  clearable
-                  options={offices.map((o: any) => ({ value: o.id, label: o.name }))}
-                />
-              </div>
               <button onClick={() => mutate()} className="p-1.5 text-gray-400 hover:text-gray-600 transition-colors shrink-0 ml-auto" title="Rifresko">
                 <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
               </button>

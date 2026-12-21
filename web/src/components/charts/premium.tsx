@@ -11,6 +11,7 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart, ReferenceLine,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -191,7 +192,7 @@ export function OfficerBarChart({ rows, meId, kind, tone, loading, valueLabel }:
               </TooltipShell>
             );
           }} />
-          <Bar dataKey="value" radius={[3, 9, 9, 3]} maxBarSize={18} isAnimationActive={!reduced} animationDuration={1000} animationEasing="ease-out" name={valueLabel}>
+          <Bar dataKey="value" radius={[3, 9, 9, 3]} maxBarSize={18} minPointSize={4} isAnimationActive={!reduced} animationDuration={1000} animationEasing="ease-out" name={valueLabel}>
             {sorted.map((r) => <Cell key={r.id} fill={`url(#${id}-${r.id === meId ? "cur" : "past"})`} />)}
             <LabelList dataKey="value" content={(p: any) => (
               <text x={(p.x ?? 0) + (p.width ?? 0) + 8} y={(p.y ?? 0) + (p.height ?? 0) / 2 + 4} fontSize={11} fontWeight={700}
@@ -293,13 +294,59 @@ const MONITOR_ITEMS: { key: "followUp" | "promises" | "late" | "failed"; label: 
   { key: "failed",   label: "Dështimet",        sub: "mbi 30 ditë pas afatit",     tone: "red",    icon: <FileWarning size={17} />,  href: "/cases?view=premtime_thyera&period=all" },
 ];
 
-export function OverdueMonitor({ data, loading, withChart = false, linkable = true }: {
-  data?: OverdueData; loading?: boolean; withChart?: boolean; linkable?: boolean;
+export function OverdueMonitor({ data, loading, variant = "cards" }: {
+  data?: OverdueData; loading?: boolean;
+  /** cards = four big numbers (officers) · chart = one clickable bar chart (managers / admins) */
+  variant?: "cards" | "chart";
 }) {
   const reduced = usePrefersReducedMotion();
   const mounted = useMounted(120);
+  const router = useRouter();
   const values = MONITOR_ITEMS.map((m) => ({ ...m, value: data?.[m.key] ?? 0 }));
   const max = Math.max(...values.map((v) => v.value), 1);
+
+  if (variant === "chart") {
+    if (loading) return <ChartSkeleton height={260} bars={4} />;
+    const Tick = (p: any) => {
+      const item = values.find((v) => v.label === p.payload.value);
+      return (
+        <g transform={`translate(${p.x},${p.y})`}>
+          <text y={14} textAnchor="middle" fontSize={12} fontWeight={600} fill="#374151">{p.payload.value}</text>
+          <text y={30} textAnchor="middle" fontSize={10.5} fill="#9ca3af">{item?.sub}</text>
+        </g>
+      );
+    };
+    return (
+      <div className="px-2" style={{ height: 280 }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={values} margin={{ top: 24, right: 16, left: 16, bottom: 18 }} barCategoryGap="28%">
+            <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="4 4" />
+            <XAxis dataKey="label" tickLine={false} axisLine={false} interval={0} tick={Tick as any} height={46} />
+            <YAxis hide domain={[0, max * 1.15]} />
+            <Tooltip cursor={{ fill: "rgba(124,58,237,0.05)", radius: 8 }} content={(p: any) => {
+              if (!p.active || !p.payload?.length) return null;
+              const r = p.payload[0].payload;
+              const todayN = r.key === "followUp" ? data?.today.followUp : r.key === "promises" ? data?.today.promises : undefined;
+              return (
+                <TooltipShell>
+                  <div className="text-[12px] font-semibold">{r.label}</div>
+                  <div className="text-[11px] text-gray-400">{r.sub}</div>
+                  <div className="text-[16px] font-bold tabular mt-1">{fmtInt(r.value)} raste</div>
+                  {todayN !== undefined && <div className="text-[11px] text-gray-300 mt-0.5">{todayN} me afat sot</div>}
+                  <div className="text-[10.5px] text-violet-300 mt-1">Klikoni për të hapur listën</div>
+                </TooltipShell>
+              );
+            }} />
+            <Bar dataKey="value" radius={[10, 10, 3, 3]} maxBarSize={72} isAnimationActive={!reduced} animationDuration={1000} animationEasing="ease-out"
+              style={{ cursor: "pointer" }} onClick={(d: any) => { const it = values.find((v) => v.label === d?.label); if (it) router.push(it.href); }}>
+              {values.map((v) => <Cell key={v.key} fill={TONES[v.tone].mid} />)}
+              <LabelList dataKey="value" position="top" fontSize={13} fontWeight={700} fill="#374151" formatter={(x: any) => fmtInt(x)} />
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    );
+  }
 
   return (
     <div className="px-2">
@@ -307,63 +354,35 @@ export function OverdueMonitor({ data, loading, withChart = false, linkable = tr
         {values.map((v, i) => {
           const t = TONES[v.tone];
           const todayN = v.key === "followUp" ? data?.today.followUp : v.key === "promises" ? data?.today.promises : undefined;
-          const card = (
-            <div className="group relative h-full rounded-2xl border border-gray-100 p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
-              style={{ background: `linear-gradient(160deg, ${t.soft}66 0%, #ffffff 70%)` }}>
-              <div className="flex items-center justify-between">
-                <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${t.bg} ${t.text}`}>{v.icon}</div>
-                {linkable && <ArrowUpRight size={15} className="text-gray-300 group-hover:text-gray-500 transition-colors" />}
-              </div>
-              {loading ? (
-                <div className="h-8 w-14 rounded chart-shimmer mt-3" />
-              ) : (
-                <div className="text-[28px] font-bold tabular leading-none mt-3" style={{ color: t.solid }}>
-                  <AnimatedNumber value={v.value} />
+          return (
+            <Link key={v.key} href={v.href} className="block">
+              <div className="group relative h-full rounded-2xl border border-gray-100 p-3.5 transition-shadow duration-200 hover:shadow-md"
+                style={{ background: `linear-gradient(160deg, ${t.soft}66 0%, #ffffff 70%)` }}>
+                <div className="flex items-center justify-between">
+                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${t.bg} ${t.text}`}>{v.icon}</div>
+                  <ArrowUpRight size={15} className="text-gray-300 group-hover:text-gray-500 transition-colors" />
                 </div>
-              )}
-              <div className="text-[12.5px] font-semibold text-gray-800 mt-2">{v.label}</div>
-              <div className="text-[11px] text-gray-400 leading-snug">{v.sub}</div>
-              <div className="h-1.5 rounded-full bg-gray-100 mt-3 overflow-hidden">
-                <div className="h-full rounded-full transition-[width] duration-[1100ms] ease-out"
-                  style={{ width: mounted && !loading ? `${Math.max((v.value / max) * 100, v.value > 0 ? 6 : 0)}%` : "0%", background: `linear-gradient(90deg, ${t.light}, ${t.mid})`, transitionDelay: `${i * 90}ms` }} />
+                {loading ? (
+                  <div className="h-8 w-14 rounded chart-shimmer mt-3" />
+                ) : (
+                  <div className="text-[28px] font-bold tabular leading-none mt-3" style={{ color: t.solid }}>
+                    <AnimatedNumber value={v.value} />
+                  </div>
+                )}
+                <div className="text-[12.5px] font-semibold text-gray-800 mt-2">{v.label}</div>
+                <div className="text-[11px] text-gray-400 leading-snug">{v.sub}</div>
+                <div className="h-1.5 rounded-full bg-gray-100 mt-3 overflow-hidden">
+                  <div className="h-full rounded-full transition-[width] duration-[1100ms] ease-out"
+                    style={{ width: mounted && !loading ? `${Math.max((v.value / max) * 100, v.value > 0 ? 6 : 0)}%` : "0%", background: `linear-gradient(90deg, ${t.light}, ${t.mid})`, transitionDelay: `${i * 90}ms` }} />
+                </div>
+                {todayN !== undefined && !loading && (
+                  <div className="text-[10.5px] text-gray-400 mt-2">{todayN > 0 ? <><b className="text-gray-600">{todayN}</b> me afat sot</> : "asnjë me afat sot"}</div>
+                )}
               </div>
-              {todayN !== undefined && !loading && (
-                <div className="text-[10.5px] text-gray-400 mt-2">{todayN > 0 ? <><b className="text-gray-600">{todayN}</b> me afat sot</> : "asnjë me afat sot"}</div>
-              )}
-            </div>
+            </Link>
           );
-          return linkable ? <Link key={v.key} href={v.href} className="block">{card}</Link> : <div key={v.key}>{card}</div>;
         })}
       </div>
-
-      {withChart && (
-        <div className="mt-4" style={{ height: 190 }}>
-          {loading ? <ChartSkeleton height={190} bars={4} /> : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={values} margin={{ top: 22, right: 12, left: 12, bottom: 0 }} barCategoryGap="30%">
-                <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="4 4" />
-                <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11.5, fill: "#6b7280" }} dy={6} />
-                <YAxis hide domain={[0, max * 1.15]} />
-                <Tooltip cursor={{ fill: "rgba(124,58,237,0.05)", radius: 8 }} content={(p: any) => {
-                  if (!p.active || !p.payload?.length) return null;
-                  const r = p.payload[0].payload;
-                  return (
-                    <TooltipShell>
-                      <div className="text-[12px] font-semibold">{r.label}</div>
-                      <div className="text-[11px] text-gray-400">{r.sub}</div>
-                      <div className="text-[16px] font-bold tabular mt-1">{fmtInt(r.value)} raste</div>
-                    </TooltipShell>
-                  );
-                }} />
-                <Bar dataKey="value" radius={[10, 10, 3, 3]} maxBarSize={64} isAnimationActive={!reduced} animationDuration={1000} animationEasing="ease-out">
-                  {values.map((v) => <Cell key={v.key} fill={TONES[v.tone].mid} />)}
-                  <LabelList dataKey="value" position="top" fontSize={12} fontWeight={700} fill="#4b5563" formatter={(x: any) => fmtInt(x)} />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-      )}
     </div>
   );
 }

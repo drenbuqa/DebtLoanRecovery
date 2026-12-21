@@ -134,9 +134,9 @@ function InstitutionChart({ data, totalOutstanding, loading }: {
                     style={{ width: 62, fontWeight: isHov ? 600 : 500, color: isHov ? "#374151" : "#6b7280", transition: "color 0.1s" }}>
                     {r.shortName || r.name}
                   </div>
-                  <div className="flex-1 relative h-5 overflow-hidden rounded-sm bg-gray-100">
-                    <div className="h-full rounded-sm transition-all duration-500"
-                      style={{ width: `${barPct}%`, backgroundColor: isHov ? "#4f46e5" : "#6366f1" }} />
+                  <div className="flex-1 relative h-5 overflow-hidden rounded-full bg-gray-100">
+                    <div className="h-full rounded-full transition-all duration-500"
+                      style={{ width: `${barPct}%`, backgroundColor: isHov ? "#6d28d9" : "#8b5cf6" }} />
                   </div>
                   <div className="shrink-0 flex items-center gap-2 tabular">
                     <span className="text-[12.5px] font-semibold text-gray-900" style={{ minWidth: 52, textAlign: "right" }}>{fmtShort(r.outstanding)}</span>
@@ -157,7 +157,7 @@ function InstitutionChart({ data, totalOutstanding, loading }: {
         <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x, top: tooltip.y - 8, transform: "translate(-50%, -100%)" }}>
           <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
             <div className="font-semibold text-[11.5px]">{tooltip.name}</div>
-            <div className="text-indigo-400 font-semibold">{tooltip.outstanding.toLocaleString("sq-AL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })}</div>
+            <div className="text-violet-300 font-semibold">{tooltip.outstanding.toLocaleString("sq-AL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })}</div>
             <div className="text-gray-400">{tooltip.pct.toFixed(1)}% e totalit</div>
           </div>
         </div>
@@ -179,7 +179,7 @@ function BranchComparisonChart({ data, rangeLabel, loading, isAdmin }: {
   const maxCollections = Math.max(...rows.map((r) => r.collectionsThisMonth), 1);
 
   const badge = !isAdmin ? (
-    <span className="text-[10px] font-medium text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full">Vetëm Admin</span>
+    <span className="text-[10px] font-medium text-violet-600 bg-violet-50 px-2 py-0.5 rounded-full">Vetëm Admin</span>
   ) : undefined;
 
   return (
@@ -240,9 +240,9 @@ function BranchComparisonChart({ data, rangeLabel, loading, isAdmin }: {
                   </div>
                   {/* Cases bar */}
                   <div className="flex items-center gap-2">
-                    <div className="flex-1 relative h-5 overflow-hidden rounded-sm bg-gray-100">
-                      <div className="h-full rounded-sm transition-all duration-500"
-                        style={{ width: `${casesPct}%`, backgroundColor: isHov ? "#4f46e5" : "#6366f1" }} />
+                    <div className="flex-1 relative h-5 overflow-hidden rounded-full bg-gray-100">
+                      <div className="h-full rounded-full transition-all duration-500"
+                        style={{ width: `${casesPct}%`, backgroundColor: isHov ? "#6d28d9" : "#8b5cf6" }} />
                     </div>
                     <span className="text-[12px] font-semibold text-gray-800 tabular shrink-0" style={{ minWidth: 44, textAlign: "right" }}>
                       {r.activeCases.toLocaleString()}
@@ -250,8 +250,8 @@ function BranchComparisonChart({ data, rangeLabel, loading, isAdmin }: {
                   </div>
                   {/* Collections bar */}
                   <div className="flex items-center gap-2">
-                    <div className="flex-1 relative h-5 overflow-hidden rounded-sm bg-gray-100">
-                      <div className="h-full rounded-sm transition-all duration-500"
+                    <div className="flex-1 relative h-5 overflow-hidden rounded-full bg-gray-100">
+                      <div className="h-full rounded-full transition-all duration-500"
                         style={{ width: `${collPct}%`, backgroundColor: isHov ? "#059669" : "#10b981" }} />
                     </div>
                     <span className={`text-[12px] font-semibold tabular shrink-0 ${r.collectionsThisMonth > 0 ? "text-emerald-700" : "text-gray-300"}`}
@@ -269,7 +269,7 @@ function BranchComparisonChart({ data, rangeLabel, loading, isAdmin }: {
         <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x, top: tooltip.y - 8, transform: "translate(-50%, -100%)" }}>
           <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
             <div className="font-semibold text-[11.5px]">{tooltip.name}</div>
-            <div className="text-indigo-400">{tooltip.activeCases.toLocaleString()} klientë aktiv</div>
+            <div className="text-violet-300">{tooltip.activeCases.toLocaleString()} klientë aktiv</div>
             {tooltip.collected > 0 && <div className="text-emerald-400 font-semibold">{tooltip.collected.toLocaleString("sq-AL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })} muajin</div>}
           </div>
         </div>
@@ -508,8 +508,8 @@ function AnalyticsPageInner() {
         </div>
 
         <PremiumCard title="Monitorimi i filtrave — klientë me datë të kaluar" subtitle="Ndjekja e radhës, premtimet, vonesat dhe dështimet që kanë kaluar datën" icon={<ShieldAlert size={18} />} delay={340}
-          info="Numri i klientëve në çdo filter të faqes 'Klientët' që e ka kaluar datën. Numrat janë të njëjtë me ato që shihni kur hapni filterin. Një pagesë e plotë e heq klientin nga lista.">
-          <OverdueMonitor data={monitor} loading={monitorLoading} withChart />
+          info="Numri i klientëve në çdo filter të faqes 'Klientët' që e ka kaluar datën. Numrat janë të njëjtë me ato që shihni kur hapni filterin. Klikoni një shtyllë për të hapur listën. Një pagesë e plotë e heq klientin nga lista.">
+          <OverdueMonitor data={monitor} loading={monitorLoading} variant="chart" />
         </PremiumCard>
 
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">

@@ -207,7 +207,7 @@ export function KpiTile({ label, value, format, sub, icon, tone = "violet", load
 }) {
   const t = TONES[tone];
   const body = (
-    <div className="chart-rise bg-white rounded-2xl border border-gray-200/80 px-4 py-3.5 h-full transition-all duration-200 hover:-translate-y-0.5 hover:border-gray-300"
+    <div className="chart-rise bg-white rounded-2xl border border-gray-200/80 px-4 py-3.5 h-full"
       style={{ animationDelay: `${delay}ms`, boxShadow: "0 1px 2px rgba(16,24,40,0.04), 0 8px 22px -14px rgba(16,24,40,0.10)" }}>
       {loading ? (
         <>

@@ -616,7 +616,7 @@ export class PerformanceService {
     const [officers, pay, act] = await Promise.all([
       this.prisma.user.findMany({
         where: { isActive: true, role: { in: ['OFFICER', 'MANAGER'] as any[] } },
-        select: { id: true, fullName: true, office: { select: { name: true } } },
+        select: { id: true, fullName: true, officeId: true, office: { select: { name: true } } },
       }),
       this.prisma.$queryRaw<{ officer_id: string; total: string; cnt: string }[]>`
         SELECT c.assigned_officer_id AS officer_id, COALESCE(SUM(p.amount), 0)::text AS total, COUNT(p.id)::text AS cnt
@@ -659,6 +659,7 @@ export class PerformanceService {
           id: o.id,
           fullName: o.fullName,
           office: o.office?.name ?? null,
+          officeId: o.officeId ?? null,
           collected: p.collected,
           payments: p.payments,
           activities: a.calls + a.visits + a.other,
