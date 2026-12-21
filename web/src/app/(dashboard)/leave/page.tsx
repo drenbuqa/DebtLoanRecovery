@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDate } from "@/lib/date";
 import { useState, useEffect } from "react";
 import Topbar from "@/components/layout/Topbar";
 import { leave as leaveApi } from "@/lib/api";
@@ -11,13 +12,14 @@ import {
   AlertTriangle, ChevronRight, Info, ChevronDown, Stethoscope,
   Wallet, History,
 } from "lucide-react";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@/components/ui/Modal";
 
 // ── Constants ──────────────────────────────────────────────────
 
 const LEAVE_TYPES = [
   { value: "ANNUAL",  label: "Pushim Vjetor",   desc: "Zbritet nga bilanci juaj vjetor",  color: "brand" },
-  { value: "sick",    label: "Pushim i Sëmurë", desc: "Nuk zbritet — vetëm shënohet",    color: "amber" },
+  { value: "SICK",    label: "Pushim i Sëmurë", desc: "Nuk zbritet — vetëm shënohet",    color: "amber" },
   { value: "UNPAID",  label: "Pushim pa Pagë",  desc: "Pa pagesë — nuk zbritet",         color: "gray"  },
 ] as const;
 
@@ -27,6 +29,17 @@ const STATUS_META: Record<string, { label: string; bg: string; text: string; ico
   REJECTED:  { label: "Refuzuar",   bg: "bg-red-100",     text: "text-red-700",     icon: XCircle },
   CANCELLED: { label: "Anuluar",    bg: "bg-gray-100",    text: "text-gray-500",    icon: Ban },
 };
+
+/** "3 ditë pune" / "1 ditë pune" / "0.5 ditë · paradite" */
+export function daysLabel(r: { workingDays: number; dayPart?: string | null }) {
+  if (r.dayPart) return `0.5 ditë · ${r.dayPart === "MORNING" ? "paradite" : "pasdite"}`;
+  return `${r.workingDays} ditë pune`;
+}
+
+/** days the employee can still request: balance minus pending requests and approved leave that is still to come */
+function availableDays(b: any) {
+  return Math.round((b.balance - b.pendingAnnualDays - (b.upcomingApprovedDays ?? 0)) * 10) / 10;
+}
 
 function StatusBadge({ status }: { status: string }) {
   const m = STATUS_META[status] ?? STATUS_META.PENDING;
@@ -91,7 +104,7 @@ function BalanceCard({ balance }: { balance: any }) {
         <div>
           <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-1">Disponueshme</div>
           <div className="text-[36px] font-bold text-brand-700 leading-none tabular">
-            {balance.balance - balance.pendingAnnualDays}
+            {availableDays(balance)}
           </div>
           <div className="text-[12px] text-gray-400 mt-1">ditë</div>
         </div>
@@ -128,8 +141,14 @@ function BalanceCard({ balance }: { balance: any }) {
           {balance.adjustmentsTotal !== 0 && (
             <span>Rregullime: <strong className="text-gray-600">{balance.adjustmentsTotal > 0 ? "+" : ""}{balance.adjustmentsTotal}</strong></span>
           )}
-          <span>+1.5 ditë/muaj nga <strong className="text-gray-600">{new Date(balance.initialDate).toLocaleDateString("sq-AL")}</strong></span>
+          <span>+1.5 ditë/muaj nga <strong className="text-gray-600">{fmtDate(new Date(balance.initialDate), "short")}</strong></span>
         </div>
+        {balance.upcomingApprovedDays > 0 && (
+          <div className="flex items-center gap-2 px-3 py-2 bg-emerald-50 border border-emerald-200 rounded-xl text-[12px] text-emerald-700">
+            <CheckCircle size={13} className="shrink-0" />
+            <span><strong>{balance.upcomingApprovedDays} ditë</strong> të aprovuara për muajt e ardhshëm — tashmë të llogaritura në "Disponueshme"</span>
+          </div>
+        )}
         {balance.pendingAnnualDays > 0 && (
           <div className="flex items-center gap-2 px-3 py-2 bg-amber-50 border border-amber-200 rounded-xl text-[12px] text-amber-700">
             <Clock size={13} className="shrink-0" />
@@ -165,17 +184,23 @@ function RequestModal({ balance, onClose, onSuccess }: { balance: any; onClose: 
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate]     = useState("");
   const [reason, setReason]       = useState("");
+  const [halfDay, setHalfDay]     = useState(false);
+  const [dayPart, setDayPart]     = useState<"MORNING" | "AFTERNOON">("MORNING");
   const [saving, setSaving]       = useState(false);
   const [error, setError]         = useState("");
 
-  const available = balance?.hasBalance ? (balance.balance - balance.pendingAnnualDays) : 0;
+  const available = balance?.hasBalance ? availableDays(balance) : 0;
 
   async function submit() {
-    if (!startDate || !endDate) { setError("Zgjidhni datën e fillimit dhe mbarimit"); return; }
-    if (new Date(endDate) < new Date(startDate)) { setError("Data e mbarimit nuk mund të jetë para datës së fillimit"); return; }
+    const end = halfDay ? startDate : endDate;
+    if (!startDate || !end) { setError(halfDay ? "Zgjidhni datën" : "Zgjidhni datën e fillimit dhe mbarimit"); return; }
+    if (new Date(end) < new Date(startDate)) { setError("Data e mbarimit nuk mund të jetë para datës së fillimit"); return; }
     setSaving(true); setError("");
     try {
-      await leaveApi.createRequest({ leaveType, startDate, endDate, reason: reason || undefined });
+      await leaveApi.createRequest({
+        leaveType, startDate, endDate: end, reason: reason || undefined,
+        ...(halfDay ? { halfDay: true, dayPart } : {}),
+      });
       onSuccess();
     } catch (e: any) {
       setError(e.message ?? "Ndodhi një gabim gjatë dërgimit të kërkesës");
@@ -213,19 +238,47 @@ function RequestModal({ balance, onClose, onSuccess }: { balance: any; onClose: 
           </div>
         </div>
 
-        {/* Dates */}
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-[12px] font-semibold text-gray-700 mb-1.5">Data e Fillimit</label>
-            <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)}
-              className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-[13px] text-gray-800 focus:outline-none focus:border-brand-400 transition-colors" />
-          </div>
-          <div>
-            <label className="block text-[12px] font-semibold text-gray-700 mb-1.5">Data e Mbarimit</label>
-            <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} min={startDate}
-              className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-[13px] text-gray-800 focus:outline-none focus:border-brand-400 transition-colors" />
-          </div>
+        {/* Full day / half day */}
+        <div className="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-xl">
+          {[{ v: false, l: "Ditë të plota" }, { v: true, l: "Gjysmë dite (0.5)" }].map(o => (
+            <button key={String(o.v)} type="button" onClick={() => setHalfDay(o.v)}
+              className={`py-2 rounded-lg text-[12px] font-semibold transition-all ${halfDay === o.v ? "bg-white text-brand-700 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}>
+              {o.l}
+            </button>
+          ))}
         </div>
+
+        {/* Dates */}
+        {halfDay ? (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-[12px] font-semibold text-gray-700 mb-1.5">Data</label>
+              <DatePicker value={startDate} onChange={setStartDate} placeholder="Zgjidhni datën" />
+            </div>
+            <div>
+              <label className="block text-[12px] font-semibold text-gray-700 mb-1.5">Gjysma e ditës</label>
+              <div className="grid grid-cols-2 gap-2">
+                {([["MORNING", "Paradite"], ["AFTERNOON", "Pasdite"]] as const).map(([v, l]) => (
+                  <button key={v} type="button" onClick={() => setDayPart(v)}
+                    className={`py-2.5 rounded-xl border-2 text-[13px] font-semibold transition-all ${dayPart === v ? "border-brand-500 bg-brand-50 text-brand-700" : "border-gray-200 text-gray-600 hover:border-gray-300"}`}>
+                    {l}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] font-semibold text-gray-700 mb-1.5">Data e Fillimit</label>
+              <DatePicker value={startDate} onChange={v => { setStartDate(v); if (endDate && endDate < v) setEndDate(""); }} placeholder="Zgjidhni datën" />
+            </div>
+            <div>
+              <label className="block text-[12px] font-semibold text-gray-700 mb-1.5">Data e Mbarimit</label>
+              <DatePicker value={endDate} onChange={setEndDate} minDate={startDate || undefined} placeholder="Zgjidhni datën" />
+            </div>
+          </div>
+        )}
 
         {/* Reason */}
         <div>
@@ -298,9 +351,6 @@ function YearGroup({
   const unpaidDays  = rows.filter(r => r.leaveType === "UNPAID"  && r.status === "APPROVED").reduce((s, r) => s + r.workingDays, 0);
   const pendingRows = rows.filter(r => r.status === "PENDING");
 
-  const fmtDate = (d: string) =>
-    new Date(d).toLocaleDateString("sq-AL", { day: "2-digit", month: "short" });
-
   return (
     <div>
       {/* Year divider row */}
@@ -359,10 +409,10 @@ function YearGroup({
                   <StatusBadge status={r.status} />
                 </div>
                 <div className="flex items-center gap-1.5 mt-1.5 text-[12px] text-gray-700 font-medium">
-                  <span>{fmtDate(r.startDate)}</span>
+                  <span>{fmtDate(r.startDate, "dayMonth")}</span>
                   <span className="text-gray-300">→</span>
-                  <span>{fmtDate(r.endDate)}</span>
-                  <span className="text-gray-400 font-normal ml-0.5">· {r.workingDays} {r.workingDays === 1 ? "ditë" : "ditë"} pune</span>
+                  <span>{fmtDate(r.endDate, "dayMonth")}</span>
+                  <span className="text-gray-400 font-normal ml-0.5">· {daysLabel(r)}</span>
                 </div>
                 {r.reviewNote && (
                   <div className="text-[11px] text-gray-400 mt-1 flex items-start gap-1">
@@ -377,7 +427,7 @@ function YearGroup({
 
               <div className="text-right shrink-0 space-y-1">
                 <div className="text-[11px] text-gray-400">
-                  {new Date(r.createdAt).toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })}
+                  {fmtDate(new Date(r.createdAt), "short")}
                 </div>
                 {r.status === "PENDING" && (
                   <button

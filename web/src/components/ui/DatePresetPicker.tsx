@@ -1,5 +1,6 @@
 "use client";
 
+import { MONTHS_SHORT } from "@/lib/date";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -108,7 +109,6 @@ export const REPORT_PRESETS: { key: DatePreset; label: string }[] = [
   { key: "last_year",  label: "Viti i kaluar" },
 ];
 
-const MONTHS_SHORT = ["Jan","Shk","Mar","Pri","Maj","Qer","Kor","Gus","Sht","Tet","Nën","Dhj"];
 
 function fmtCustomDate(d: string) {
   if (!d) return "";

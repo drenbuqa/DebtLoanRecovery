@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDate } from "@/lib/date";
 import { useState, useMemo } from "react";
 import useSWR from "swr";
 import Topbar from "@/components/layout/Topbar";
@@ -182,7 +183,7 @@ function InstitutionsPageInner() {
     if (!dateFrom && !dateTo) return "Ky Muaj";
     const fmt = (d: string) => {
       const [y, m, day] = d.split("-").map(Number);
-      return new Date(y, m - 1, day).toLocaleDateString("sq-AL", { day: "2-digit", month: "short" });
+      return fmtDate(new Date(y, m - 1, day), "dayMonth");
     };
     if (dateFrom && dateTo) return `${fmt(dateFrom)} – ${fmt(dateTo)}`;
     return dateFrom ? `nga ${fmt(dateFrom)}` : `deri ${fmt(dateTo!)}`;

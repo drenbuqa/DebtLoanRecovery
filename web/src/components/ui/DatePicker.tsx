@@ -1,5 +1,6 @@
 "use client";
 
+import { MONTHS_FULL, MONTHS_SHORT, fmtDate } from "@/lib/date";
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, CalendarDays, ChevronDown, X } from "lucide-react";
@@ -13,8 +14,6 @@ interface DatePickerProps {
   minDate?: string; // "YYYY-MM-DD" — dates before this are disabled
 }
 
-const MONTHS_SHORT = ["Jan","Shk","Mar","Pri","Maj","Qer","Kor","Gus","Sht","Tet","Nën","Dhj"];
-const MONTHS_FULL  = ["Janar","Shkurt","Mars","Prill","Maj","Qershor","Korrik","Gusht","Shtator","Tetor","Nëntor","Dhjetor"];
 const DAYS = ["Hë","Ma","Më","En","Pr","Sh","Di"];
 
 type View = "day" | "month" | "year";
@@ -29,7 +28,7 @@ function parseDate(val: string): Date | null {
 function formatDisplay(val: string): string {
   const d = parseDate(val);
   if (!d) return "";
-  return d.toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" });
+  return fmtDate(d, "short");
 }
 
 function toValue(y: number, m: number, d: number): string {

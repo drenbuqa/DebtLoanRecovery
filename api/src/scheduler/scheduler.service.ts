@@ -1,3 +1,4 @@
+import { fmtDateAl } from '../common/date-format';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
@@ -68,7 +69,7 @@ export class SchedulerService {
           notifs.push({
             userId: officerId,
             title: `Premtim pagese i thyer — ${borrower}`,
-            body: `Data e premtimit ${new Date(p.promiseDate).toLocaleDateString('sq-AL')} kaloi pa pagesë`,
+            body: `Data e premtimit ${fmtDateAl(p.promiseDate)} kaloi pa pagesë`,
             link: `/cases/${p.caseId}`,
           });
         } else {

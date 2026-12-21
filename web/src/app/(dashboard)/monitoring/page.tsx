@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDate, fmtTime } from "@/lib/date";
 import { useState, useMemo, useCallback } from "react";
 import { useRefreshing } from "@/lib/useRefreshing";
 import useSWR from "swr";
@@ -34,7 +35,7 @@ function relativeDate(d: string | Date | null): string {
   const days = Math.floor(hrs / 24);
   if (days === 1) return "Dje";
   if (days < 7) return `${days} ditë`;
-  return new Date(d).toLocaleDateString("sq-AL", { day: "2-digit", month: "short" });
+  return fmtDate(new Date(d), "dayMonth");
 }
 
 // ── KPI card — matches dashboard style exactly ────────────────
@@ -133,10 +134,7 @@ function actionColor(action: string) {
 }
 
 function fmtDateTime(d: string) {
-  return new Date(d).toLocaleString("sq-AL", {
-    day: "2-digit", month: "short", year: "numeric",
-    hour: "2-digit", minute: "2-digit", second: "2-digit",
-  });
+  return `${fmtDate(d, "short")}, ${fmtTime(d)}`;
 }
 
 // ── Audit log tab ─────────────────────────────────────────────

@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDate } from "@/lib/date";
 import { useState, useEffect, useRef } from "react";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
 import {
@@ -509,8 +510,7 @@ function EditPaymentModal({ payment, onClose, onSaved }: { payment: any; onClose
         </div>
         <div>
           <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Data e Pagesës</label>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)}
-            className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-[13px] focus:outline-none focus:border-brand-400" />
+          <DatePicker value={date} onChange={setDate} placeholder="Zgjidhni datën" />
         </div>
         <div>
           <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Shënim</label>
@@ -749,7 +749,7 @@ export default function CaseDetailPage() {
 
   async function exportHistoriaToExcel() {
     const XLSX = await import("xlsx");
-    const fmt = (d: any) => d ? new Date(d).toLocaleDateString("sq-AL", { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
+    const fmt = (d: any) => d ? fmtDate(new Date(d), "short") : "";
     const actRows = allActivities.map((a: any) => {
       const isPromise = a.activityType === "PROMISE_TO_PAY" || a.outcome === "PROMISE_RECEIVED";
       return { _date: new Date(a.occurredAt ?? 0), "Data": fmt(a.occurredAt), "Lloji": ACT_LABEL[a.activityType] ?? a.activityType, "Zyrtari": a.officer?.fullName ?? "", "Shënimet": a.notes ?? "", "Data e Premtimit": isPromise ? fmt(a.nextActionDate) : "", "Shuma e Premtuar (€)": isPromise && a.promiseAmount ? Number(a.promiseAmount) : "", "Pagesa e Realizuar (€)": "" };
@@ -1191,12 +1191,12 @@ export default function CaseDetailPage() {
                               )}
                               {isPromise && a.nextActionDate && (
                                 <span className="text-[11px] text-gray-500">
-                                  Data premtimit: <span className="font-medium text-gray-700">{new Date(a.nextActionDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "2-digit", year: "numeric" })}</span>
+                                  Data premtimit: <span className="font-medium text-gray-700">{fmtDate(new Date(a.nextActionDate), "short")}</span>
                                 </span>
                               )}
                               {!isPromise && a.nextActionDate && (
                                 <span className="text-[11px] text-gray-500">
-                                  Ndjekja e radhës: <span className="font-medium text-gray-700">{new Date(a.nextActionDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "2-digit", year: "numeric" })}</span>
+                                  Ndjekja e radhës: <span className="font-medium text-gray-700">{fmtDate(new Date(a.nextActionDate), "short")}</span>
                                 </span>
                               )}
                               {a.updatedPhone && (
@@ -1212,7 +1212,7 @@ export default function CaseDetailPage() {
                         {/* Right: date + actions */}
                         <div className="flex flex-col items-end gap-2 shrink-0">
                           <span className="text-[11px] text-gray-400 whitespace-nowrap">
-                            {dateStr ? new Date(dateStr).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : ""}
+                            {dateStr ? fmtDate(new Date(dateStr), "short") : ""}
                           </span>
                           <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                             {can("activity:delete") && a.id && (
@@ -1245,7 +1245,7 @@ export default function CaseDetailPage() {
                 <h3 className="text-[12px] font-semibold text-gray-900 mb-3">Përmbledhje e Klientit</h3>
                 <div className="space-y-2.5">
                   {[
-                    { label: "Rasti u hap", val: caseData?.createdAt ? new Date(caseData.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—" },
+                    { label: "Rasti u hap", val: caseData?.createdAt ? fmtDate(new Date(caseData.createdAt), "long") : "—" },
                     { label: "Borxhi Aktual", val: formatCurrency(outstanding) },
                     { label: "Totali i Arkëtuar", val: formatCurrency(totalCollected) },
                     { label: "Shkalla e Arkëtimit", val: `${recoveryRate}%` },
@@ -1286,7 +1286,7 @@ export default function CaseDetailPage() {
                   {[
                     { label: "Numër Kredie", val: loanNumber },
                     { label: "Institucioni", val: institution },
-                    { label: "Data e Pagesës së Fundit", val: caseData?.loan?.lastPaymentDate ? new Date(caseData.loan.lastPaymentDate).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—" },
+                    { label: "Data e Pagesës së Fundit", val: caseData?.loan?.lastPaymentDate ? fmtDate(new Date(caseData.loan.lastPaymentDate), "long") : "—" },
                     { label: "Shuma e Disbursuar", val: formatCurrency(disbursed) },
                   ].map((r) => (
                     <div key={r.label} className="flex justify-between items-baseline gap-2">
@@ -1375,7 +1375,7 @@ export default function CaseDetailPage() {
                           return (
                             <tr key={`pay-${p.id ?? i}`} className="hover:bg-gray-50/60 transition-colors">
                               <td className="px-4 py-2.5 whitespace-nowrap text-[12px] text-gray-500">
-                                {p.paymentDate ? new Date(p.paymentDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—"}
+                                {p.paymentDate ? fmtDate(new Date(p.paymentDate), "short") : "—"}
                               </td>
                               <td className="px-4 py-2.5 whitespace-nowrap">
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gray-100 text-[10px] font-medium text-gray-600">
@@ -1401,7 +1401,7 @@ export default function CaseDetailPage() {
                         return (
                           <tr key={`act-${a.id ?? i}`} className="hover:bg-gray-50/60 transition-colors">
                             <td className="px-4 py-2.5 whitespace-nowrap text-[12px] text-gray-500">
-                              {a.occurredAt ? new Date(a.occurredAt).toLocaleDateString("sq-AL", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—"}
+                              {a.occurredAt ? fmtDate(new Date(a.occurredAt), "short") : "—"}
                             </td>
                             <td className="px-4 py-2.5 whitespace-nowrap">
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gray-100 text-[10px] font-medium text-gray-600">
@@ -1415,7 +1415,7 @@ export default function CaseDetailPage() {
                             </td>
                             <td className="px-4 py-2.5 whitespace-nowrap text-[12px] text-gray-500">
                               {isPromise && a.nextActionDate
-                                ? new Date(a.nextActionDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "2-digit", year: "numeric" })
+                                ? fmtDate(new Date(a.nextActionDate), "short")
                                 : <span className="text-gray-200">—</span>}
                             </td>
                             <td className="px-4 py-2.5 whitespace-nowrap text-right">
@@ -1455,7 +1455,7 @@ export default function CaseDetailPage() {
                     {payments.map((p: any) => (
                       <Tr key={p.id}>
                         <Td><span className="font-mono text-[12px] text-gray-500">{p.paymentReference}</span></Td>
-                        <Td><span className="tabular text-[12px]">{p.paymentDate ? new Date(p.paymentDate).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—"}</span></Td>
+                        <Td><span className="tabular text-[12px]">{p.paymentDate ? fmtDate(new Date(p.paymentDate), "long") : "—"}</span></Td>
                         <Td><span className="font-semibold text-gray-900 tabular">{formatCurrency(Number(p.amount))}</span></Td>
                         <Td><span className="text-[12px] text-gray-400">{p.notes ?? "—"}</span></Td>
                         {(user?.role === "ADMIN" || user?.role === "MANAGER") && (
@@ -1507,7 +1507,7 @@ export default function CaseDetailPage() {
                         {a.installments.map((ins: any) => (
                           <Tr key={ins.id}>
                             <Td><span className="tabular text-gray-500">{ins.installmentNumber}</span></Td>
-                            <Td><span className="tabular text-[12px]">{ins.dueDate ? new Date(ins.dueDate).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—"}</span></Td>
+                            <Td><span className="tabular text-[12px]">{ins.dueDate ? fmtDate(new Date(ins.dueDate), "long") : "—"}</span></Td>
                             <Td><span className="tabular">{formatCurrency(Number(ins.amount))}</span></Td>
                             <Td><span className={`tabular font-semibold ${ins.paidAmount > 0 ? "text-gray-800" : "text-gray-300"}`}>{formatCurrency(Number(ins.paidAmount ?? 0))}</span></Td>
                             <Td>
@@ -1577,16 +1577,16 @@ export default function CaseDetailPage() {
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Data e Inicimit <span className="text-red-500">*</span></label>
-                        <input type="date" value={legalForm.initiationDate} onChange={(e) => setLegalForm((f) => ({ ...f, initiationDate: e.target.value }))} className={inp()} />
+                        <DatePicker value={legalForm.initiationDate} onChange={(v) => setLegalForm((f) => ({ ...f, initiationDate: v }))} placeholder="Zgjidhni datën" />
                       </div>
                       <div>
                         <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Data e Seancës <span className="text-red-500">*</span></label>
-                        <input type="date" value={legalForm.hearingDate} onChange={(e) => setLegalForm((f) => ({ ...f, hearingDate: e.target.value }))} className={inp()} />
+                        <DatePicker value={legalForm.hearingDate} onChange={(v) => setLegalForm((f) => ({ ...f, hearingDate: v }))} placeholder="Zgjidhni datën" />
                       </div>
                     </div>
                     <div>
                       <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Seanca Tjetër</label>
-                      <input type="date" value={legalForm.nextHearingDate} onChange={(e) => setLegalForm((f) => ({ ...f, nextHearingDate: e.target.value }))} className={inp()} />
+                      <DatePicker value={legalForm.nextHearingDate} onChange={(v) => setLegalForm((f) => ({ ...f, nextHearingDate: v }))} placeholder="Zgjidhni datën" />
                     </div>
                     <div>
                       <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Shënime</label>
@@ -1627,10 +1627,10 @@ export default function CaseDetailPage() {
                     {[
                       { label: "C.nr.", val: p.legalCaseNumber || "—" },
                       { label: "P.nr.", val: p.legalCaseNumberP || "—" },
-                      { label: "Data e Inicimit", val: p.initiationDate ? new Date(p.initiationDate).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—" },
-                      { label: "Data e Seancës", val: p.hearingDate ? new Date(p.hearingDate).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—" },
-                      { label: "Seanca Tjetër", val: p.nextHearingDate ? new Date(p.nextHearingDate).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—" },
-                      { label: "Data e Vendimit", val: p.judgmentDate ? new Date(p.judgmentDate).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—" },
+                      { label: "Data e Inicimit", val: p.initiationDate ? fmtDate(new Date(p.initiationDate), "long") : "—" },
+                      { label: "Data e Seancës", val: p.hearingDate ? fmtDate(new Date(p.hearingDate), "long") : "—" },
+                      { label: "Seanca Tjetër", val: p.nextHearingDate ? fmtDate(new Date(p.nextHearingDate), "long") : "—" },
+                      { label: "Data e Vendimit", val: p.judgmentDate ? fmtDate(new Date(p.judgmentDate), "long") : "—" },
                       { label: "Shuma e Vendimit", val: p.judgmentAmount ? formatCurrency(Number(p.judgmentAmount)) : "—" },
                     ].map((r) => (
                       <div key={r.label}>
@@ -1721,7 +1721,7 @@ export default function CaseDetailPage() {
                       <Td><span className="text-[12px] text-gray-500">{d.documentType?.replace(/_/g, " ")}</span></Td>
                       <Td><span className="text-[12px] text-gray-400 line-clamp-1">{d.notes ?? "—"}</span></Td>
                       <Td><span className="text-[12px] text-gray-500">{d.uploadedBy?.fullName ?? "—"}</span></Td>
-                      <Td><span className="text-[12px] tabular text-gray-500">{d.uploadedAt ? new Date(d.uploadedAt).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—"}</span></Td>
+                      <Td><span className="text-[12px] tabular text-gray-500">{d.uploadedAt ? fmtDate(new Date(d.uploadedAt), "long") : "—"}</span></Td>
                       <Td className="pr-6">
                         <div className="flex items-center justify-end opacity-0 group-hover:opacity-100 transition-opacity">
                           {can("document:delete") && (

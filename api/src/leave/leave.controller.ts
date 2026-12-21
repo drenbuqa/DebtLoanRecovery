@@ -28,6 +28,8 @@ export class LeaveController {
     startDate: string;
     endDate: string;
     reason?: string;
+    halfDay?: boolean;
+    dayPart?: string;
   }) {
     return this.svc.createRequest(req.user.id, body as any);
   }

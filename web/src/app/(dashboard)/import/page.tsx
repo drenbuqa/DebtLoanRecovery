@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDateTime } from "@/lib/date";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Topbar from "@/components/layout/Topbar";
 import { importApi } from "@/lib/api";
@@ -16,10 +17,7 @@ import { downloadExcel } from "@/lib/exportExcel";
 
 function fmt(n: number) { return n.toLocaleString("sq-AL"); }
 function fmtDate(d: string | Date) {
-  return new Date(d).toLocaleString("sq-AL", {
-    day: "2-digit", month: "short", year: "numeric",
-    hour: "2-digit", minute: "2-digit",
-  });
+  return fmtDateTime(d, "short");
 }
 
 const IMPORT_TYPE_LABELS: Record<string, string> = {

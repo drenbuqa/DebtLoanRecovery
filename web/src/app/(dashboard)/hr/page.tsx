@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDate } from "@/lib/date";
 import { useEffect, useRef, useState } from "react";
 import Topbar from "@/components/layout/Topbar";
 import { hrDocuments as hrApi } from "@/lib/api";
@@ -20,9 +21,6 @@ function fmtSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function fmtDate(d: string) {
-  return new Date(d).toLocaleDateString("sq-AL", { day: "2-digit", month: "long", year: "numeric" });
-}
 
 function mimeIcon(mimeType: string) {
   if (mimeType === "application/pdf") return { icon: FileText, color: "text-red-500", bg: "bg-red-50 border-red-100" };
@@ -167,7 +165,7 @@ function DocCard({ doc, canDelete, onDelete }: {
           <span className="text-[10px] text-gray-300">·</span>
           <span className="text-[11px] text-gray-400">{fmtSize(doc.fileSize)}</span>
           <span className="text-[10px] text-gray-300">·</span>
-          <span className="text-[11px] text-gray-400">{fmtDate(doc.uploadedAt)}</span>
+          <span className="text-[11px] text-gray-400">{fmtDate(doc.uploadedAt, "long")}</span>
           {doc.uploadedBy && (
             <>
               <span className="text-[10px] text-gray-300">·</span>

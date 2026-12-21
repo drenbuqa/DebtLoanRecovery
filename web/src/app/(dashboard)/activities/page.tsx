@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDate, fmtTime } from "@/lib/date";
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import useSWR from "swr";
 import { useRouter } from "next/navigation";
@@ -109,12 +110,6 @@ const LOG_SHOW_ADDRESS   = new Set(["VISIT_BORROWER", "VISIT_GUARANTOR", "MEETIN
 const LOG_SHOW_PHONE     = new Set(["CALL_BORROWER", "CALL_GUARANTOR", "VISIT_BORROWER", "VISIT_GUARANTOR", "MEETING_BORROWER", "MEETING_GUARANTOR"]);
 const LOG_SHOW_DOC       = new Set(["WARNING_LETTER", "SMS", "LEGAL_ACTION", "LETTER"]);
 
-function fmtDate(s: string) {
-  return new Date(s).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" });
-}
-function fmtTime(s: string) {
-  return new Date(s).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-}
 function isSameDay(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
@@ -124,7 +119,7 @@ function relativeDay(dateStr: string) {
   const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
   if (isSameDay(d, today)) return "Sot";
   if (isSameDay(d, yesterday)) return "Dje";
-  return fmtDate(dateStr);
+  return fmtDate(dateStr, "long");
 }
 
 export default function ActivitiesPage() {
@@ -222,8 +217,8 @@ export default function ActivitiesPage() {
         exportPage++;
       }
       const rows = allActivities.map((a: any) => ({
-        "Data": a.occurredAt ? new Date(a.occurredAt).toLocaleDateString("sq-AL") : "",
-        "Ora": a.occurredAt ? new Date(a.occurredAt).toLocaleTimeString("sq-AL", { hour: "2-digit", minute: "2-digit" }) : "",
+        "Data": a.occurredAt ? fmtDate(new Date(a.occurredAt), "numeric") : "",
+        "Ora": a.occurredAt ? fmtTime(new Date(a.occurredAt)) : "",
         "Lloji": TYPE_META[a.activityType]?.label ?? a.activityType ?? "",
         "Kanali": a.channel ?? "",
         "Klienti": a.case?.caseReference ?? "",
@@ -232,7 +227,7 @@ export default function ActivitiesPage() {
         "Rezultati": a.outcome ?? "",
         "Shënime": a.notes ?? "",
         "Shuma (€)": a.promiseAmount ? Number(a.promiseAmount) : "",
-        "Data Veprimit Tjetër": a.nextActionDate ? new Date(a.nextActionDate).toLocaleDateString("sq-AL") : "",
+        "Data Veprimit Tjetër": a.nextActionDate ? fmtDate(new Date(a.nextActionDate), "numeric") : "",
         "Adresa e Azhurnuar": a.updatedAddress ?? "",
         "Telefon i Azhurnuar": a.updatedPhone ?? "",
       }));
@@ -696,9 +691,9 @@ export default function ActivitiesPage() {
                     const officerName = a.officer?.fullName ?? null;
                     const caseRef = a.case?.loan?.loanNumber ?? null;
                     const isToday = a.occurredAt ? isSameDay(new Date(a.occurredAt), new Date()) : false;
-                    const time = a.occurredAt ? (isToday ? fmtTime(a.occurredAt) : fmtDate(a.occurredAt)) : null;
+                    const time = a.occurredAt ? (isToday ? fmtTime(a.occurredAt) : fmtDate(a.occurredAt, "long")) : null;
                     const nextAction = a.nextActionDate
-                      ? new Date(a.nextActionDate).toLocaleDateString("en-GB", { day: "2-digit", month: "long" })
+                      ? fmtDate(new Date(a.nextActionDate), "dayMonthLong")
                       : null;
                     return (
                       <div key={a.id ?? i}

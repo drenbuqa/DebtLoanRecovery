@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDate } from "@/lib/date";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import useSWR from "swr";
 import { useRouter } from "next/navigation";
@@ -225,7 +226,7 @@ function VoidPaymentModal({ payment, onClose, onVoided }: { payment: any; onClos
 function PaymentCard({ p, onClick, scopedToSelf, onEdit, onDelete }: { p: any; onClick: () => void; scopedToSelf: boolean; onEdit?: () => void; onDelete?: () => void }) {
   const borrower = p.case?.loan?.borrower;
   const name = borrower ? `${borrower.fullName}` : "—";
-  const date = new Date(p.paymentDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "long" });
+  const date = fmtDate(new Date(p.paymentDate), "dayMonthLong");
   return (
     <div onClick={onClick} className="bg-white rounded-2xl border border-gray-200 p-4 active:bg-gray-50 cursor-pointer">
       <div className="flex items-start justify-between gap-2 mb-3">
@@ -305,7 +306,7 @@ export default function PaymentsPage() {
       }
       const rows = allPayments.map((p) => ({
         "Referenca": p.paymentReference ?? "",
-        "Data": p.paymentDate ? new Date(p.paymentDate).toLocaleDateString("sq-AL") : "",
+        "Data": p.paymentDate ? fmtDate(new Date(p.paymentDate), "numeric") : "",
         "Debitori": p.case?.loan?.borrower?.fullName ?? "",
         "Klienti (Ref)": p.case?.caseReference ?? "",
         "Kredia #": p.case?.loan?.loanNumber ?? "",
@@ -577,7 +578,7 @@ export default function PaymentsPage() {
                         <Td><span className="font-semibold text-gray-900 tabular">{formatCurrency(Number(p.amount))}</span></Td>
                         <Td>
                           <span className="tabular text-gray-500 text-[12px]">
-                            {new Date(p.paymentDate).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" })}
+                            {fmtDate(new Date(p.paymentDate), "long")}
                           </span>
                         </Td>
                         {!scopedToSelf && <Td><span className="text-gray-500 text-[12px]">{p.officer?.fullName ?? "—"}</span></Td>}

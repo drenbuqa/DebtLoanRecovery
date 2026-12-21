@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDate } from "@/lib/date";
 import { usePathname } from "next/navigation";
 import { SWRConfig } from "swr";
 import Sidebar from "@/components/layout/Sidebar";
@@ -50,9 +51,7 @@ function ConfidentialityModal({ user, onAccepted }: { user: any; onAccepted: () 
     }
   }
 
-  const today = new Date().toLocaleDateString("sq-AL", {
-    day: "2-digit", month: "long", year: "numeric",
-  });
+  const today = fmtDate(new Date(), "long");
 
   return (
     <div

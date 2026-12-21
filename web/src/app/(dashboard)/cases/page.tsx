@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDate } from "@/lib/date";
 import React, { useEffect, useState, useCallback, useMemo, Suspense } from "react";
 import useSWR from "swr";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -344,12 +345,12 @@ function CaseCard({ c, onClick, view }: { c: any; onClick: () => void; view: str
   const debtor = c.loan?.borrower ? `${c.loan.borrower.fullName}` : "—";
   const showFollowUp = !!c.nextActionDate;
   const nextAction = showFollowUp
-    ? new Date(c.nextActionDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "long" })
+    ? fmtDate(new Date(c.nextActionDate), "dayMonthLong")
     : null;
   const isOverdue = showFollowUp && new Date(c.nextActionDate) < new Date();
   const promiseTab = PROMISE_TAB_VIEWS.includes(view);
   const lp = c.latestPromise;
-  const promiseText = lp ? new Date(lp.promiseDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "long" }) : null;
+  const promiseText = lp ? fmtDate(new Date(lp.promiseDate), "dayMonthLong") : null;
   const promiseLate = !!lp && new Date(lp.promiseDate) < new Date(new Date().toISOString().slice(0, 10));
 
   return (
@@ -519,18 +520,18 @@ function CasesPageInner() {
           "Garant 1": guarantors[0]?.person?.fullName ?? "",
           "Garant 2": guarantors[1]?.person?.fullName ?? "",
           "Bashkëkreditues": coborrower?.person?.fullName ?? "",
-          "Data Regjistrimit": c.createdAt ? new Date(c.createdAt).toLocaleDateString("sq-AL") : "",
+          "Data Regjistrimit": c.createdAt ? fmtDate(new Date(c.createdAt), "numeric") : "",
         };
         if (view === "ndjekja_radhes") {
-          row["Data e Aktivitetit të Fundit"] = lastAct?.occurredAt ? new Date(lastAct.occurredAt).toLocaleDateString("sq-AL") : "";
+          row["Data e Aktivitetit të Fundit"] = lastAct?.occurredAt ? fmtDate(new Date(lastAct.occurredAt), "numeric") : "";
           row["Shënimet"] = lastAct?.notes ?? "";
-          row["Data e Ndjekjes së Radhës"] = c.nextActionDate ? new Date(c.nextActionDate).toLocaleDateString("sq-AL") : "";
+          row["Data e Ndjekjes së Radhës"] = c.nextActionDate ? fmtDate(new Date(c.nextActionDate), "numeric") : "";
         }
         if (view === "all_promises" || view === "vonesa" || view === "premtime_thyera") {
           const promise = c.latestPromise;
-          row["Data e Aktivitetit të Fundit"] = lastAct?.occurredAt ? new Date(lastAct.occurredAt).toLocaleDateString("sq-AL") : "";
+          row["Data e Aktivitetit të Fundit"] = lastAct?.occurredAt ? fmtDate(new Date(lastAct.occurredAt), "numeric") : "";
           row["Shënimet"] = lastAct?.notes ?? "";
-          row["Data e Premtimit"] = promise?.promiseDate ? new Date(promise.promiseDate).toLocaleDateString("sq-AL") : "";
+          row["Data e Premtimit"] = promise?.promiseDate ? fmtDate(new Date(promise.promiseDate), "numeric") : "";
           row["Vlera e Premtuar (€)"] = promise?.promisedAmount != null ? Number(promise.promisedAmount) : "";
         }
         return row;
@@ -853,7 +854,7 @@ function CasesPageInner() {
                         {latestPromise ? (
                           <div>
                             <div className="text-[11px] font-medium text-gray-700">
-                              {new Date(latestPromise.promiseDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })}
+                              {fmtDate(new Date(latestPromise.promiseDate), "short")}
                             </div>
                             <div className="text-[10px] text-gray-400">{formatCurrency(Number(latestPromise.promisedAmount ?? 0))}</div>
                             {promiseDaysOverdue > 0 && (
@@ -871,7 +872,7 @@ function CasesPageInner() {
                           return (
                             <div>
                               <div className={`text-[11px] font-medium ${overdue ? "text-red-500" : "text-gray-700"}`}>
-                                {new Date(c.nextActionDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })}
+                                {fmtDate(new Date(c.nextActionDate), "short")}
                               </div>
                               {c.nextActionNote && (
                                 <div className="text-[10px] text-gray-400 truncate" title={c.nextActionNote}>{c.nextActionNote}</div>

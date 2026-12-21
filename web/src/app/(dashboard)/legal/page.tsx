@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDate } from "@/lib/date";
 import React, { useEffect, useState, useRef, useMemo } from "react";
 import useSWR from "swr";
 import { useAuth } from "@/lib/auth";
@@ -210,7 +211,7 @@ function NewProceedingModal({ onClose, onCreated }: { onClose: () => void; onCre
             <LF label="Data e Inicimit" required error={initiationDateError}>
               {initiationDateLocked ? (
                 <div className={`${inp(false)} bg-gray-50 text-gray-500 cursor-not-allowed`}>
-                  {initiationDate ? new Date(initiationDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
+                  {initiationDate ? fmtDate(new Date(initiationDate), "short") : "—"}
                 </div>
               ) : (
                 <DatePicker value={initiationDate} onChange={(v) => { setInitiationDate(v); touch("initiationDate"); }} placeholder="Zgjidhni datën" />
@@ -516,17 +517,17 @@ export default function LegalPage() {
                         </Td>
                         <Td className="whitespace-nowrap">
                           <span className="tabular text-gray-500 text-[12px]">
-                            {lp.initiationDate ? new Date(lp.initiationDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
+                            {lp.initiationDate ? fmtDate(new Date(lp.initiationDate), "short") : "—"}
                           </span>
                         </Td>
                         <Td className="whitespace-nowrap">
                           <span className="tabular text-gray-500 text-[12px]">
-                            {lp.hearingDate ? new Date(lp.hearingDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
+                            {lp.hearingDate ? fmtDate(new Date(lp.hearingDate), "short") : "—"}
                           </span>
                         </Td>
                         <Td className="whitespace-nowrap">
                           <span className="tabular text-gray-500 text-[12px]">
-                            {lp.nextHearingDate ? new Date(lp.nextHearingDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
+                            {lp.nextHearingDate ? fmtDate(new Date(lp.nextHearingDate), "short") : "—"}
                           </span>
                         </Td>
                         <Td className="whitespace-nowrap">

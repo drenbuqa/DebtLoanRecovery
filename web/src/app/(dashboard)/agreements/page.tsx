@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDate } from "@/lib/date";
 import React, { useEffect, useState, useMemo } from "react";
 import useSWR from "swr";
 import Topbar from "@/components/layout/Topbar";
@@ -403,12 +404,12 @@ export default function AgreementsPage() {
                               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-1.5 py-0.5">
                                 {overdueInsts.length} këst{overdueInsts.length !== 1 ? "e" : ""} me vonesë
                               </span>
-                              {nextDueDate && <div className="text-[10px] text-gray-400 tabular mt-0.5">{nextDueDate.toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" })}</div>}
+                              {nextDueDate && <div className="text-[10px] text-gray-400 tabular mt-0.5">{fmtDate(nextDueDate, "long")}</div>}
                             </div>
                           ) : nextDueDate ? (
                             <div>
                               <span className="tabular text-[12px] font-medium text-gray-700">
-                                {nextDueDate.toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" })}
+                                {fmtDate(nextDueDate, "long")}
                               </span>
                               {nextInst?.amount && <div className="text-[10px] text-gray-400 tabular">{formatCurrency(Number(nextInst.amount))}</div>}
                             </div>
@@ -418,7 +419,7 @@ export default function AgreementsPage() {
                         </Td>
                         <Td>
                           <span className="tabular text-gray-500 text-[12px]">
-                            {a.endDate ? new Date(a.endDate).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "—"}
+                            {a.endDate ? fmtDate(new Date(a.endDate), "long") : "—"}
                           </span>
                         </Td>
                         <Td>

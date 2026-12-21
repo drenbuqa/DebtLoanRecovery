@@ -1,6 +1,7 @@
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { fmtDateAl } from '../common/date-format';
 import { PrismaService } from '../prisma/prisma.service';
-import { LeaveType, LeaveStatus, LeaveAdjustmentType } from '@prisma/client';
+import { LeaveType, LeaveStatus, LeaveAdjustmentType, LeaveDayPart } from '@prisma/client';
 
 // Kosovo public holidays (fixed dates, month is 1-indexed)
 const KS_HOLIDAYS: { month: number; day: number }[] = [
@@ -59,6 +60,8 @@ export interface BalanceResult {
   adjustmentsTotal: number;
   balance: number;
   pendingAnnualDays: number;
+  /** approved annual leave whose month has not started yet — not yet deducted from `balance` but already spoken for */
+  upcomingApprovedDays: number;
 }
 
 @Injectable()
@@ -69,7 +72,7 @@ export class LeaveService {
   async computeBalance(userId: string, systemUserId?: string): Promise<BalanceResult> {
     const lb = await this.prisma.leaveBalance.findUnique({ where: { userId } });
     if (!lb) {
-      return { hasBalance: false, initialDays: 0, initialDate: null, accrued: 0, usedAnnual: 0, usedSick: 0, usedUnpaid: 0, adjustmentsTotal: 0, balance: 0, pendingAnnualDays: 0 };
+      return { hasBalance: false, initialDays: 0, initialDate: null, accrued: 0, usedAnnual: 0, usedSick: 0, usedUnpaid: 0, adjustmentsTotal: 0, balance: 0, pendingAnnualDays: 0, upcomingApprovedDays: 0 };
     }
 
     const today = new Date();
@@ -95,6 +98,9 @@ export class LeaveService {
     const usedSick = approvedSick.reduce((s, r) => s + r.workingDays, 0);
     const usedUnpaid = approvedUnpaid.reduce((s, r) => s + r.workingDays, 0);
     const pendingAnnualDays = pendingAnnual.reduce((s, r) => s + r.workingDays, 0);
+    const upcomingApprovedDays = approvedAnnual
+      .filter(r => { const e = new Date(r.endDate); return new Date(e.getFullYear(), e.getMonth(), 1) > today; })
+      .reduce((s, r) => s + r.workingDays, 0);
 
     // Event-based balance calculation
     const initialDate = new Date(lb.initialDate);
@@ -194,6 +200,7 @@ export class LeaveService {
       adjustmentsTotal: adjTotal + capTotal,
       balance: Math.round(balance * 10) / 10,
       pendingAnnualDays,
+      upcomingApprovedDays,
     };
   }
 
@@ -233,48 +240,76 @@ export class LeaveService {
     startDate: string;
     endDate: string;
     reason?: string;
+    halfDay?: boolean;
+    dayPart?: string;
   }) {
-    const start = new Date(dto.startDate);
-    const end = new Date(dto.endDate);
-    start.setHours(0, 0, 0, 0);
-    end.setHours(0, 0, 0, 0);
+    // Parse the calendar date itself (not a timestamp) so the server's time zone can never shift the day.
+    const parts = (v: string) => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v ?? '');
+      if (!m) throw new BadRequestException('Data e pavlefshme');
+      return [Number(m[1]), Number(m[2]) - 1, Number(m[3])] as const;
+    };
+    const [sy, sm, sd] = parts(dto.startDate);
+    const [ey, em, ed] = parts(dto.endDate);
+    const start = new Date(sy, sm, sd);               // local midnight — for working-day checks
+    const end = new Date(ey, em, ed);
+    const startDb = new Date(Date.UTC(sy, sm, sd));   // what is stored / compared in the database (@db.Date)
+    const endDb = new Date(Date.UTC(ey, em, ed));
 
     if (end < start) throw new BadRequestException('Data e mbarimit duhet të jetë pas datës së fillimit');
     if (!isWorkingDay(start)) throw new BadRequestException('Data e fillimit duhet të jetë ditë pune');
     if (!isWorkingDay(end)) throw new BadRequestException('Data e mbarimit duhet të jetë ditë pune');
 
-    const workingDays = countWorkingDays(start, end);
+    // Half day: only for a single day, morning or afternoon, counts 0.5
+    let dayPart: LeaveDayPart | null = null;
+    if (dto.halfDay) {
+      if (start.getTime() !== end.getTime()) throw new BadRequestException('Gjysmë dite mund të kërkohet vetëm për një ditë të vetme');
+      if (dto.dayPart !== 'MORNING' && dto.dayPart !== 'AFTERNOON') throw new BadRequestException('Zgjidhni gjysmën e ditës: paradite ose pasdite');
+      dayPart = dto.dayPart as LeaveDayPart;
+    }
+
+    const workingDays = dayPart ? 0.5 : countWorkingDays(start, end);
     if (workingDays === 0) throw new BadRequestException('Nuk ka ditë pune në intervalin e zgjedhur');
 
     // Check annual leave balance
     if (dto.leaveType === 'ANNUAL') {
       const bal = await this.getBalance(userId);
       if (!bal.hasBalance) throw new BadRequestException('Bilanci i pushimeve nuk është konfiguruar. Kontaktoni administratorin.');
-      if (bal.balance - bal.pendingAnnualDays < workingDays) {
-        throw new BadRequestException(`Nuk keni ditë të mjaftueshme pushimi. Bilanci: ${bal.balance - bal.pendingAnnualDays} ditë`);
+      const available = Math.round((bal.balance - bal.pendingAnnualDays - bal.upcomingApprovedDays) * 10) / 10;
+      if (available < workingDays) {
+        throw new BadRequestException(`Nuk keni ditë të mjaftueshme pushimi. Bilanci: ${available} ditë`);
       }
     }
 
     // Check for overlapping requests
-    const overlap = await this.prisma.leaveRequest.findFirst({
+    const overlapping = await this.prisma.leaveRequest.findMany({
       where: {
         userId,
         status: { in: ['PENDING', 'APPROVED'] },
         AND: [
-          { startDate: { lte: end } },
-          { endDate: { gte: start } },
+          { startDate: { lte: endDb } },
+          { endDate: { gte: startDb } },
         ],
       },
     });
-    if (overlap) throw new BadRequestException('Keni tashmë një kërkesë pushimi në këtë periudhë');
+    // Only exception: a morning half day and an afternoon half day on the same date can coexist
+    const conflict = overlapping.find(o => {
+      const sameSingleDay = !!dayPart && !!o.dayPart && o.startDate.getTime() === o.endDate.getTime() && o.startDate.getTime() === startDb.getTime();
+      return !(sameSingleDay && o.dayPart !== dayPart);
+    });
+    if (conflict) throw new BadRequestException(
+      dayPart && conflict.dayPart && conflict.dayPart === dayPart
+        ? 'Keni tashmë një kërkesë për këtë gjysmë dite'
+        : 'Keni tashmë një kërkesë pushimi në këtë periudhë');
 
     const request = await this.prisma.leaveRequest.create({
       data: {
         userId,
         leaveType: dto.leaveType,
-        startDate: start,
-        endDate: end,
+        startDate: startDb,
+        endDate: endDb,
         workingDays,
+        dayPart,
         reason: dto.reason,
       },
       include: {
@@ -293,7 +328,9 @@ export class LeaveService {
         data: admins.map(a => ({
           userId: a.id,
           title: `${request.user.fullName} kërkoi ${typeLabels[dto.leaveType] ?? dto.leaveType}`,
-          body: `${workingDays} ditë pune · ${start.toLocaleDateString('sq-AL')} – ${end.toLocaleDateString('sq-AL')}`,
+          body: dayPart
+            ? `0.5 ditë (${dayPart === 'MORNING' ? 'paradite' : 'pasdite'}) · ${fmtDateAl(startDb)}`
+            : `${workingDays} ditë pune · ${fmtDateAl(startDb)} – ${fmtDateAl(endDb)}`,
           link: '/leave/admin',
         })),
       });
@@ -321,13 +358,17 @@ export class LeaveService {
       await tx.leaveRequest.update({ where: { id: requestId }, data: { status: 'CANCELLED' } });
 
       // If APPROVED annual leave — restore working days back to balance
-      if (req.status === 'APPROVED' && req.leaveType === 'ANNUAL') {
+      // Only refund if it was already deducted — leave of a month that has not started yet was never taken off the balance.
+      const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+      const e0 = new Date(req.endDate);
+      const alreadyDeducted = new Date(e0.getFullYear(), e0.getMonth(), 1) <= t0;
+      if (req.status === 'APPROVED' && req.leaveType === 'ANNUAL' && alreadyDeducted) {
         await tx.leaveAdjustment.create({
           data: {
             userId: req.userId,
             days: req.workingDays,
             type: 'MANUAL',
-            note: `Rikthim: kërkesa e pushimit u anulua nga admin (${req.startDate.toLocaleDateString('sq-AL')} – ${req.endDate.toLocaleDateString('sq-AL')})`,
+            note: `Rikthim: kërkesa e pushimit u anulua nga admin (${fmtDateAl(req.startDate)} – ${fmtDateAl(req.endDate)})`,
             date: new Date(),
             createdById: adminId,
           },
@@ -339,7 +380,7 @@ export class LeaveService {
       data: {
         userId: req.userId,
         title: 'Kërkesa për pushim u anulua',
-        body: `Pushimi i planifikuar (${req.startDate.toLocaleDateString('sq-AL')} – ${req.endDate.toLocaleDateString('sq-AL')}) u anulua nga administratori.`,
+        body: `Pushimi i planifikuar (${fmtDateAl(req.startDate)} – ${fmtDateAl(req.endDate)}) u anulua nga administratori.`,
         link: '/leave',
       },
     });
@@ -399,7 +440,7 @@ export class LeaveService {
         data: {
           userId,
           title: 'Bilanci i pushimeve u konfigurua',
-          body: `${initialDays} ditë fillestare nga ${date.toLocaleDateString('sq-AL')}`,
+          body: `${initialDays} ditë fillestare nga ${fmtDateAl(date)}`,
           link: '/leave',
         },
       });

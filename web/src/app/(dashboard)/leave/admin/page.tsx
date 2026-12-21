@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDate } from "@/lib/date";
 import { useState, useEffect } from "react";
 import Topbar from "@/components/layout/Topbar";
 import { leave as leaveApi } from "@/lib/api";
@@ -65,12 +66,12 @@ function ReviewModal({ request, onClose, onDone }: { request: any; onClose: () =
         <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[13px] font-semibold text-gray-900">{LEAVE_TYPE_LABELS[request.leaveType]}</span>
-            <span className="text-[12px] font-semibold text-brand-700">{request.workingDays} ditë pune</span>
+            <span className="text-[12px] font-semibold text-brand-700">{request.dayPart ? `0.5 ditë · ${request.dayPart === "MORNING" ? "paradite" : "pasdite"}` : `${request.workingDays} ditë pune`}</span>
           </div>
           <div className="text-[12px] text-gray-500">
-            {new Date(request.startDate).toLocaleDateString("sq-AL")}
+            {fmtDate(new Date(request.startDate), "short")}
             {" — "}
-            {new Date(request.endDate).toLocaleDateString("sq-AL")}
+            {fmtDate(new Date(request.endDate), "short")}
           </div>
           {request.user?.office && (
             <div className="text-[11px] text-gray-400">{request.user.office.name}</div>
@@ -444,11 +445,12 @@ export default function LeaveAdminPage() {
       "Kodi": r.user.userCode ?? "",
       "Zyra": r.user.office?.name ?? "",
       "Lloji i Pushimit": LEAVE_TYPE_LABELS[r.leaveType] ?? r.leaveType,
-      "Data e Fillimit": new Date(r.startDate).toLocaleDateString("sq-AL"),
-      "Data e Mbarimit": new Date(r.endDate).toLocaleDateString("sq-AL"),
+      "Data e Fillimit": fmtDate(new Date(r.startDate), "numeric"),
+      "Data e Mbarimit": fmtDate(new Date(r.endDate), "numeric"),
       "Ditë Pune": r.workingDays,
+      "Gjysmë Dite": r.dayPart === "MORNING" ? "Paradite" : r.dayPart === "AFTERNOON" ? "Pasdite" : "",
       "Arsyeja": r.reason ?? "",
-      "Data e Aprovimit": r.reviewedAt ? new Date(r.reviewedAt).toLocaleDateString("sq-AL") : "",
+      "Data e Aprovimit": r.reviewedAt ? fmtDate(new Date(r.reviewedAt), "numeric") : "",
       "Aprovuar nga": r.reviewedBy?.fullName ?? "",
     }));
     downloadExcel(rows, `DLR-Kerkesat-e-Aprovuara-${today}`);
@@ -588,10 +590,10 @@ export default function LeaveAdminPage() {
                           </span>
                         </div>
                         <div className="text-[12px] text-gray-600 mt-1">
-                          {new Date(r.startDate).toLocaleDateString("sq-AL")}
+                          {fmtDate(new Date(r.startDate), "short")}
                           {" — "}
-                          {new Date(r.endDate).toLocaleDateString("sq-AL")}
-                          <span className="text-gray-400"> · {r.workingDays} ditë pune</span>
+                          {fmtDate(new Date(r.endDate), "short")}
+                          <span className="text-gray-400"> · {r.dayPart ? `0.5 ditë · ${r.dayPart === "MORNING" ? "paradite" : "pasdite"}` : `${r.workingDays} ditë pune`}</span>
                         </div>
                         {r.user.office && (
                           <div className="text-[11px] text-gray-400 mt-0.5">{r.user.office.name}</div>
@@ -644,8 +646,8 @@ export default function LeaveAdminPage() {
                             </span>
                           </div>
                           <div className="text-[12px] text-gray-500 mt-0.5">
-                            {new Date(r.startDate).toLocaleDateString("sq-AL")} — {new Date(r.endDate).toLocaleDateString("sq-AL")}
-                            <span className="text-gray-400"> · {r.workingDays} ditë pune</span>
+                            {fmtDate(new Date(r.startDate), "short")} — {fmtDate(new Date(r.endDate), "short")}
+                            <span className="text-gray-400"> · {r.dayPart ? `0.5 ditë · ${r.dayPart === "MORNING" ? "paradite" : "pasdite"}` : `${r.workingDays} ditë pune`}</span>
                           </div>
                         </div>
                         <button
@@ -684,8 +686,8 @@ export default function LeaveAdminPage() {
                             </span>
                           </div>
                           <div className="text-[12px] text-gray-500 mt-0.5">
-                            {new Date(r.startDate).toLocaleDateString("sq-AL")} — {new Date(r.endDate).toLocaleDateString("sq-AL")}
-                            <span className="text-gray-400"> · {r.workingDays} ditë pune</span>
+                            {fmtDate(new Date(r.startDate), "short")} — {fmtDate(new Date(r.endDate), "short")}
+                            <span className="text-gray-400"> · {r.dayPart ? `0.5 ditë · ${r.dayPart === "MORNING" ? "paradite" : "pasdite"}` : `${r.workingDays} ditë pune`}</span>
                           </div>
                           {r.reviewNote && (
                             <div className="text-[11px] text-gray-400 mt-0.5 italic">↳ {r.reviewNote}</div>

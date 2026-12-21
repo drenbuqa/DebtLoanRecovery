@@ -1,5 +1,6 @@
 "use client";
 
+import { MONTHS_FULL as MONTHS, fmtDate } from "@/lib/date";
 import React, { useState } from "react";
 import useSWR from "swr";
 import { useRouter } from "next/navigation";
@@ -16,7 +17,6 @@ import {
   Scale, FileSpreadsheet, Download, Clock,
 } from "lucide-react";
 
-const MONTHS = ["Janar","Shkurt","Mars","Prill","Maj","Qershor","Korrik","Gusht","Shtator","Tetor","Nëntor","Dhjetor"];
 
 function triggerBlobDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -279,7 +279,7 @@ function OfficerDashboard({ user }: { user: any }) {
     <div className="flex flex-col">
       <Topbar
         title="Ballina Ime"
-        subtitle={`${greeting}, ${firstName} · ${MONTHS[mo]} ${now.getDate()}, ${yr}`}
+        subtitle={`${greeting}, ${firstName} · ${fmtDate(now, "long")}`}
         help={[
           { title: "Çfarë shfaq ballina juaj?", body: "Pamja e përditshme e punës suaj: klientët me veprime të planifikuara sot, premtimet e vonuara, premtimet afër skadencës dhe statistikat tuaja të muajit. Klikoni çdo rresht për të hapur klientin direkt." },
           { title: "Klientë me veprim sot", body: "Klientët që kanë datën e ndjekjes ose takimit sot. Duhet t'i kontaktoni ose vizitoni gjatë ditës. Klikoni mbi ta për të parë detajet dhe regjistruar aktivitetin pas kontaktit." },
@@ -315,7 +315,7 @@ function OfficerDashboard({ user }: { user: any }) {
               <EmptyRow message="Nuk ka premtime me vonesë" />
             ) : overdueCases.map((c: any) => {
               const p = c.latestPromise;
-              const due = p?.promiseDate ? new Date(p.promiseDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "short" }) : null;
+              const due = p?.promiseDate ? fmtDate(new Date(p.promiseDate), "dayMonth") : null;
               return (
                 <CaseRow key={c.id} c={c}
                   note={due ? `Premtim ${due}` : undefined}
@@ -330,7 +330,7 @@ function OfficerDashboard({ user }: { user: any }) {
               <EmptyRow message="Nuk ka premtime të thyera" />
             ) : brokenCases.map((c: any) => {
               const p = c.latestPromise;
-              const due = p?.promiseDate ? new Date(p.promiseDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "short" }) : null;
+              const due = p?.promiseDate ? fmtDate(new Date(p.promiseDate), "dayMonth") : null;
               return (
                 <CaseRow key={c.id} c={c}
                   note={due ? `Premtim ${due}` : undefined}
@@ -345,7 +345,7 @@ function OfficerDashboard({ user }: { user: any }) {
               <EmptyRow message="Nuk ka premtime afër skadencës" />
             ) : soonCases.map((c: any) => {
               const p = c.latestPromise;
-              const due = p?.promiseDate ? new Date(p.promiseDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "short" }) : null;
+              const due = p?.promiseDate ? fmtDate(new Date(p.promiseDate), "dayMonth") : null;
               return (
                 <CaseRow key={c.id} c={c}
                   note={due ? `${due}${p?.promisedAmount ? ` · ${fmtShort(p.promisedAmount)}` : ""}` : undefined}
@@ -543,7 +543,7 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
             ) : overdueCases.map((c: any) => {
               const p = c.latestPromise;
               const due = p?.promiseDate
-                ? new Date(p.promiseDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "short" })
+                ? fmtDate(new Date(p.promiseDate), "dayMonth")
                 : null;
               return (
                 <CaseRow key={c.id} c={c}
@@ -566,7 +566,7 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
                   <Tr key={p.id} onClick={() => router.push(`/cases/${p.case?.id}`)}>
                     <Td><span className="font-medium text-gray-900">{p.case?.loan?.borrower?.fullName ?? "—"}</span></Td>
                     <Td><span className="font-semibold text-gray-900 tabular">{formatCurrency(Number(p.amount))}</span></Td>
-                    <Td><span className="tabular text-gray-500">{new Date(p.paymentDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "short" })}</span></Td>
+                    <Td><span className="tabular text-gray-500">{fmtDate(new Date(p.paymentDate), "dayMonth")}</span></Td>
                     <Td><span className="text-gray-500">{p.officer?.fullName ?? "—"}</span></Td>
                   </Tr>
                 ))}

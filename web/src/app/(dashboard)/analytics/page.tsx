@@ -1,5 +1,6 @@
 "use client";
 
+import { MONTHS_FULL as MONTHS, MONTHS_SHORT, fmtDate } from "@/lib/date";
 import React, { useState, useMemo } from "react";
 import useSWR from "swr";
 import Topbar from "@/components/layout/Topbar";
@@ -14,8 +15,6 @@ import { MonthlyBarChart, OutcomeDonut, OverdueMonitor, PaymentHistoryChart } fr
 
 type CustomRange = { from: string; to: string };
 
-const MONTHS = ["Janar","Shkurt","Mars","Prill","Maj","Qershor","Korrik","Gusht","Shtator","Tetor","Nëntor","Dhjetor"];
-const MONTHS_SHORT = ["Jan","Shk","Mar","Pri","Maj","Qer","Kor","Gus","Sht","Tet","Nën","Dhj"];
 
 function fmtShort(v: number) {
   if (v >= 1_000_000) return `€${(v / 1_000_000).toFixed(2)}M`;
@@ -99,7 +98,7 @@ function InstitutionChart({ data, totalOutstanding, loading }: {
   return (
     <ChartCard
       title="Borxhi sipas Institucionit"
-      subtitle={`Ekspozimi i portofolit · ${new Date().toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })}`}
+      subtitle={`Ekspozimi i portofolit · ${fmtDate(new Date(), "short")}`}
       kpiValue={loading ? "—" : fmtShort(totalOutstanding)}
       kpiLabel="total"
     >
@@ -402,9 +401,9 @@ function AnalyticsPageInner() {
   const institutionData: { institutionId: string; name: string; shortName: string; outstanding: number }[] = stats?.outstandingByInstitution ?? [];
   const officeData: { id: string; name: string; activeCases: number; collectionsThisMonth: number }[] = stats?.officeComparison ?? [];
   const currentRate = stats?.totalOutstanding ? ((stats.collectionsThisMonth ?? 0) / stats.totalOutstanding) * 100 : 0;
-  const todayLabel = new Date().toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" });
+  const todayLabel = fmtDate(new Date(), "short");
   const periodHint = queryFrom && dateTo
-    ? `${new Date(queryFrom).toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })} – ${new Date(dateTo).toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })}`
+    ? `${fmtDate(new Date(queryFrom), "short")} – ${fmtDate(new Date(dateTo), "short")}`
     : "Periudha e zgjedhur";
 
   const filters = (

@@ -727,6 +727,11 @@ enum LeaveType {
   UNPAID
 }
 
+enum LeaveDayPart {
+  MORNING
+  AFTERNOON
+}
+
 enum LeaveStatus {
   PENDING
   APPROVED
@@ -762,6 +767,7 @@ model LeaveRequest {
   startDate    DateTime    @map("start_date") @db.Date
   endDate      DateTime    @map("end_date") @db.Date
   workingDays  Float       @map("working_days")
+  dayPart      LeaveDayPart? @map("day_part") // set only for a half-day request (workingDays = 0.5)
   status       LeaveStatus @default(PENDING)
   reason       String?     @db.Text
   reviewedById String?     @map("reviewed_by_id") @db.Uuid

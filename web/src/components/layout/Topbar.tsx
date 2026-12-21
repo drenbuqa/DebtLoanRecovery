@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDate } from "@/lib/date";
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Search, Bell, HelpCircle, X, FolderOpen, AlertCircle, CheckSquare, Scale, ChevronRight, CalendarDays } from "lucide-react";
@@ -377,7 +378,7 @@ function NotificationsPanel() {
                       </div>
                       {n.body && <div className="text-[11px] text-gray-400 mt-0.5 truncate">{n.body}</div>}
                       <div className="text-[10px] text-gray-300 mt-0.5">
-                        {new Date(n.createdAt).toLocaleDateString("sq-AL")}
+                        {fmtDate(new Date(n.createdAt), "short")}
                       </div>
                     </div>
                     {unread && <NotifDot />}

@@ -473,7 +473,7 @@ export const reports = {
 export const leave = {
   myBalance: () => req<any>('/leave/my-balance'),
   myRequests: () => req<any[]>('/leave/my-requests'),
-  createRequest: (body: { leaveType: string; startDate: string; endDate: string; reason?: string }) =>
+  createRequest: (body: { leaveType: string; startDate: string; endDate: string; reason?: string; halfDay?: boolean; dayPart?: 'MORNING' | 'AFTERNOON' }) =>
     req<any>('/leave/request', { method: 'POST', body: JSON.stringify(body) }),
   cancelRequest: (id: string) => req<any>(`/leave/request/${id}/cancel`, { method: 'PATCH' }),
 

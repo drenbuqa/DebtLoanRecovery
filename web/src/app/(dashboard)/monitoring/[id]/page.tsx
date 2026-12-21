@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDate, fmtTime, fmtWeekdayDate } from "@/lib/date";
 import { useState } from "react";
 import { useRefreshing } from "@/lib/useRefreshing";
 import useSWR from "swr";
@@ -61,13 +62,6 @@ const OUTCOME_META: Record<string, { label: string; color: string; bg: string }>
 function initials(name: string) {
   return name.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase();
 }
-function fmtDate(d: string | Date | null | undefined): string {
-  if (!d) return "—";
-  return new Date(d).toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" });
-}
-function fmtTime(d: string | Date): string {
-  return new Date(d).toLocaleTimeString("sq-AL", { hour: "2-digit", minute: "2-digit" });
-}
 function fmtDayHeader(d: string | Date): string {
   const date = new Date(d);
   const today = new Date(); today.setHours(0,0,0,0);
@@ -75,7 +69,7 @@ function fmtDayHeader(d: string | Date): string {
   date.setHours(0,0,0,0);
   if (date.getTime() === today.getTime()) return "Sot";
   if (date.getTime() === yesterday.getTime()) return "Dje";
-  return date.toLocaleDateString("sq-AL", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
+  return fmtWeekdayDate(date);
 }
 function isSameDay(a: Date, b: Date) {
   return a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
@@ -223,7 +217,7 @@ function CaseTable({ rows, emptyIcon: EmptyIcon, emptyMsg, getPromise }: {
                   {latestPromise ? (
                     <div>
                       <div className="text-[11px] font-medium text-gray-700">
-                        {new Date(latestPromise.promiseDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "short", year: "numeric" })}
+                        {fmtDate(new Date(latestPromise.promiseDate), "short")}
                       </div>
                       <div className="text-[10px] text-gray-400">{formatCurrency(Number(latestPromise.promisedAmount ?? 0))}</div>
                       {promiseDaysOverdue > 0 && (
@@ -238,7 +232,7 @@ function CaseTable({ rows, emptyIcon: EmptyIcon, emptyMsg, getPromise }: {
                   {c.nextActionDate ? (
                     <div>
                       <div className={`text-[11px] font-medium ${nextOverdue ? "text-red-500" : "text-gray-700"}`}>
-                        {fmtDate(c.nextActionDate)}
+                        {c.nextActionDate ? fmtDate(c.nextActionDate) : "—"}
                       </div>
                       {c.nextActionNote && (
                         <div className="text-[10px] text-gray-400 truncate max-w-[140px]">{c.nextActionNote}</div>
@@ -322,7 +316,7 @@ function ActivitiesTab({ activities }: { activities: any[] }) {
               const isToday = a.occurredAt ? isSameDay(new Date(a.occurredAt), new Date()) : false;
               const time = a.occurredAt ? (isToday ? fmtTime(a.occurredAt) : fmtDate(a.occurredAt)) : null;
               const nextAction = a.nextActionDate
-                ? new Date(a.nextActionDate).toLocaleDateString("sq-AL", { day: "2-digit", month: "short" })
+                ? fmtDate(new Date(a.nextActionDate), "dayMonth")
                 : null;
               return (
                 <div key={a.id}
