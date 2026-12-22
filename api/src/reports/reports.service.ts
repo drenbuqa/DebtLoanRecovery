@@ -218,7 +218,7 @@ export class ReportsService {
   // ─── CSV Exports ─────────────────────────────────────────────────────────────
 
   async paymentsCsv(query: { dateFrom?: string; dateTo?: string; officeId?: string; officerId?: string }, res: Response) {
-    const where: any = {};
+    const where: any = { voidedAt: null }; // deleted payments are not money received
     if (query.dateFrom || query.dateTo) {
       where.paymentDate = {
         ...(query.dateFrom && { gte: new Date(query.dateFrom) }),

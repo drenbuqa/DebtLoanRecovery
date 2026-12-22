@@ -3,6 +3,7 @@ import { AgreementStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { refreshCasePromiseState } from '../promises/promise-logic';
 import { findCaseIdsBySearch } from '../common/case-search';
+import { changeBalance } from '../payments/balance';
 
 const AGR_SELECT = {
   id: true, agreementReference: true, status: true, totalAmount: true,
@@ -217,7 +218,7 @@ export class AgreementsService {
         SELECT COUNT(*)::bigint AS count FROM payments WHERE EXTRACT(YEAR FROM payment_date) = ${year}
       `;
       const ref = `PAY-${year}-${String(Number(count) + 1).padStart(5, '0')}`;
-      await tx.payment.create({
+      const payment = await tx.payment.create({
         data: {
           caseId,
           officerId: officerId ?? (await tx.case.findUnique({ where: { id: caseId }, select: { assignedOfficerId: true } }))?.assignedOfficerId ?? '',
@@ -243,23 +244,9 @@ export class AgreementsService {
         });
       }
 
-      // Update loan outstanding balance
-      const loan = await tx.loan.findFirst({
-        where: { case: { id: caseId } },
-        select: { id: true, currentOutstandingBalance: true },
-      });
-      if (loan) {
-        const newBalance = Math.max(0, Number(loan.currentOutstandingBalance) - paid);
-        await tx.loan.update({
-          where: { id: loan.id },
-          data: { currentOutstandingBalance: newBalance, lastPaymentDate: today },
-        });
-        if (officerId) {
-          await tx.loanBalanceHistory.create({
-            data: { loanId: loan.id, balanceDate: today, outstandingBalance: newBalance, source: 'PAYMENT', recordedById: officerId },
-          });
-        }
-      }
+      // Lower the debt and remember by how much
+      const applied = -(await changeBalance(tx, caseId, -Number(paid), payOfficerId, 'PAYMENT', today));
+      await tx.payment.update({ where: { id: payment.id }, data: { balanceApplied: applied } });
 
       // The installment payment counts towards the case's promise like any other payment
       await refreshCasePromiseState(tx, caseId);

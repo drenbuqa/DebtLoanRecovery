@@ -74,7 +74,8 @@ Separate from promises. `case.nextActionDate` / `nextActionNote` (recomputed by 
 - Only ADMIN/MANAGER can edit notes/channel/date of an activity; only ADMIN can delete (with reason).
 
 ## 6. Payments ✅
-Registering: creates the payment, a `PAYMENT_RECEIVED` activity, lowers the loan balance (never below 0), sets `lastPaymentDate`, writes balance history, completes an active agreement if total paid ≥ agreement total (remaining installments → WAIVED), fulfils the due promise (§3.5), optionally creates the next promise. Void restores the balance.
+Registering: creates the payment, a `PAYMENT_RECEIVED` activity, lowers the loan balance (never below 0), sets `lastPaymentDate`, writes balance history, completes an active agreement if total paid ≥ agreement total (remaining installments → WAIVED), fulfils the due promise (§3.5), optionally creates the next promise. Void restores the balance. 
+**Every payment lowers the debt** — hand-entered, installment and imported (`api/src/payments/balance.ts`). Each payment stores how much it really took off (`balance_applied`; less than the amount if the debt was smaller), and deleting, editing or undoing it gives back exactly that. Payments imported before 2026-12-22 have no record and never lowered the debt, so deleting them changes nothing.
 
 ## 7. Agreements ✅
 Created with total, number of installments, start date → equal monthly installments. Paying an installment (full or partial ≤ amount) creates a payment + activity and lowers the balance. Nightly job (01:30) marks past-due PENDING installments OVERDUE; at 01:40 officers/managers/admins are notified of newly broken agreements. Agreement becomes BROKEN when an installment is overdue, COMPLETED when all are paid/waived.
@@ -105,8 +106,20 @@ Definitions: **collected by an officer** = non-voided payments on that officer's
 - **Payment history** groups clients by when their last payment *before this month* was: first-ever payment (this month), within 3 months, 3–6, 6–12, more than 12 months — and shows how many of each group paid this month.
 - Endpoints: `GET /performance/monthly-series`, `team-month`, `overdue-monitor`, `payment-history`.
 
-## 10. Import ✅ (admin only)
-Portfolio import adds/updates cases; cases missing from the file are left alone. Activities import, payments import, and bulk-update imports exist. Imports can be rolled back within 48 h if nothing was manually added to the affected cases. The `currency` column is still accepted but ignored (EUR only).
+## 10. Import ✅ (admin only — enforced by the server)
+Every upload is **checked first** (rows that will be saved, rows with problems and why, totals) and saved only after confirmation. Code: `api/src/import/` (`parse.ts` reads files and values).
+
+**Reading files** — Excel or CSV (`,` or `;`, UTF-8 or Windows encoding), max 20 MB / 50,000 rows. Nothing is guessed: dates are Excel date cells, `YYYY-MM-DD` or `DD.MM.YYYY` (**day first**, impossible dates rejected, time of day ignored); amounts `1234.50`, `1.234,50`, `1,234.50`, `4,500`; anything else is an error for that row. Unknown officer, office, institution or status is an error (never silently replaced or created).
+
+**Safety** — one import at a time; payments, activities and bulk changes are saved all-or-nothing; client imports save each client completely or not at all; an import cut off by a server restart is marked failed. Uploading the same file again never creates duplicates.
+
+- **Clients**: adds new loans only; loans that already exist are skipped and **not updated**. A personal ID belonging to someone with a different name is an error (nobody is renamed).
+- **Activities**: a row with the same client, type, day and notes as an existing activity is rejected. A promise needs a date and an amount. Future activity dates are rejected.
+- **Payments**: a row with the same client, amount and date as a non-deleted payment (in the system or earlier in the file) is rejected; a real second payment like that is entered by hand. Future dates rejected. Imported payments lower the debt and set the last payment date; the check screen shows each client's debt before → after.
+- **Partial changes**: column A = case reference (payment reference for the two payment types). Officer, office and status changes are written to case history; a status change needs the status in column B. *Ndrysho Pagesa*: new amount/date/note (0 not allowed); the debt moves with the new amount (except old imports, see §6). *Fshi Pagesa*: column A only, other columns ignored.
+- **Undo** (*Anulo*): clients and activities within 48 h; **payment imports at any time** (all payments of that upload are voided). A client with any payment, activity, promise, agreement, document or legal entry is never deleted. Partial changes have no undo.
+
+The `currency` column is accepted but ignored (EUR only).
 
 ## 11. Other areas
 - ❓ **Leave/HR**: annual leave accrues 1.5 days on the 1st of each month; balance above 9 days is cut on 1 June; Kosovo public holidays are excluded from working days; admin approves/rejects. Leave does not affect performance stats. (Accrual and cap read from code; the approval workflow not re-verified.)

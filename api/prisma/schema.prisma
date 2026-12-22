@@ -349,6 +349,8 @@ model Payment {
   paymentReference  String        @unique @map("payment_reference") @db.VarChar(50)
   amount            Decimal       @db.Decimal(18, 2)
   paymentDate       DateTime      @map("payment_date") @db.Date
+  // How much this payment took off the debt (see payments/balance.ts)
+  balanceApplied    Decimal?      @map("balance_applied") @db.Decimal(18, 2)
   notes             String?       @db.VarChar(500)
   // Void — payments are never deleted, only voided with a reason and who did it
   voidedAt          DateTime?     @map("voided_at") @db.Timestamptz(6)

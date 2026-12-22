@@ -332,51 +332,54 @@ export const monitoring = {
 };
 
 // Import
+export interface ImportOutcome {
+  preview: boolean;
+  total: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+  errors: { row: number; ref: string; error: string }[];
+  changes: string[];
+  amount?: number;
+}
+
 async function importFetch(path: string, form: FormData) {
-  const res = await fetch(`${API_BASE}${path}`, { method: 'POST', credentials: 'include', body: form });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { method: 'POST', credentials: 'include', body: form });
+  } catch {
+    throw new Error('Lidhja u ndërpre. Importi mund të ketë vazhduar — shikoni Historikun. Ngarkimi përsëri i të njëjtit dokument është i sigurt.');
+  }
   const text = await res.text();
   if (!res.ok) {
-    let msg = text;
-    try { msg = JSON.parse(text)?.message ?? text; } catch {}
-    throw new Error(msg);
+    let msg = '';
+    try { msg = JSON.parse(text)?.message ?? ''; } catch {}
+    if (res.status === 413) msg = 'Dokumenti është shumë i madh (maks. 20 MB).';
+    if (res.status === 502 || res.status === 504) msg = 'Serveri nuk u përgjigj me kohë. Importi mund të ketë vazhduar — shikoni Historikun para se të provoni përsëri.';
+    throw new Error(msg || `Ndodhi një gabim (${res.status}).`);
   }
   return JSON.parse(text);
 }
+
+const importForm = (file: File, preview: boolean, extra: Record<string, string> = {}) => {
+  const form = new FormData();
+  form.append('file', file);
+  for (const [k, v] of Object.entries(extra)) form.append(k, v);
+  if (preview) form.append('preview', 'true');
+  return form;
+};
 
 export const importApi = {
   templateUrl: () => `${API_BASE}/import/template`,
   referenceData: () => req<{ officers: any[]; institutions: any[]; cities: any[]; offices: any[] }>('/import/reference-data'),
   jobs: (type?: string) => req<any[]>('/import/jobs' + (type ? `?type=${type}` : '')),
-  preview: async (file: File) => {
-    const form = new FormData();
-    form.append('file', file);
-    return importFetch('/import/preview', form);
-  },
-  upload: async (file: File, mapping?: Record<string, string>, institution?: string) => {
-    const form = new FormData();
-    form.append('file', file);
-    if (mapping) form.append('mapping', JSON.stringify(mapping));
-    if (institution) form.append('institution', institution);
-    return importFetch('/import/loans', form);
-  },
-  bulkUpdate: async (file: File, type: string) => {
-    const form = new FormData();
-    form.append('file', file);
-    form.append('type', type);
-    return importFetch('/import/bulk-update', form);
-  },
+  /** Without preview the client import runs in the background and returns a job ID */
+  upload: (file: File, preview: boolean): Promise<any> => importFetch('/import/loans', importForm(file, preview)),
+  bulkUpdate: (file: File, type: string, preview: boolean): Promise<ImportOutcome> => importFetch('/import/bulk-update', importForm(file, preview, { type })),
   templateActivitiesUrl: () => `${API_BASE}/import/template-activities`,
   templatePaymentsUrl: () => `${API_BASE}/import/template-payments`,
-  importActivities: async (file: File) => {
-    const form = new FormData();
-    form.append('file', file);
-    return importFetch('/import/activities', form);
-  },
-  importPayments: async (file: File) => {
-    const form = new FormData();
-    form.append('file', file);
-    return importFetch('/import/payments-bulk', form);
-  },
+  importActivities: (file: File, preview: boolean): Promise<ImportOutcome> => importFetch('/import/activities', importForm(file, preview)),
+  importPayments: (file: File, preview: boolean): Promise<ImportOutcome> => importFetch('/import/payments-bulk', importForm(file, preview)),
   rollbackCheck: (jobId: string) => req<{ canRollback: boolean; reason: string | null; caseCount?: number; cases?: string[]; blockers?: string[] }>(`/import/jobs/${jobId}/rollback-check`),
   rollback: async (jobId: string) => {
     const token = typeof window !== 'undefined' ? document.cookie.match(/token=([^;]+)/)?.[1] : undefined;

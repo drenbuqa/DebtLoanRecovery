@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service';
 import { findCaseIdsBySearch } from '../common/case-search';
 import { refreshCasePromiseState } from '../promises/promise-logic';
+import { appliedOf, changeBalance } from './balance';
 
 const PAYMENT_SELECT = {
   id: true,
@@ -132,20 +133,9 @@ export class PaymentsService {
         },
       });
 
-      // Reconcile outstanding balance from all payments — prevents drift from decrement/increment
-      const loan = await tx.loan.findFirst({
-        where: { case: { id: dto.caseId } },
-        select: { id: true, currentOutstandingBalance: true },
-      });
-      if (loan) {
-        // Subtract from current outstanding — correct for imported portfolios
-        // where pre-import payment history is not in the system
-        const newBalance = Math.max(0, Number(loan.currentOutstandingBalance) - Number(dto.amount));
-        await tx.loan.update({ where: { id: loan.id }, data: { currentOutstandingBalance: newBalance, lastPaymentDate: new Date(dto.paymentDate) } });
-        await tx.loanBalanceHistory.create({
-          data: { loanId: loan.id, balanceDate: new Date(), outstandingBalance: newBalance, source: 'PAYMENT', recordedById: dto.officerId },
-        });
-      }
+      // Lower the debt and remember by how much (less than the amount if the debt was smaller)
+      const applied = -(await changeBalance(tx, dto.caseId, -Number(dto.amount), dto.officerId, 'PAYMENT', new Date(dto.paymentDate)));
+      await tx.payment.update({ where: { id: created.id }, data: { balanceApplied: applied } });
 
       // Auto-complete any active agreement whose total amount is now covered by payments
       const activeAgreements = await tx.agreement.findMany({
@@ -206,34 +196,26 @@ export class PaymentsService {
     if (payment.voidedAt) throw new BadRequestException('Nuk mund të ndryshohet një pagesë e fshirë');
 
     return this.prisma.$transaction(async (tx) => {
-      const oldAmount = Number(payment.amount);
-      const newAmount = dto.amount !== undefined ? Number(dto.amount) : oldAmount;
-      const amountDiff = newAmount - oldAmount;
+      const newAmount = dto.amount !== undefined ? Number(dto.amount) : Number(payment.amount);
+      // A new amount moves the debt: give back what was taken, then take the new amount.
+      // Old imported payments never touched the debt, so they still don't.
+      let balanceApplied: number | undefined;
+      const wasApplied = appliedOf(payment);
+      if (newAmount !== Number(payment.amount) && !(payment.balanceApplied === null && payment.importJobId)) {
+        if (wasApplied !== 0) await changeBalance(tx, payment.caseId, wasApplied, updatedById, 'MANUAL');
+        balanceApplied = -(await changeBalance(tx, payment.caseId, -newAmount, updatedById, 'MANUAL'));
+      }
 
       const updated = await tx.payment.update({
         where: { id },
         data: {
           ...(dto.amount !== undefined && { amount: dto.amount }),
+          ...(balanceApplied !== undefined && { balanceApplied }),
           ...(dto.paymentDate !== undefined && { paymentDate: new Date(dto.paymentDate) }),
           ...(dto.notes !== undefined && { notes: dto.notes }),
         },
         select: PAYMENT_SELECT,
       });
-
-      // Adjust outstanding balance if amount changed
-      if (amountDiff !== 0) {
-        const loan = await tx.loan.findFirst({
-          where: { case: { id: payment.caseId } },
-          select: { id: true, currentOutstandingBalance: true },
-        });
-        if (loan) {
-          const newBalance = Math.max(0, Number(loan.currentOutstandingBalance) - amountDiff);
-          await tx.loan.update({ where: { id: loan.id }, data: { currentOutstandingBalance: newBalance } });
-          await tx.loanBalanceHistory.create({
-            data: { loanId: loan.id, balanceDate: new Date(), outstandingBalance: newBalance, source: 'MANUAL', recordedById: updatedById },
-          });
-        }
-      }
 
       // Amount or date changed: promises paid by this payment may now be fully/partly/not paid
       await refreshCasePromiseState(tx, payment.caseId);
@@ -254,18 +236,9 @@ export class PaymentsService {
         select: { id: true, paymentReference: true, amount: true, voidedAt: true },
       });
 
-      // Restore the outstanding balance
-      const loan = await tx.loan.findFirst({
-        where: { case: { id: payment.caseId } },
-        select: { id: true, currentOutstandingBalance: true },
-      });
-      if (loan) {
-        const restored = Number(loan.currentOutstandingBalance) + Number(payment.amount);
-        await tx.loan.update({ where: { id: loan.id }, data: { currentOutstandingBalance: restored } });
-        await tx.loanBalanceHistory.create({
-          data: { loanId: loan.id, balanceDate: new Date(), outstandingBalance: restored, source: 'VOID', recordedById: voidedById },
-        });
-      }
+      // Give back exactly what this payment took off the debt
+      const applied = appliedOf(payment);
+      if (applied !== 0) await changeBalance(tx, payment.caseId, applied, voidedById, 'VOID');
 
       // A voided payment no longer counts: re-open promises it had paid
       await refreshCasePromiseState(tx, payment.caseId);

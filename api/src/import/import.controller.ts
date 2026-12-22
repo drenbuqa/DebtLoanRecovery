@@ -6,29 +6,27 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import type { Response } from 'express';
-import { ImportService } from './import.service';
+import { BULK_TYPES, BulkType, ImportService } from './import.service';
 import { RolesGuard, RequireRoles } from '../auth/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { scanBuffer } from './clamscan';
 
-const ALLOWED_MIME = new Set([
-  'text/csv', 'application/csv', 'text/plain',
-  'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-]);
-
+// The content is checked when it is read; browsers disagree about MIME types
 const fileInterceptor = () => FileInterceptor('file', {
   storage: memoryStorage(),
-  limits: { fileSize: 50 * 1024 * 1024 },
+  limits: { fileSize: 20 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    if (ALLOWED_MIME.has(file.mimetype)) cb(null, true);
-    else cb(new Error('Vetëm dokumentë CSV ose Excel pranohen'), false);
+    if (/\.(xlsx|xls|csv)$/i.test(file.originalname)) cb(null, true);
+    else cb(new BadRequestException('Vetëm dokumentë CSV ose Excel pranohen'), false);
   },
 });
 
+// Multer reads names as latin1; show ë/ç correctly in the history
+const nameOf = (file: Express.Multer.File) => Buffer.from(file.originalname, 'latin1').toString('utf8');
+
 @Controller('import')
 @UseGuards(RolesGuard)
-@RequireRoles('ADMIN', 'MANAGER')
+@RequireRoles('ADMIN')
 export class ImportController {
   constructor(private svc: ImportService, private prisma: PrismaService) {}
 
@@ -70,30 +68,18 @@ export class ImportController {
     return this.svc.listJobs(limit ? Math.min(parseInt(limit), 100) : 50, type);
   }
 
-  @Post('preview')
-  @UseInterceptors(fileInterceptor())
-  async preview(@UploadedFile() file: Express.Multer.File) {
-    if (!file) throw new BadRequestException('Asnjë dokument nuk u ngarkua');
-    await scanBuffer(file.buffer, file.originalname);
-    return this.svc.previewColumns(file.buffer);
-  }
-
   @Post('bulk-update')
   @UseInterceptors(fileInterceptor())
   async bulkUpdate(
     @UploadedFile() file: Express.Multer.File,
     @Request() req: any,
     @Body('type') type: string,
+    @Body('preview') preview?: string,
   ) {
     if (!file) throw new BadRequestException('Asnjë dokument nuk u ngarkua');
-    const validTypes = ['officer', 'secondary_officer', 'npl', 'institution', 'city', 'category', 'balance', 'phone2', 'office', 'guarantor1', 'guarantor2', 'inactive'];
-    if (!validTypes.includes(type)) throw new BadRequestException('Lloji i pavlefshëm');
+    if (!(BULK_TYPES as readonly string[]).includes(type)) throw new BadRequestException('Lloji i pavlefshëm');
     await scanBuffer(file.buffer, file.originalname);
-    try {
-      return await this.svc.bulkUpdate(file.buffer, type as any, req.user.id, file.originalname);
-    } catch (e: any) {
-      throw new BadRequestException(e.message ?? 'Ndodhi një gabim gjatë procesimit');
-    }
+    return this.svc.bulkUpdate(file.buffer, type as BulkType, req.user.id, nameOf(file), preview === 'true');
   }
 
   @Get('jobs/:id/rollback-check')
@@ -106,7 +92,7 @@ export class ImportController {
   }
 
   @Delete('jobs/:id')
-  async rollback(@Param('id') id: string) {
+  async rollback(@Param('id') id: string, @Request() req: any) {
     let check: any;
     try {
       check = await this.svc.rollbackCheck(id);
@@ -114,7 +100,7 @@ export class ImportController {
       throw new NotFoundException(e.message);
     }
     if (!check.canRollback) throw new ForbiddenException(check.reason);
-    return this.svc.rollback(id);
+    return this.svc.rollback(id, req.user.id);
   }
 
   @Get('template-activities')
@@ -135,36 +121,28 @@ export class ImportController {
 
   @Post('activities')
   @UseInterceptors(fileInterceptor())
-  async importActivities(@UploadedFile() file: Express.Multer.File, @Request() req: any) {
+  async importActivities(@UploadedFile() file: Express.Multer.File, @Request() req: any, @Body('preview') preview?: string) {
     if (!file) throw new BadRequestException('Asnjë dokument nuk u ngarkua');
     await scanBuffer(file.buffer, file.originalname);
-    return this.svc.importActivities(file.buffer, req.user.id, file.originalname);
+    return this.svc.importActivities(file.buffer, req.user.id, nameOf(file), preview === 'true');
   }
 
   @Post('payments-bulk')
   @UseInterceptors(fileInterceptor())
-  async importPayments(@UploadedFile() file: Express.Multer.File, @Request() req: any) {
+  async importPayments(@UploadedFile() file: Express.Multer.File, @Request() req: any, @Body('preview') preview?: string) {
     if (!file) throw new BadRequestException('Asnjë dokument nuk u ngarkua');
     await scanBuffer(file.buffer, file.originalname);
-    return this.svc.importPayments(file.buffer, req.user.id, file.originalname);
+    return this.svc.importPayments(file.buffer, req.user.id, nameOf(file), preview === 'true');
   }
 
   @Post('loans')
   @UseInterceptors(fileInterceptor())
-  async importLoans(
-    @UploadedFile() file: Express.Multer.File,
-    @Request() req: any,
-    @Body('mapping') mappingRaw?: string,
-    @Body('institution') institution?: string,
-  ) {
+  async importLoans(@UploadedFile() file: Express.Multer.File, @Request() req: any, @Body('preview') preview?: string) {
     if (!file) throw new BadRequestException('Asnjë dokument nuk u ngarkua');
     await scanBuffer(file.buffer, file.originalname);
-    let mapping: Record<string, string> | undefined;
-    if (mappingRaw) {
-      try { mapping = JSON.parse(mappingRaw); } catch { throw new BadRequestException('Mapping i pavlefshëm'); }
-    }
-    // Start processing in background and return job ID immediately to avoid proxy timeouts
-    const jobId = await this.svc.startImportJob(file.buffer, file.originalname, req.user.id, req.user.username, mapping, institution);
+    if (preview === 'true') return this.svc.previewPortfolio(file.buffer);
+    // Saving runs in the background and returns a job ID, to avoid proxy timeouts
+    const jobId = await this.svc.startImportJob(file.buffer, nameOf(file), req.user.id, req.user.username);
     return { jobId, status: 'PROCESSING' };
   }
 }

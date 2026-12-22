@@ -3,7 +3,7 @@
 import { fmtDateTime } from "@/lib/date";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Topbar from "@/components/layout/Topbar";
-import { importApi } from "@/lib/api";
+import { importApi, type ImportOutcome } from "@/lib/api";
 import {
   Upload, Download, CheckCircle, XCircle, AlertTriangle,
   FileSpreadsheet, Clock, RotateCcw, ChevronDown, ChevronUp,
@@ -101,117 +101,6 @@ function FieldGuide({ fields, color = "gray" }: { fields: FieldDef[]; color?: "b
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-// ── Upload zone ────────────────────────────────────────────────────────────────
-
-function UploadZone({ onFile }: { onFile: (f: File) => void }) {
-  const [drag, setDrag] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const handle = useCallback((f: File | null | undefined) => { if (f) onFile(f); }, [onFile]);
-
-  return (
-    <div
-      onClick={() => inputRef.current?.click()}
-      onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
-      onDragLeave={() => setDrag(false)}
-      onDrop={(e) => { e.preventDefault(); setDrag(false); handle(e.dataTransfer.files[0]); }}
-      className={`flex flex-col items-center justify-center gap-3 border-2 border-dashed rounded-xl px-6 py-10 cursor-pointer transition-all select-none flex-1
-        ${drag ? "border-brand-400 bg-brand-50" : "border-gray-200 bg-gray-50 hover:border-brand-300 hover:bg-brand-50/50"}`}
-    >
-      <input ref={inputRef} type="file" accept=".csv,.xls,.xlsx" className="hidden"
-        onChange={(e) => handle(e.target.files?.[0])} />
-      <div className={`w-11 h-11 rounded-xl flex items-center justify-center transition-colors ${drag ? "bg-brand-100" : "bg-white border border-gray-200"}`}>
-        <Upload size={18} className={drag ? "text-brand-600" : "text-gray-400"} />
-      </div>
-      <div className="text-center">
-        <p className="text-[13px] font-semibold text-gray-700">Tërhiq skedarin këtu ose kliko për ta zgjedhur</p>
-        <p className="text-[12px] text-gray-400 mt-0.5">Excel ose CSV · maks. 50 MB</p>
-      </div>
-    </div>
-  );
-}
-
-// ── Result panel ───────────────────────────────────────────────────────────────
-
-function ResultPanel({ result, onReset, successLabel = "klient" }: { result: any; onReset: () => void; successLabel?: string }) {
-  const [showErrors, setShowErrors] = useState(false);
-  const hasErrors = result.errors?.length > 0;
-  const allFailed = result.succeeded === 0 && result.failed > 0;
-
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {[
-          { label: "Gjithsej",    val: result.total,     color: "text-gray-900",    bg: "bg-white" },
-          { label: "Importuar",   val: result.succeeded, color: "text-emerald-700", bg: "bg-emerald-50" },
-          { label: "Anashkaluar", val: result.skipped,   color: "text-amber-700",   bg: "bg-amber-50" },
-          { label: "Gabime",      val: result.failed,    color: "text-red-700",     bg: "bg-red-50" },
-        ].map(({ label, val, color, bg }) => (
-          <div key={label} className={`${bg} rounded-xl border border-gray-200 px-4 py-3`}
-            style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-1">{label}</div>
-            <div className={`text-[24px] font-bold tabular ${color}`}>{fmt(val ?? 0)}</div>
-          </div>
-        ))}
-      </div>
-
-      {allFailed ? (
-        <div className="flex items-start gap-3 p-4 bg-red-50 border border-red-200 rounded-xl">
-          <XCircle size={15} className="text-red-500 shrink-0 mt-0.5" />
-          <div>
-            <p className="text-[13px] font-semibold text-red-800">Importi dështoi</p>
-            <p className="text-[12px] text-red-600 mt-0.5">Të gjitha rreshtat kishin gabime. Kontrolloni se po përdorni modelin e saktë.</p>
-          </div>
-        </div>
-      ) : (
-        <div className="flex items-start gap-3 p-4 bg-emerald-50 border border-emerald-200 rounded-xl">
-          <CheckCircle size={15} className="text-emerald-500 shrink-0 mt-0.5" />
-          <div>
-            <p className="text-[13px] font-semibold text-emerald-800">
-              {fmt(result.succeeded)} {successLabel}{result.succeeded !== 1 ? "ë" : ""} u shtuan me sukses
-            </p>
-            {(result.skipped ?? 0) > 0 && (
-              <p className="text-[12px] text-emerald-600 mt-0.5">{fmt(result.skipped)} anashkaluar — ekzistonin tashmë.</p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {hasErrors && (
-        <div className="border border-red-200 rounded-xl overflow-hidden">
-          <button onClick={() => setShowErrors(v => !v)}
-            className="w-full flex items-center justify-between px-4 py-3 bg-red-50 hover:bg-red-100 transition-colors text-left">
-            <div className="flex items-center gap-2">
-              <XCircle size={14} className="text-red-500" />
-              <span className="text-[13px] font-semibold text-red-800">{fmt(result.errors.length)} rresht me gabime</span>
-            </div>
-            {showErrors ? <ChevronUp size={14} className="text-red-400" /> : <ChevronDown size={14} className="text-red-400" />}
-          </button>
-          {showErrors && (
-            <div className="divide-y divide-red-100 max-h-72 overflow-y-auto">
-              {result.errors.map((e: any, i: number) => (
-                <div key={i} className="px-4 py-2.5 bg-white">
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <span className="text-[11px] font-mono bg-red-50 text-red-600 px-1.5 py-0.5 rounded">Rreshti {e.row ?? e.rowNumber}</span>
-                    {(e.ref || e.loan_number) && !String(e.ref ?? e.loan_number).startsWith("row-") && (
-                      <span className="text-[11px] text-gray-400 font-mono">{e.ref ?? e.loan_number}</span>
-                    )}
-                  </div>
-                  <p className="text-[12px] text-gray-700">{e.error ?? e.errorMessage}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      <button onClick={onReset}
-        className="flex items-center gap-2 px-4 py-2.5 bg-brand-600 text-white rounded-lg text-[13px] font-medium hover:bg-brand-700 transition-colors">
-        <RotateCcw size={13} /> Import tjetër
-      </button>
     </div>
   );
 }
@@ -428,7 +317,7 @@ function HistoryRow({ job, onRollback, showType }: { job: any; onRollback: () =>
   const allSkipped = job.status === "COMPLETED" && (job.successfulRows ?? 0) === 0 && skippedRows > 0 && (job.failedRows ?? 0) === 0;
   const allFailed  = job.status === "COMPLETED" && (job.successfulRows ?? 0) === 0 && (job.failedRows ?? 0) > 0;
   const rollbackableTypes = ["PORTFOLIO", "ACTIVITIES", "PAYMENTS"];
-  const canShowRollback = job.status === "COMPLETED" && (job.successfulRows ?? 0) > 0 && rollbackableTypes.includes(job.importType);
+  const canShowRollback = ((job.status === "COMPLETED" && (job.successfulRows ?? 0) > 0) || job.status === "FAILED") && rollbackableTypes.includes(job.importType);
   const canExpand = hasErrors || allSkipped || allFailed;
 
   return (
@@ -641,58 +530,78 @@ function ReferenceCodes({ data }: { data: { officers: any[]; institutions: any[]
 // ── Small upload card ──────────────────────────────────────────────────────────
 
 function UploadCard({
-  onUpload, onDone, successLabel,
+  onUpload, onDone, verb = "Importo", noun,
 }: {
-  onUpload: (file: File) => Promise<{ total: number; succeeded: number; failed: number; errors: { row: number; ref: string; error: string }[] }>;
+  onUpload: (file: File, preview: boolean) => Promise<ImportOutcome>;
   onDone?: () => void;
-  successLabel?: string;
+  verb?: "Importo" | "Apliko" | "Fshi";
+  noun: string;
 }) {
   const [file, setFile] = useState<File | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [result, setResult] = useState<{ total: number; succeeded: number; failed: number; errors: { row: number; ref: string; error: string }[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [check, setCheck] = useState<ImportOutcome | null>(null);
+  const [result, setResult] = useState<ImportOutcome | null>(null);
   const [error, setError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  function reset() { setFile(null); setResult(null); setError(""); }
+  function choose(f: File | null) { setFile(f); setCheck(null); setResult(null); setError(""); }
 
-  async function submit() {
+  async function run(preview: boolean) {
     if (!file) return;
-    setUploading(true); setResult(null); setError("");
+    setBusy(true); setError("");
     try {
-      const r = await onUpload(file);
-      setResult(r);
-      setFile(null);
-      onDone?.();
+      const r = await onUpload(file, preview);
+      if (preview) setCheck(r);
+      else { setResult(r); setFile(null); setCheck(null); }
     } catch (e: any) {
       setError(e.message ?? "Ndodhi një gabim.");
-    } finally { setUploading(false); }
+    } finally {
+      setBusy(false);
+      if (!preview) onDone?.();
+    }
   }
+
+  const shown = result ?? check;
+  const amount = shown?.amount === undefined ? "" : `, gjithsej €${shown.amount.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const past = verb === "Importo" ? "u importuan" : verb === "Fshi" ? "u fshinë" : "u ndryshuan";
+  const future = verb === "Importo" ? "Do të importohen" : verb === "Fshi" ? "Do të fshihen" : "Do të ndryshohen";
+
+  const report = shown && (
+    <div className="space-y-2">
+      <div className={`p-3.5 rounded-xl border ${verb === "Fshi" && !result ? "bg-red-50 border-red-200" : shown.failed === 0 ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200"}`}>
+        <p className="text-[13px] font-semibold text-gray-900">
+          {result ? `${result.succeeded} ${noun} ${past}${amount}` : `${future} ${shown.succeeded} ${noun}${amount}`}
+        </p>
+        <p className="text-[12px] text-gray-500 mt-0.5">
+          Rreshta në dokument: {shown.total}
+          {shown.failed > 0 && <span className="text-red-600 font-medium"> · {shown.failed} me gabime</span>}
+          {shown.skipped > 0 && <span className="text-amber-700 font-medium"> · {shown.skipped} anashkalohen</span>}
+        </p>
+        {!result && <p className="text-[12px] font-medium text-gray-700 mt-1">Asgjë nuk është ruajtur ende.</p>}
+      </div>
+      {!result && shown.changes.length > 0 && (
+        <div className="max-h-32 overflow-y-auto border border-gray-200 rounded-xl p-3 space-y-0.5">
+          {shown.changes.map((c, i) => <p key={i} className="text-[11px] text-gray-600">{c}</p>)}
+        </div>
+      )}
+      {shown.errors.length > 0 && (
+        <div className="max-h-40 overflow-y-auto border border-red-100 rounded-xl bg-red-50 p-3 space-y-1">
+          {shown.errors.map((e, i) => (
+            <p key={i} className="text-[11px] text-red-700">
+              <span className="font-mono font-semibold">Rreshti {e.row} ({e.ref}):</span> {e.error}
+            </p>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
   if (result) {
     return (
       <div className="space-y-3">
-        <div className={`flex items-start gap-2.5 p-3.5 rounded-xl border ${result.failed === 0 ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200"}`}>
-          {result.failed === 0
-            ? <CheckCircle size={15} className="text-emerald-500 mt-0.5 shrink-0" />
-            : <AlertTriangle size={15} className="text-amber-500 mt-0.5 shrink-0" />}
-          <div className="text-[12px] text-gray-700 space-y-0.5">
-            <div><span className="font-semibold text-emerald-700">{result.succeeded}</span> {successLabel ?? "rreshta"} u regjistruan me sukses</div>
-            {result.failed > 0 && <div><span className="font-semibold text-amber-700">{result.failed}</span> rreshta dështuan</div>}
-            <div className="text-gray-400">Gjithsej: {result.total}</div>
-          </div>
-        </div>
-        {result.errors.length > 0 && (
-          <div className="max-h-40 overflow-y-auto border border-red-100 rounded-xl bg-red-50 p-3 space-y-1">
-            {result.errors.slice(0, 50).map((e, i) => (
-              <div key={i} className="text-[11px] text-red-700">
-                <span className="font-mono font-semibold">Rreshti {e.row} ({e.ref}):</span> {e.error}
-              </div>
-            ))}
-            {result.errors.length > 50 && <div className="text-[11px] text-red-400">... dhe {result.errors.length - 50} gabime të tjera</div>}
-          </div>
-        )}
-        <button onClick={reset} className="w-full py-2 text-[12px] text-gray-500 hover:text-gray-700 border border-gray-200 rounded-lg transition-colors">
-          Importo skedar tjetër
+        {report}
+        <button onClick={() => choose(null)} className="w-full py-2 text-[12px] text-gray-500 hover:text-gray-700 border border-gray-200 rounded-lg transition-colors">
+          Ngarko dokument tjetër
         </button>
       </div>
     );
@@ -704,10 +613,10 @@ function UploadCard({
         <div
           onClick={() => inputRef.current?.click()}
           onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) setFile(f); }}
+          onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) choose(f); }}
           className="flex flex-col flex-1 items-center justify-center gap-2 border-2 border-dashed border-gray-200 bg-gray-50 rounded-xl px-4 py-10 cursor-pointer hover:border-brand-300 hover:bg-brand-50/40 transition-all">
           <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden"
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) setFile(f); }} />
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) choose(f); e.target.value = ""; }} />
           <Upload size={18} className="text-gray-300" />
           <p className="text-[12px] text-gray-500">Tërhiq ose kliko për të zgjedhur</p>
           <p className="text-[11px] text-gray-400">Excel ose CSV</p>
@@ -716,7 +625,7 @@ function UploadCard({
         <div className="flex items-center gap-3 p-3 border border-brand-200 bg-brand-50 rounded-xl">
           <FileSpreadsheet size={15} className="text-brand-600 shrink-0" />
           <span className="flex-1 text-[12px] font-medium text-gray-800 truncate">{file.name}</span>
-          <button onClick={() => setFile(null)} className="text-[11px] text-gray-400 hover:text-gray-600 shrink-0">Ndrysho</button>
+          <button onClick={() => choose(null)} disabled={busy} className="text-[11px] text-gray-400 hover:text-gray-600 shrink-0">Ndrysho</button>
         </div>
       )}
       {error && (
@@ -725,16 +634,47 @@ function UploadCard({
           <p className="text-[12px] text-red-700">{error}</p>
         </div>
       )}
+      {report}
       {file && (
-        <button onClick={submit} disabled={uploading}
+        <button onClick={() => run(!check)} disabled={busy || check?.succeeded === 0}
           className="w-full flex items-center justify-center gap-2 py-2.5 bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white rounded-xl text-[13px] font-semibold transition-colors">
-          {uploading
-            ? <><RefreshCw size={14} className="animate-spin" /> Duke importuar…</>
-            : <><Upload size={14} /> Importo</>}
+          {busy
+            ? <><RefreshCw size={14} className="animate-spin" /> {check ? "Duke ruajtur…" : "Duke kontrolluar…"}</>
+            : check
+              ? <><CheckCircle size={14} /> Po, {verb.toLowerCase()} {check.succeeded} {noun}</>
+              : <><Upload size={14} /> Kontrollo dokumentin</>}
         </button>
       )}
     </div>
   );
+}
+
+/** The client import runs in the background: start it, then follow the job */
+async function uploadClients(file: File, preview: boolean): Promise<ImportOutcome> {
+  if (preview) return importApi.upload(file, true);
+  const { jobId } = await importApi.upload(file, false);
+  let lost = 0;
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 3000));
+    let job: any;
+    try {
+      job = (await importApi.jobs()).find((j: any) => j.id === jobId);
+      lost = 0;
+    } catch {
+      if (++lost < 20) continue;
+      throw new Error("Lidhja u ndërpre. Importi vazhdon në server — shikoni Historikun.");
+    }
+    if (!job || job.status === "PROCESSING") continue;
+    if (job.status === "FAILED") throw new Error("Importi u ndërpre. Ngarkoni dokumentin përsëri — klientët e ruajtur do të anashkalohen.");
+    return {
+      preview: false, total: job.totalRows, succeeded: job.successfulRows, failed: job.failedRows, skipped: job.skippedRows, changes: [],
+      // Saved as "reference: reason"
+      errors: (job.errors ?? []).map((e: any) => {
+        const [ref, ...reason] = String(e.errorMessage).split(": ");
+        return { row: e.rowNumber, ref: reason.length ? ref : "—", error: reason.length ? reason.join(": ") : ref };
+      }),
+    };
+  }
 }
 
 // ── Section card wrapper ───────────────────────────────────────────────────────
@@ -856,10 +796,8 @@ function InfoBlock({ label, children }: { label: string; children: React.ReactNo
 // ── Tab 1: Klientë ─────────────────────────────────────────────────────────────
 
 function ClientsTab({
-  file, setFile, uploading, result, error, onSubmit, onReset, jobs, loadingJobs, onRollback, refData,
+  jobs, loadingJobs, onRollback, refData,
 }: {
-  file: File | null; setFile: (f: File | null) => void; uploading: boolean;
-  result: any; error: string; onSubmit: () => void; onReset: () => void;
   jobs: any[]; loadingJobs: boolean; onRollback: () => void;
   refData: { officers: any[]; institutions: any[]; cities: any[]; offices: any[] } | null;
 }) {
@@ -956,43 +894,7 @@ function ClientsTab({
         {/* Right: upload panel */}
         <div ref={rightRef} className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
-          {result ? (
-            <ResultPanel result={result} onReset={onReset} successLabel="klient" />
-          ) : (
-            <div className="flex flex-col flex-1 gap-3">
-              {!file ? (
-                <UploadZone onFile={(f) => setFile(f)} />
-              ) : (
-                <div className="flex items-center gap-3 p-3.5 border border-brand-200 bg-brand-50 rounded-xl">
-                  <FileSpreadsheet size={15} className="text-brand-600 shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-[13px] font-semibold text-gray-900 truncate">{file.name}</div>
-                    <div className="text-[11px] text-gray-400">{(file.size / 1024).toFixed(1)} KB</div>
-                  </div>
-                  <button onClick={onReset} className="text-[12px] text-gray-400 hover:text-gray-600 shrink-0">Ndrysho</button>
-                </div>
-              )}
-              {error && (
-                <div className="flex items-start gap-2.5 p-3 bg-red-50 border border-red-200 rounded-xl">
-                  <XCircle size={13} className="text-red-500 shrink-0 mt-0.5" />
-                  <p className="text-[12px] text-red-700">{error}</p>
-                </div>
-              )}
-              {file && (
-                <button onClick={onSubmit} disabled={uploading}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white rounded-xl text-[13px] font-semibold transition-colors">
-                  {uploading
-                    ? <><RefreshCw size={14} className="animate-spin" /> Duke importuar…</>
-                    : <><Upload size={14} /> Fillo Importin</>}
-                </button>
-              )}
-              {!file && (
-                <p className="text-[12px] text-gray-400 text-center mt-auto pt-4">
-                  Shkarkoni templatein, plotësoni me të dhënat e bankës, pastaj ngarkojeni këtu.
-                </p>
-              )}
-            </div>
-          )}
+          <UploadCard onUpload={uploadClients} onDone={onRollback} noun="klientë" />
         </div>
       </div>
 
@@ -1084,9 +986,9 @@ function ActivitiesTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           <div className="flex flex-col flex-1">
             <UploadCard
-              onUpload={(file) => importApi.importActivities(file)}
+              onUpload={importApi.importActivities}
               onDone={onRefresh}
-              successLabel="aktivitete"
+              noun="aktivitete"
             />
           </div>
         </div>
@@ -1177,9 +1079,9 @@ function PaymentsTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           <div className="flex flex-col flex-1">
             <UploadCard
-              onUpload={(file) => importApi.importPayments(file)}
+              onUpload={importApi.importPayments}
               onDone={onRefresh}
-              successLabel="pagesa"
+              noun="pagesa"
             />
           </div>
         </div>
@@ -1192,7 +1094,7 @@ function PaymentsTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
 
 // ── Tab 4: Ndryshime ───────────────────────────────────────────────────────────
 
-type BulkType = "officer" | "secondary_officer" | "institution" | "city" | "category" | "balance" | "phone2" | "office" | "guarantor1" | "guarantor2" | "inactive" | "edit_payment";
+type BulkType = "officer" | "secondary_officer" | "institution" | "city" | "balance" | "phone2" | "office" | "guarantor1" | "guarantor2" | "inactive" | "edit_payment" | "delete_payment";
 
 const BULK_OPTIONS: { key: BulkType; label: string; desc: string }[] = [
   { key: "officer",           label: "Zyrtar kryesor",    desc: "Ndrysho zyrtar kryesor të rastit" },
@@ -1200,13 +1102,13 @@ const BULK_OPTIONS: { key: BulkType; label: string; desc: string }[] = [
   { key: "office",            label: "Zyra",               desc: "Ndrysho zyrën e caktuar" },
   { key: "institution",       label: "Institucioni",       desc: "Ndrysho bankën/institucionin" },
   { key: "city",              label: "Qyteti",             desc: "Ndrysho qytetin e huamarrësit" },
-  { key: "category",          label: "Kategoria",          desc: "Kategoria nuk mbështetet më" },
   { key: "balance",           label: "Borgji aktual",      desc: "Ndrysho borgjin e mbetur" },
   { key: "phone2",            label: "Telefon alternativ", desc: "Shto/ndrysho numrin e dytë" },
   { key: "guarantor1",        label: "Garanti 1",          desc: "Shto/ndrysho garantorin e parë" },
   { key: "guarantor2",        label: "Garanti 2",          desc: "Shto/ndrysho garantorin e dytë" },
   { key: "inactive",          label: "Klientët joaktiv",  desc: "Shëno klientët si joaktiv" },
   { key: "edit_payment",      label: "Ndrysho Pagesa",     desc: "Ndrysho shumën, datën ose shënimin e pagesave" },
+  { key: "delete_payment",    label: "Fshi Pagesa",        desc: "Fshi shumë pagesa njëherësh" },
 ];
 
 function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs, onRollback }: {
@@ -1214,12 +1116,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
   jobs: any[]; loadingJobs: boolean; onRollback: () => void;
 }) {
   const [type, setType] = useState<BulkType>("officer");
-  const [file, setFile] = useState<File | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [result, setResult] = useState<{ updated: number; skipped: number; errors: string[]; total: number } | null>(null);
-  const [error, setError] = useState("");
   const [refOpen, setRefOpen] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
   const leftRef = useRef<HTMLDivElement>(null);
   const rightRef = useRef<HTMLDivElement>(null);
   const selected = BULK_OPTIONS.find(o => o.key === type)!;
@@ -1228,20 +1125,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
       rightRef.current.style.minHeight = leftRef.current.offsetHeight + 'px';
   }, []);;
 
-  function reset() { setFile(null); setResult(null); setError(""); }
-  function switchType(t: BulkType) { setType(t); reset(); setRefOpen(false); }
-
-  async function submit() {
-    if (!file) return;
-    setUploading(true); setResult(null); setError("");
-    try {
-      const r = await importApi.bulkUpdate(file, type);
-      setResult(r);
-      setFile(null);
-    } catch (e: any) {
-      setError(e.message ?? "Ndodhi një gabim.");
-    } finally { setUploading(false); }
-  }
+  function switchType(t: BulkType) { setType(t); setRefOpen(false); }
 
   function downloadTemplate() {
     if (type === "edit_payment") {
@@ -1252,11 +1136,15 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
       ], `template-${type}`);
       return;
     }
+    if (type === "delete_payment") {
+      downloadExcel([{ "Referenca e Pagesës (payment_reference)": "IMP-7R-1-abc123" }, { "Referenca e Pagesës (payment_reference)": "" }], `template-${type}`);
+      return;
+    }
     if (type === "inactive") {
       downloadExcel([
-        { "Numri i Klientit (case_reference)": "Q71234567R", "Statusi i Ri (opsional)": "CLOSED" },
-        { "Numri i Klientit (case_reference)": "M31234567N", "Statusi i Ri (opsional)": "SUSPENDED" },
-        { "Numri i Klientit (case_reference)": "K91234567P", "Statusi i Ri (opsional)": "" },
+        { "Numri i Klientit (case_reference)": "Q71234567R", "Statusi i Ri": "CLOSED" },
+        { "Numri i Klientit (case_reference)": "M31234567N", "Statusi i Ri": "SUSPENDED" },
+        { "Numri i Klientit (case_reference)": "K91234567P", "Statusi i Ri": "LEGAL" },
       ], `template-${type}`);
       return;
     }
@@ -1268,9 +1156,9 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
       ], `template-${type}`);
       return;
     }
-    const colB = type === "officer" ? "Kodi i Zyratarit" : type === "secondary_officer" ? "Kodi i Zyratarit Dytësor" : type === "institution" ? "Kodi i Institucionit" : type === "city" ? "Kodi i Qytetit" : type === "office" ? "Kodi i Zyrës" : type === "category" ? "Kategoria" : type === "balance" ? "Borgji Aktual" : "Numri i Telefonit të Dytë";
-    const ex1 = type === "officer" || type === "secondary_officer" ? 3 : type === "institution" ? 4 : type === "city" ? 19 : type === "office" ? "PRK" : type === "category" ? "" : type === "balance" ? 4500.00 : "044123456";
-    const ex2 = type === "officer" || type === "secondary_officer" ? 7 : type === "institution" ? 9 : type === "city" ? 5 : type === "office" ? "GJK" : type === "category" ? "" : type === "balance" ? 1200.50 : "045654321";
+    const colB = type === "officer" ? "Kodi i Zyratarit" : type === "secondary_officer" ? "Kodi i Zyratarit Dytësor" : type === "institution" ? "Kodi i Institucionit" : type === "city" ? "Kodi i Qytetit" : type === "office" ? "Kodi i Zyrës" : type === "balance" ? "Borgji Aktual" : "Numri i Telefonit të Dytë";
+    const ex1 = type === "officer" || type === "secondary_officer" ? 3 : type === "institution" ? 4 : type === "city" ? 19 : type === "office" ? "PRK" : type === "balance" ? 4500.00 : "044123456";
+    const ex2 = type === "officer" || type === "secondary_officer" ? 7 : type === "institution" ? 9 : type === "city" ? 5 : type === "office" ? "GJK" : type === "balance" ? 1200.50 : "045654321";
     downloadExcel([
       { "Numri i Klientit (case_reference)": "Q71234567R", [colB]: ex1 },
       { "Numri i Klientit (case_reference)": "M31234567N", [colB]: ex2 },
@@ -1293,7 +1181,6 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
         ))}
       </div>
     );
-    if (type === "category") return <p className="text-[12px] text-gray-500">Ky lloj importi nuk mbështetet më — kategoritë janë hequr nga sistemi.</p>;
     if (type === "inactive") return (
       <div className="divide-y divide-gray-50 border border-gray-100 rounded-xl overflow-hidden">
         {[["CLOSED","Mbyllur — shlyer ose mbyllur"],["SUSPENDED","Pezulluar — ngrirë përkohësisht"],["LEGAL","Procedurë ligjore"],["ANKES","Ankim"],["AKTGJYKIM","Aktgjykim gjyqësor"]].map(([code, label]) => (
@@ -1308,6 +1195,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
     if (type === "balance") return <p className="text-[12px] text-gray-500">Kolona B: borxhi aktual si numër decimal — p.sh. <code className="font-mono bg-gray-100 px-1 rounded">4500.00</code></p>;
     if (type === "phone2") return <p className="text-[12px] text-gray-500">Kolona B: numri i telefonit — p.sh. <code className="font-mono bg-gray-100 px-1 rounded">044123456</code></p>;
     if (type === "guarantor1" || type === "guarantor2") return <p className="text-[12px] text-gray-500">Kolona B: emri i plotë · Kolona C (opsionale): numri i telefonit</p>;
+    if (type === "delete_payment") return <p className="text-[12px] text-gray-500">Kolona A: referenca e pagesës. Kolonat tjera injorohen, prandaj mund të ngarkoni rreshtat nga eksporti CSV i pagesave (te Raportet).</p>;
     if (type === "edit_payment") return <p className="text-[12px] text-gray-500">Kolona A: referenca e pagesës ekzistuese · Kolona B–D: shuma/data/shënimi i ri (opsionale)</p>;
     return null;
   }
@@ -1389,69 +1277,13 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
         {/* Right: upload */}
         <div ref={rightRef} className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni & Aplikoni</p>
-          <div className="flex flex-col flex-1">
-          {result ? (
-            <div className="space-y-3">
-              <div className={`flex items-start gap-2.5 p-3.5 rounded-xl border ${result.errors.length === 0 ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200"}`}>
-                <CheckCircle size={14} className={`shrink-0 mt-0.5 ${result.errors.length === 0 ? "text-emerald-600" : "text-amber-600"}`} />
-                <div className="text-[12px]">
-                  <span className={`font-semibold ${result.errors.length === 0 ? "text-emerald-800" : "text-amber-800"}`}>
-                    {result.updated} klientë u përditësuan
-                  </span>
-                  {result.skipped > 0 && <span className="text-gray-500 ml-2">· {result.skipped} anashkaluar</span>}
-                </div>
-              </div>
-              {result.errors.length > 0 && (
-                <div className="bg-red-50 border border-red-200 rounded-xl p-3 max-h-36 overflow-y-auto space-y-1">
-                  {result.errors.map((e: string, i: number) => (
-                    <p key={i} className="text-[11px] text-red-700">{e}</p>
-                  ))}
-                </div>
-              )}
-              <button onClick={reset} className="text-[12px] text-brand-600 hover:underline">Ngarko dokument tjetër</button>
-            </div>
-          ) : (
-            <div className="flex flex-col flex-1 gap-3">
-              {!file ? (
-                <div
-                  onClick={() => inputRef.current?.click()}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) setFile(f); }}
-                  className="flex-1 flex flex-col items-center justify-center gap-3 border-2 border-dashed border-gray-200 bg-gray-50 rounded-xl px-6 py-10 cursor-pointer hover:border-brand-300 hover:bg-brand-50/40 transition-all">
-                  <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden"
-                    onChange={(e) => { const f = e.target.files?.[0]; if (f) setFile(f); }} />
-                  <div className="w-10 h-10 rounded-xl bg-white border border-gray-200 flex items-center justify-center">
-                    <Upload size={18} className="text-gray-400" />
-                  </div>
-                  <div className="text-center">
-                    <p className="text-[13px] font-semibold text-gray-700">Tërhiq skedarin këtu ose kliko</p>
-                    <p className="text-[12px] text-gray-400 mt-0.5">Excel ose CSV</p>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center gap-3 p-3 border border-brand-200 bg-brand-50 rounded-xl">
-                  <FileSpreadsheet size={15} className="text-brand-600 shrink-0" />
-                  <span className="flex-1 text-[12px] font-medium text-gray-800 truncate">{file.name}</span>
-                  <button onClick={() => setFile(null)} className="text-[11px] text-gray-400 hover:text-gray-600 shrink-0">Ndrysho</button>
-                </div>
-              )}
-              {error && (
-                <div className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded-xl">
-                  <XCircle size={13} className="text-red-500 shrink-0 mt-0.5" />
-                  <p className="text-[12px] text-red-700">{error}</p>
-                </div>
-              )}
-              {file && (
-                <button onClick={submit} disabled={uploading}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white rounded-xl text-[13px] font-semibold transition-colors">
-                  {uploading
-                    ? <><RefreshCw size={14} className="animate-spin" /> Duke aplikuar…</>
-                    : <><Upload size={14} /> Apliko Ndryshimet</>}
-                </button>
-              )}
-            </div>
-          )}
-          </div>
+          {/* key: switching the type starts over */}
+          <UploadCard key={type}
+            onUpload={(file, preview) => importApi.bulkUpdate(file, type, preview)}
+            onDone={onRollback}
+            verb={type === "delete_payment" ? "Fshi" : "Apliko"}
+            noun={type === "delete_payment" || type === "edit_payment" ? "pagesa" : "ndryshime"}
+          />
         </div>
       </div>
 
@@ -1523,11 +1355,6 @@ const TAB_ACTIVE: Record<string, string> = {
 export default function ImportPage() {
   const [tab, setTab] = useState<Tab>("clients");
 
-  const [file, setFile]           = useState<File | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [result, setResult]       = useState<any>(null);
-  const [error, setError]         = useState("");
-
   const [jobs, setJobs]               = useState<any[]>([]);
   const [loadingJobs, setLoadingJobs] = useState(true);
   const [refData, setRefData]         = useState<{ officers: any[]; institutions: any[]; cities: any[]; offices: any[] } | null>(null);
@@ -1545,43 +1372,6 @@ export default function ImportPage() {
   const activityJobs = jobs.filter(j => j.importType === "ACTIVITIES");
   const paymentJobs  = jobs.filter(j => j.importType === "PAYMENTS");
   const bulkJobs     = jobs.filter(j => j.importType === "BULK_UPDATE");
-
-  async function submit() {
-    if (!file) return;
-    setUploading(true); setError("");
-    try {
-      const res = await importApi.upload(file);
-      if (res?.status === "PROCESSING" && res?.jobId) {
-        const poll = async () => {
-          const allJobs = await importApi.jobs();
-          setJobs(allJobs);
-          const job = allJobs.find((j: any) => j.id === res.jobId);
-          if (!job || job.status === "PROCESSING") {
-            setTimeout(poll, 2000);
-          } else {
-            setResult({
-              jobId: job.id, fileName: job.fileName,
-              total: job.totalRows, succeeded: job.successfulRows,
-              failed: job.failedRows,
-              skipped: job.totalRows - job.successfulRows - job.failedRows,
-              errors: job.errors?.map((e: any) => ({ row: e.rowNumber, loan_number: "", error: e.errorMessage })) ?? [],
-            });
-            setUploading(false);
-          }
-        };
-        poll();
-      } else {
-        setResult(res);
-        importApi.jobs().then(setJobs).catch(() => {});
-        setUploading(false);
-      }
-    } catch (e: any) {
-      setError(e.message ?? "Ndodhi një gabim gjatë importit.");
-      setUploading(false);
-    }
-  }
-
-  function reset() { setFile(null); setResult(null); setError(""); setUploading(false); }
 
   const activeTab = TABS.find(t => t.key === tab)!;
 
@@ -1629,12 +1419,7 @@ export default function ImportPage() {
 
       <div className="p-4 md:p-6 space-y-5">
         {tab === "clients" && (
-          <ClientsTab
-            file={file} setFile={setFile} uploading={uploading}
-            result={result} error={error} onSubmit={submit} onReset={reset}
-            jobs={clientJobs} loadingJobs={loadingJobs} onRollback={refreshJobs}
-            refData={refData}
-          />
+          <ClientsTab jobs={clientJobs} loadingJobs={loadingJobs} onRollback={refreshJobs} refData={refData} />
         )}
         {tab === "activities" && (
           <ActivitiesTab

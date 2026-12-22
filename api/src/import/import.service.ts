@@ -1,8 +1,11 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
-import { ActivityType, ActivityOutcome, LoanPartyRole } from '@prisma/client';
+import { Injectable, BadRequestException, ConflictException, Logger, OnModuleInit } from '@nestjs/common';
+import { ActivityType, ActivityOutcome, CaseStatus, ImportType, LoanPartyRole, Prisma } from '@prisma/client';
+import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { cancelPromiseOfActivity, refreshCasePromiseState } from '../promises/promise-logic';
+import { Cell, Line, dayKey, isFutureDay, nameKey, normaliseKey, parseAmount, parseDay, readLines } from './parse';
+import { appliedOf, changeBalance, round2 } from '../payments/balance';
 import * as XLSX from 'xlsx';
 
 // ── Column aliases ─────────────────────────────────────────────────────────────
@@ -162,80 +165,25 @@ interface ImportRow {
   [key: string]: string | undefined;
 }
 
-// ── Parsers ────────────────────────────────────────────────────────────────────
-
-function normaliseKey(k: string): string {
-  // Strip BOM, trim, lowercase, collapse whitespace/dashes to underscore
-  return k.replace(/^﻿/, '').trim().toLowerCase()
-    .replace(/[\s\-\/]+/g, '_')
-    .replace(/[^a-z0-9_]/g, '');
-}
-
 function resolveKey(raw: string): string {
   const norm = normaliseKey(raw);
   return COL_ALIASES[norm] ?? norm;
 }
 
-function parseDecimal(v: string | undefined): number {
-  if (!v || String(v).trim() === '') return 0;
-  // Handle European format: 1.234,56 → 1234.56
-  let s = String(v).trim().replace(/\s/g, '');
-  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) {
-    s = s.replace(/\./g, '').replace(',', '.');
-  } else {
-    // American/generic: strip thousands commas, keep decimal dot
-    s = s.replace(/,(?=\d{3}(\.|$))/g, '');
-    s = s.replace(',', '.');
-  }
-  const n = parseFloat(s);
-  return isNaN(n) ? 0 : n;
-}
-
-// DATE_FORMATS: try ISO first, then common regional formats
-const DATE_REGEXES: { re: RegExp; parse: (m: RegExpMatchArray) => Date }[] = [
-  // ISO: 2024-01-15
-  { re: /^(\d{4})-(\d{1,2})-(\d{1,2})$/, parse: m => new Date(+m[1], +m[2]-1, +m[3]) },
-  // DD/MM/YYYY or DD-MM-YYYY
-  { re: /^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})$/, parse: m => new Date(+m[3], +m[2]-1, +m[1]) },
-  // MM/DD/YYYY
-  { re: /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, parse: m => new Date(+m[3], +m[1]-1, +m[2]) },
-  // DD.MM.YY
-  { re: /^(\d{1,2})\.(\d{1,2})\.(\d{2})$/, parse: m => new Date(2000 + +m[3], +m[2]-1, +m[1]) },
-  // Excel serial number (numeric string)
-  { re: /^\d{5}$/, parse: m => {
-    const d = new Date(Date.UTC(1899, 11, 30));
-    d.setUTCDate(d.getUTCDate() + parseInt(m[0]));
-    return d;
-  }},
-];
-
-function parseDate(v: string | number | undefined): Date | undefined {
-  if (v === undefined || v === null || String(v).trim() === '') return undefined;
-  const s = String(v).trim();
-  for (const { re, parse } of DATE_REGEXES) {
-    const m = s.match(re);
-    if (m) { const d = parse(m); if (!isNaN(d.getTime())) return d; }
-  }
-  // Fallback: JS native
-  const d = new Date(s);
-  return isNaN(d.getTime()) ? undefined : d;
-}
-
-// Split "Agim Berisha" → { firstName: "Agim", lastName: "Berisha" }
-// Handles "Ana Maria Berisha" → { firstName: "Ana Maria", lastName: "Berisha" }
-function splitName(full: string | undefined): { firstName: string; lastName: string } | null {
-  if (!full?.trim()) return null;
-  const parts = full.trim().split(/\s+/);
-  if (parts.length === 1) return { firstName: parts[0], lastName: '' };
-  return { firstName: parts.slice(0, -1).join(' '), lastName: parts[parts.length - 1] };
-}
-
 // Strip Excel's .0 suffix from numeric IDs: "1234567890.0" → "1234567890"
 function cleanId(v: string | undefined): string {
-  if (!v) return '';
-  return String(v).trim().replace(/\.0+$/, '');
+  return String(v ?? '').trim().replace(/\.0+$/, '');
 }
 
+interface Party { role: LoanPartyRole; personalId: string; fullName: string; phone?: string }
+
+interface PortfolioRow {
+  num: number; loanNumber: string; personalId: string; fullName: string; institutionId: string;
+  officeId?: string; assignedOfficerId?: string; secondaryOfficerId?: string;
+  address?: string; city?: string; phones: (string | undefined)[]; productType?: string;
+  balance: number; originalAmount: number; principalAmount: number; interestRate?: number;
+  disbursementDate?: Date; lastPaymentDate?: Date; parties: Party[];
+}
 
 // ── Field metadata ─────────────────────────────────────────────────────────────
 
@@ -279,55 +227,156 @@ export const ALL_FIELDS: { key: string; label: string; required: boolean }[] = [
   { key: 'co_borrower_phone',           label: 'Ko-huamarrësi – Telefoni',         required: false },
 ];
 
-// ── Preview types ──────────────────────────────────────────────────────────────
+// ── Result of every import ─────────────────────────────────────────────────────
 
-export interface ColumnMapping {
-  original: string;        // bank's original column header
-  mapped: string | null;   // our canonical key, or null
-  confidence: 'auto' | 'none';
+export interface RowNote { row: number; ref: string; error: string }
+
+export interface ImportOutcome {
+  preview: boolean;      // true = only checked, nothing was saved
+  total: number;         // data rows in the file
+  succeeded: number;     // rows saved (or that will be saved)
+  failed: number;        // rows with a problem
+  skipped: number;       // rows with nothing to do (already in the system)
+  errors: RowNote[];     // problems and skipped rows, with the reason
+  changes: string[];     // what will change, for the check screen
+  amount?: number;       // total euros, for payment imports and deletion
 }
 
-export interface PreviewResult {
-  totalRows: number;
-  columns: ColumnMapping[];
-  requiredMissing: string[];  // canonical keys of required fields not yet mapped
-  sampleValues: Record<string, string>;  // first data row: original_col → value
-  needsInstitution: boolean;  // true when no institution column was detected
+export const BULK_TYPES = ['officer', 'secondary_officer', 'office', 'institution', 'city', 'balance', 'phone2', 'guarantor1', 'guarantor2', 'inactive', 'edit_payment', 'delete_payment'] as const;
+export type BulkType = typeof BULK_TYPES[number];
+
+type Tx = Prisma.TransactionClient;
+const TX_OPTIONS = { timeout: 600_000, maxWait: 20_000 };
+const NEW_STATUSES = ['CLOSED', 'SUSPENDED', 'LEGAL', 'ANKES', 'AKTGJYKIM'];
+const PHONE = /^[+\d\s()\/.\-]{5,30}$/;
+
+/** A problem with one row; anything else is a real failure of the import */
+class RowError extends Error {}
+
+function outcome(preview: boolean, total: number, succeeded: number, errors: RowNote[], skippedNotes: RowNote[] = [], changes: string[] = [], amount?: number): ImportOutcome {
+  return {
+    preview, total, succeeded,
+    failed: errors.length,
+    skipped: skippedNotes.length,
+    errors: [...errors, ...skippedNotes].sort((a, b) => a.row - b.row).slice(0, 500),
+    changes: changes.slice(0, 200),
+    ...(amount !== undefined && { amount: Math.round(amount * 100) / 100 }),
+  };
 }
 
-// ── Result types ───────────────────────────────────────────────────────────────
-
-export interface ImportResult {
-  jobId: string;
-  fileName: string;
-  total: number;
-  succeeded: number;
-  failed: number;
-  skipped: number;
-  errors: { row: number; loan_number: string; error: string }[];
+/** Column headers of the first row → values of each following row */
+function toRecords(lines: Line[], key: (header: string) => string) {
+  const headers = lines[0].cells.map((c) => key(String(c)));
+  const records = lines.slice(1).map((line) => {
+    const values: Record<string, Cell> = {};
+    headers.forEach((h, i) => { if (h && (values[h] === undefined || values[h] === '')) values[h] = line.cells[i] ?? ''; });
+    return { num: line.num, values };
+  });
+  return { headers, records };
 }
 
-export interface ImportJob {
-  id: string;
-  fileName: string;
-  status: string;
-  totalRows: number;
-  successfulRows: number;
-  failedRows: number;
-  skippedRows: number;
-  createdAt: Date;
-  completedAt: Date | null;
-  uploadedBy: { fullName: string };
+function groupBy<T>(items: T[], key: (item: T) => string) {
+  const groups = new Map<string, T[]>();
+  for (const item of items) groups.set(key(item), [...(groups.get(key(item)) ?? []), item]);
+  return groups;
+}
+
+const pick = (values: Record<string, Cell>, ...keys: string[]): Cell => {
+  for (const k of keys) if (values[k] !== undefined && values[k] !== '') return values[k];
+  return '';
+};
+const text = (v: Cell | undefined) => String(v ?? '').trim();
+
+function requireColumns(headers: string[], columns: [string, string[]][]) {
+  const missing = columns.filter(([, names]) => !names.some((n) => headers.includes(n))).map(([label]) => label);
+  if (missing.length) throw new BadRequestException(`Kolona të detyrueshme mungojnë: ${missing.join(', ')}. Përdorni templatein.`);
 }
 
 // ── Service ────────────────────────────────────────────────────────────────────
 
 @Injectable()
-export class ImportService {
+export class ImportService implements OnModuleInit {
+  private readonly logger = new Logger('Import');
+  /** One import at a time, so two uploads can't create the same records twice */
+  private busy = false;
+
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
   ) {}
+
+  /** An import still "processing" at startup was cut off by a restart */
+  async onModuleInit() {
+    await this.prisma.importJob
+      .updateMany({ where: { status: 'PROCESSING' }, data: { status: 'FAILED', completedAt: new Date() } })
+      .catch((e) => this.logger.error(e.message));
+  }
+
+  private lock() {
+    if (this.busy) throw new ConflictException('Një import tjetër është duke u procesuar. Prisni të përfundojë dhe provoni përsëri.');
+    this.busy = true;
+    return () => { this.busy = false; };
+  }
+
+  private async exclusive<T>(preview: boolean, run: () => Promise<T>): Promise<T> {
+    if (preview) return run();
+    const release = this.lock();
+    try { return await run(); } finally { release(); }
+  }
+
+  private createJob(importType: ImportType, fileName: string, uploadedById: string, totalRows: number) {
+    return this.prisma.importJob.create({
+      data: { uploadedById, importType, fileName: fileName.slice(0, 255), status: 'PROCESSING', totalRows, startedAt: new Date() },
+    });
+  }
+
+  private async finishJob(db: Tx, jobId: string, result: { succeeded: number; errors: RowNote[] }) {
+    if (result.errors.length) {
+      await db.importError.createMany({
+        data: result.errors.slice(0, 500).map((e) => ({ importJobId: jobId, rowNumber: e.row, errorMessage: `${e.ref}: ${e.error}` })),
+      });
+    }
+    await db.importJob.update({
+      where: { id: jobId },
+      data: { status: 'COMPLETED', successfulRows: result.succeeded, failedRows: result.errors.length, completedAt: new Date() },
+    });
+  }
+
+  /** Save everything or nothing */
+  private async saveAll(jobId: string, write: (tx: Tx) => Promise<void>) {
+    try {
+      await this.prisma.$transaction(write, TX_OPTIONS);
+    } catch (e: any) {
+      this.logger.error(e.message);
+      await this.prisma.importJob.update({ where: { id: jobId }, data: { status: 'FAILED', completedAt: new Date() } }).catch(() => {});
+      throw new BadRequestException('Importi dështoi dhe asgjë nuk u ruajt. Provoni përsëri.');
+    }
+  }
+
+  private async refreshCases(caseIds: Iterable<string>) {
+    for (const caseId of new Set(caseIds)) {
+      await refreshCasePromiseState(this.prisma, caseId).catch((e) => this.logger.error(`promise refresh ${caseId}: ${e.message}`));
+    }
+  }
+
+  /** Case references typed in any capitalisation → case */
+  private async findCases(refs: string[]) {
+    const wanted = [...new Set(refs.filter(Boolean).flatMap((r) => [r, r.toUpperCase()]))];
+    const cases = await this.prisma.case.findMany({
+      where: { caseReference: { in: wanted } },
+      select: {
+        id: true, caseReference: true, loanId: true, status: true, assignedOfficerId: true, secondaryOfficerId: true, officeId: true,
+        loan: { select: { borrowerId: true, institutionId: true, currentOutstandingBalance: true, borrower: { select: { city: true } } } },
+      },
+    });
+    const byRef = new Map(cases.map((c) => [c.caseReference.toUpperCase(), c]));
+    return (ref: string) => byRef.get(ref.toUpperCase());
+  }
+
+  private async officerCodes() {
+    const officers = await this.prisma.user.findMany({ where: { isActive: true }, select: { id: true, userCode: true, fullName: true, role: true } });
+    return { officers, byCode: new Map(officers.map((o) => [String(o.userCode), o])) };
+  }
 
   templateXlsx(): Buffer {
     const headers = [
@@ -365,33 +414,44 @@ export class ImportService {
     return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   }
 
-  private friendlyImportError(raw: string): string {
-    if (raw.includes('too long for the column') || raw.includes('value too long')) {
-      if (raw.includes('personPhone') || raw.includes('phone')) {
-        return 'Numri i telefonit është shumë i gjatë (maks. 30 karaktere). Kontrolloni kolonat e telefonit.';
-      }
-      if (raw.includes('person')) {
-        return 'Një fushë e personit (emri ose ID) është shumë e gjatë. Kontrolloni të dhënat e klientit.';
-      }
-      return 'Një vlerë në këtë rresht është shumë e gjatë për bazën e të dhënave. Shkurtoni vlerën dhe provoni përsëri.';
-    }
-    if (raw.includes('Unique constraint') || raw.includes('unique constraint')) {
-      return 'Ky klient ose kredi ekziston tashmë në sistem.';
-    }
-    if (raw.includes('Foreign key constraint') || raw.includes('foreign key')) {
-      return 'Institucioni ose zyrtari i specifikuar nuk ekziston në sistem.';
-    }
-    if (raw.includes('prisma.') || raw.includes('Invalid `prisma')) {
-      return 'Gabim gjatë ruajtjes së të dhënave. Kontrolloni formatin e rreshtit.';
-    }
-    return raw;
+  templateActivitiesXlsx(): Buffer {
+    const headers = ['case_reference', 'activity_type', 'date', 'officer_code', 'outcome', 'notes', 'promise_amount', 'promise_date', 'next_action_date'];
+    const types = ['CALL','VISIT','SMS','EMAIL','LETTER','PROMISE_TO_PAY','PAYMENT_RECEIVED','LEGAL_ACTION','NOTE','FIELD_VISIT','CALL_BORROWER','CALL_GUARANTOR','VISIT_BORROWER','VISIT_GUARANTOR','WARNING_LETTER','MEETING_BORROWER','MEETING_GUARANTOR'].join(', ');
+    const outcomes = ['CONTACTED','NO_ANSWER','PROMISE_RECEIVED','REFUSED','PARTIAL_PAYMENT','FULL_PAYMENT','DISPUTE','DECEASED','OTHER'].join(', ');
+    const examples = [
+      ['DLR-2024-ABCDEF', 'CALL', '2024-03-15', 3, 'CONTACTED', 'Klienti u kontaktua, premtoi pagesë brenda javës', '', '', '2024-03-22'],
+      ['DLR-2024-GHIJKL', 'PROMISE_TO_PAY', '2024-03-16', 3, 'PROMISE_RECEIVED', 'Premtim pagese', 500, '2024-03-30', ''],
+      ['DLR-2024-MNOPQR', 'VISIT', '2024-03-17', '', 'NO_ANSWER', 'Nuk u gjet në shtëpi', '', '', ''],
+      ['', '', '', '', '', `Llojet e aktivitetit (activity_type): ${types}`, '', '', ''],
+      ['', '', '', '', '', `Rezultatet (outcome): ${outcomes}`, '', '', ''],
+      ['', '', '', '', '', 'promise_date: data e premtimit (për PROMISE_TO_PAY)', '', '', ''],
+      ['', '', '', '', '', 'next_action_date: data e ndjekjes së radhës', '', '', ''],
+    ];
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...examples]);
+    ws['!cols'] = [{ wch: 22 }, { wch: 20 }, { wch: 14 }, { wch: 14 }, { wch: 20 }, { wch: 50 }, { wch: 16 }, { wch: 16 }, { wch: 18 }];
+    XLSX.utils.book_append_sheet(wb, ws, 'Aktivitetet');
+    return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  }
+
+  templatePaymentsXlsx(): Buffer {
+    const headers = ['case_reference', 'amount', 'date', 'reference', 'officer_code', 'notes'];
+    const examples = [
+      ['DLR-2024-ABCDEF', 500.00, '2024-03-15', 'PAY-2024-001', 3, 'Pagesa e parë e muajit mars'],
+      ['DLR-2024-GHIJKL', 1200.50, '2024-03-16', '', 3, ''],
+      ['DLR-2024-MNOPQR', 300.00, '2024-03-17', 'PAY-2024-003', '', 'Pagese e pjesshme'],
+      ['', '', '', '', '', 'reference: nëse lihet bosh gjenerohet automatikisht'],
+    ];
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...examples]);
+    ws['!cols'] = [{ wch: 22 }, { wch: 12 }, { wch: 14 }, { wch: 20 }, { wch: 14 }, { wch: 50 }];
+    XLSX.utils.book_append_sheet(wb, ws, 'Pagesat');
+    return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   }
 
   async listJobs(limit = 20, type?: string): Promise<any[]> {
-    const where: any = {};
-    if (type) where.importType = type;
     const jobs = await this.prisma.importJob.findMany({
-      where,
+      where: type ? { importType: type as ImportType } : {},
       orderBy: { createdAt: 'desc' },
       take: limit,
       select: {
@@ -399,855 +459,10 @@ export class ImportService {
         totalRows: true, successfulRows: true, failedRows: true,
         createdAt: true, completedAt: true,
         uploadedBy: { select: { fullName: true } },
-        errors: { select: { rowNumber: true, errorMessage: true }, take: 100 },
+        errors: { select: { rowNumber: true, errorMessage: true }, orderBy: { rowNumber: 'asc' }, take: 100 },
       },
     });
-    return jobs.map(j => ({
-      ...j,
-      skippedRows: j.totalRows - j.successfulRows - j.failedRows,
-    }));
-  }
-
-  previewColumns(buffer: Buffer): PreviewResult {
-    let raw: any[];
-    try {
-      const workbook = XLSX.read(buffer, { type: 'buffer', raw: false, cellDates: false });
-      const sheet = workbook.Sheets[workbook.SheetNames[0]];
-      raw = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: true });
-    } catch (e: any) {
-      throw new BadRequestException(`Dokumenti nuk mund të lexohet: ${e.message}`);
-    }
-
-    if (raw.length === 0) throw new BadRequestException('Dokumenti nuk ka rreshta me të dhëna');
-
-    const originalHeaders = Object.keys(raw[0]);
-    const firstDataRow = raw[0];
-
-    const columns: ColumnMapping[] = originalHeaders.map(h => {
-      const resolved = resolveKey(h);
-      // resolved equals the canonical key only if it exists in ALL_FIELDS
-      const knownField = ALL_FIELDS.find(f => f.key === resolved);
-      return {
-        original: h,
-        mapped: knownField ? resolved : null,
-        confidence: knownField ? 'auto' : 'none',
-      };
-    });
-
-    const mappedKeys = new Set(columns.filter(c => c.mapped).map(c => c.mapped as string));
-
-    const requiredMissing = REQUIRED_COLS.filter(k => !mappedKeys.has(k));
-
-    const sampleValues: Record<string, string> = {};
-    for (const h of originalHeaders) {
-      sampleValues[h] = String(firstDataRow[h] ?? '').trim().slice(0, 60);
-    }
-
-    return {
-      totalRows: raw.length - 1,
-      columns,
-      requiredMissing,
-      sampleValues,
-      needsInstitution: !mappedKeys.has('institution_name'),
-    };
-  }
-
-  async startImportJob(
-    buffer: Buffer,
-    fileName: string,
-    importedById: string,
-    importedByUsername: string,
-    columnOverrides?: Record<string, string>,
-    institutionOverride?: string,
-  ): Promise<string> {
-    // Parse and validate synchronously so we can reject bad files immediately
-    let rows: ImportRow[];
-    try {
-      rows = this.parseFile(buffer, columnOverrides);
-    } catch (e: any) {
-      throw new BadRequestException(`Dokumenti nuk mund të lexohet: ${e.message}`);
-    }
-    if (rows.length === 0) throw new BadRequestException('Dokumenti nuk ka rreshta me të dhëna');
-    if (rows.length > 50000) throw new BadRequestException('Maksimumi i lejuar është 50,000 rreshta për import');
-
-    // Create job record upfront
-    const job = await this.prisma.importJob.create({
-      data: {
-        uploadedById: importedById,
-        importType: 'PORTFOLIO',
-        fileName,
-        status: 'PROCESSING',
-        totalRows: rows.length,
-        startedAt: new Date(),
-      },
-    });
-
-    // Process in background — do not await
-    setImmediate(() => {
-      this.processImport(rows, fileName, importedById, importedByUsername, job.id, columnOverrides, institutionOverride)
-        .catch(async (e) => {
-          await this.prisma.importJob.update({
-            where: { id: job.id },
-            data: { status: 'FAILED', completedAt: new Date() },
-          }).catch(() => {});
-        });
-    });
-
-    return job.id;
-  }
-
-  private parseFile(buffer: Buffer, overrides?: Record<string, string>): ImportRow[] {
-    const workbook = XLSX.read(buffer, { type: 'buffer', raw: false, cellDates: false });
-    const sheet = workbook.Sheets[workbook.SheetNames[0]];
-    const raw: any[] = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: true });
-    const seenKeys = new Set<string>();
-    return raw.map(r => {
-      const out: any = {};
-      seenKeys.clear();
-      for (const [k, v] of Object.entries(r)) {
-        // Manual override takes priority, then alias map
-        const resolved = overrides?.[k] ?? resolveKey(k);
-        if (resolved === '__ignore__') continue;
-        // Skip duplicate columns — Excel appends _1, _2 to repeated headers
-        if (seenKeys.has(resolved)) continue;
-        seenKeys.add(resolved);
-        const str = String(v ?? '').trim();
-        // Treat "0" as empty for non-numeric fields (bank exports zeros for missing data)
-        const isNumericField = ['current_outstanding_balance','original_loan_amount','principal_amount','interest_rate'].includes(resolved);
-        out[resolved] = (!isNumericField && str === '0') ? '' : str;
-      }
-      return out;
-    });
-  }
-
-  // ── Bulk partial update ────────────────────────────────────────────────────────
-
-  // Reference data loaded from DB — no hardcoded maps
-
-  // ── Import rollback ────────────────────────────────────────────────────────────
-
-  private readonly ROLLBACK_WINDOW_MS = 48 * 60 * 60 * 1000; // 48 hours
-
-  async rollbackCheck(jobId: string) {
-    const job = await this.prisma.importJob.findUnique({
-      where: { id: jobId },
-      select: {
-        id: true, fileName: true, importType: true, successfulRows: true,
-        status: true, completedAt: true,
-        cases: { select: { id: true, caseReference: true } },
-      },
-    });
-    if (!job) throw new Error('Importi nuk u gjet');
-
-    if (job.status === 'ROLLED_BACK') {
-      return { canRollback: false, reason: 'Ky import është anuluar tashmë.' };
-    }
-    if (job.status !== 'COMPLETED') {
-      return { canRollback: false, reason: 'Vetëm importet e kompletuar mund të anulohen.' };
-    }
-
-    const completedAt = job.completedAt ?? new Date(0);
-    if (Date.now() - completedAt.getTime() > this.ROLLBACK_WINDOW_MS) {
-      return {
-        canRollback: false,
-        reason: 'Anulimi është i mundur vetëm brenda 48 orëve nga përfundimi i importit. Ky import ka kaluar afatin.',
-      };
-    }
-
-    // ── PORTFOLIO (client) imports ──
-    if (job.importType === 'PORTFOLIO') {
-      const caseIds = job.cases.map((c) => c.id);
-      if (caseIds.length === 0) {
-        return { canRollback: false, reason: 'Ky import nuk krijoi asnjë rast. Nuk ka të dhëna për të anuluar.' };
-      }
-
-      // Find cases that have post-import manual work (created after completedAt, not from this import job)
-      const [manualActivities, manualPayments, manualAgreements, manualDocs, manualLegal] = await Promise.all([
-        this.prisma.activity.findMany({
-          where: { caseId: { in: caseIds }, createdAt: { gt: completedAt }, deletedAt: null, importJobId: null },
-          select: { caseId: true },
-        }),
-        this.prisma.payment.findMany({
-          where: { caseId: { in: caseIds }, createdAt: { gt: completedAt }, voidedAt: null, importJobId: null },
-          select: { caseId: true },
-        }),
-        this.prisma.agreement.findMany({
-          where: { caseId: { in: caseIds }, createdAt: { gt: completedAt } },
-          select: { caseId: true },
-        }),
-        this.prisma.document.findMany({
-          where: { caseId: { in: caseIds }, uploadedAt: { gt: completedAt } },
-          select: { caseId: true },
-        }),
-        this.prisma.legalProceeding.findMany({
-          where: { caseId: { in: caseIds }, createdAt: { gt: completedAt } },
-          select: { caseId: true },
-        }),
-      ]);
-
-      const protectedIds = new Set([
-        ...manualActivities.map((a) => a.caseId),
-        ...manualPayments.map((p) => p.caseId),
-        ...manualAgreements.map((a) => a.caseId),
-        ...manualDocs.map((d) => d.caseId),
-        ...manualLegal.map((l) => l.caseId),
-      ]);
-
-      const deletableCases = job.cases.filter((c) => !protectedIds.has(c.id));
-      const skippedCount   = job.cases.length - deletableCases.length;
-
-      if (deletableCases.length === 0) {
-        return {
-          canRollback: false,
-          reason: `Të gjitha ${job.cases.length} rastet e këtij importi kanë të dhëna të shtuara manualisht pas importit dhe nuk mund të fshihen.`,
-          importType: 'PORTFOLIO',
-          totalCases: job.cases.length,
-          deletableCount: 0,
-          skippedCount,
-        };
-      }
-
-      return {
-        canRollback: true,
-        importType: 'PORTFOLIO',
-        totalCases: job.cases.length,
-        deletableCount: deletableCases.length,
-        skippedCount,
-        cases: deletableCases.map((c) => c.caseReference),
-        reason: null,
-      };
-    }
-
-    // ── ACTIVITIES imports ──
-    if (job.importType === 'ACTIVITIES') {
-      const count = await this.prisma.activity.count({
-        where: { importJobId: jobId, deletedAt: null },
-      });
-      if (count === 0) {
-        return { canRollback: false, reason: 'Të gjitha aktivitetet e këtij importi janë fshirë tashmë.', importType: 'ACTIVITIES' };
-      }
-      return { canRollback: true, importType: 'ACTIVITIES', deletableCount: count, reason: null };
-    }
-
-    // ── PAYMENTS imports ──
-    if (job.importType === 'PAYMENTS') {
-      const count = await this.prisma.payment.count({
-        where: { importJobId: jobId, voidedAt: null },
-      });
-      if (count === 0) {
-        return { canRollback: false, reason: 'Të gjitha pagesat e këtij importi janë fshirë tashmë.', importType: 'PAYMENTS' };
-      }
-      return { canRollback: true, importType: 'PAYMENTS', deletableCount: count, reason: null };
-    }
-
-    return { canRollback: false, reason: 'Ky lloj importi nuk mbështet anulimin.' };
-  }
-
-  async rollback(jobId: string) {
-    const check = await this.rollbackCheck(jobId);
-    if (!check.canRollback) throw new Error(check.reason ?? 'Rollback i bllokuar');
-
-    const now = new Date();
-
-    // ── PORTFOLIO rollback ──
-    if (check.importType === 'PORTFOLIO') {
-      const job = await this.prisma.importJob.findUnique({
-        where: { id: jobId },
-        select: {
-          completedAt: true,
-          cases: {
-            select: { id: true, loanId: true, loan: { select: { borrowerId: true } } },
-          },
-        },
-      });
-      if (!job) throw new Error('Importi nuk u gjet');
-
-      const completedAt = job.completedAt ?? new Date(0);
-
-      // Re-determine safe cases inside the transaction to guard against race conditions
-      const [manualActivities, manualPayments, manualAgreements, manualDocs, manualLegal] = await Promise.all([
-        this.prisma.activity.findMany({
-          where: { caseId: { in: job.cases.map((c) => c.id) }, createdAt: { gt: completedAt }, deletedAt: null, importJobId: null },
-          select: { caseId: true },
-        }),
-        this.prisma.payment.findMany({
-          where: { caseId: { in: job.cases.map((c) => c.id) }, createdAt: { gt: completedAt }, voidedAt: null, importJobId: null },
-          select: { caseId: true },
-        }),
-        this.prisma.agreement.findMany({
-          where: { caseId: { in: job.cases.map((c) => c.id) }, createdAt: { gt: completedAt } },
-          select: { caseId: true },
-        }),
-        this.prisma.document.findMany({
-          where: { caseId: { in: job.cases.map((c) => c.id) }, uploadedAt: { gt: completedAt } },
-          select: { caseId: true },
-        }),
-        this.prisma.legalProceeding.findMany({
-          where: { caseId: { in: job.cases.map((c) => c.id) }, createdAt: { gt: completedAt } },
-          select: { caseId: true },
-        }),
-      ]);
-
-      const protectedIds = new Set([
-        ...manualActivities.map((a) => a.caseId),
-        ...manualPayments.map((p) => p.caseId),
-        ...manualAgreements.map((a) => a.caseId),
-        ...manualDocs.map((d) => d.caseId),
-        ...manualLegal.map((l) => l.caseId),
-      ]);
-
-      const safeCases = job.cases.filter((c) => !protectedIds.has(c.id));
-      if (safeCases.length === 0) throw new Error('Nuk ka raste të sigurta për fshirje pas verifikimit të fundit.');
-
-      const safeCaseIds   = safeCases.map((c) => c.id);
-      const safeLoanIds   = safeCases.map((c) => c.loanId);
-      const borrowerIds   = [...new Set(safeCases.map((c) => c.loan.borrowerId))];
-
-      await this.prisma.$transaction(async (tx) => {
-        // Cancel pending promises on deleted cases
-        await tx.promiseToPay.updateMany({
-          where: { caseId: { in: safeCaseIds }, status: 'PENDING' },
-          data: { status: 'CANCELLED' },
-        });
-        // Soft-delete any activities on these cases
-        await tx.activity.updateMany({
-          where: { caseId: { in: safeCaseIds }, deletedAt: null },
-          data: { deletedAt: now, deleteReason: 'Importi u anulua' },
-        });
-        // Void any payments on these cases
-        await tx.payment.updateMany({
-          where: { caseId: { in: safeCaseIds }, voidedAt: null },
-          data: { voidedAt: now, voidReason: 'Importi u anulua' },
-        });
-        await tx.caseStatusHistory.deleteMany({ where: { caseId: { in: safeCaseIds } } });
-        await tx.caseAssignment.deleteMany({ where: { caseId: { in: safeCaseIds } } });
-        await tx.loanParty.deleteMany({ where: { loanId: { in: safeLoanIds } } });
-        await tx.loanBalanceHistory.deleteMany({ where: { loanId: { in: safeLoanIds } } });
-        await tx.case.deleteMany({ where: { id: { in: safeCaseIds } } });
-        await tx.loan.deleteMany({ where: { id: { in: safeLoanIds } } });
-        // Only delete persons not referenced by any remaining loan
-        for (const borrowerId of borrowerIds) {
-          const otherLoans = await tx.loan.count({ where: { borrowerId } });
-          if (otherLoans === 0) {
-            await tx.personPhone.deleteMany({ where: { personId: borrowerId } });
-            await tx.person.deleteMany({ where: { id: borrowerId } });
-          }
-        }
-        await tx.importJob.update({ where: { id: jobId }, data: { status: 'ROLLED_BACK' } });
-      }, { timeout: 60000 });
-
-      return { deleted: safeCases.length, skipped: job.cases.length - safeCases.length, importType: 'PORTFOLIO' };
-    }
-
-    // ── ACTIVITIES rollback ──
-    if (check.importType === 'ACTIVITIES') {
-      const activities = await this.prisma.activity.findMany({
-        where: { importJobId: jobId, deletedAt: null },
-        select: { id: true, caseId: true },
-      });
-      const activityIds = activities.map((a) => a.id);
-      const affectedCaseIds = [...new Set(activities.map((a) => a.caseId))];
-
-      await this.prisma.$transaction(async (tx) => {
-        // Soft-delete the activities first, then cancel their promises (previous promises become current again)
-        await tx.activity.updateMany({
-          where: { id: { in: activityIds } },
-          data: { deletedAt: now, deleteReason: 'Importi u anulua' },
-        });
-        for (const id of activityIds) await cancelPromiseOfActivity(tx, id);
-        await tx.importJob.update({ where: { id: jobId }, data: { status: 'ROLLED_BACK' } });
-      }, { timeout: 120000 });
-
-      // Re-derive promises and follow-up dates of the affected cases
-      for (const caseId of affectedCaseIds) {
-        await refreshCasePromiseState(this.prisma, caseId);
-      }
-
-      return { deleted: activityIds.length, importType: 'ACTIVITIES' };
-    }
-
-    // ── PAYMENTS rollback ──
-    if (check.importType === 'PAYMENTS') {
-      const count = await this.prisma.payment.count({ where: { importJobId: jobId, voidedAt: null } });
-      const affectedPaymentCases = (await this.prisma.payment.findMany({
-        where: { importJobId: jobId, voidedAt: null }, select: { caseId: true }, distinct: ['caseId'],
-      })).map((p) => p.caseId);
-      await this.prisma.$transaction(async (tx) => {
-        await tx.payment.updateMany({
-          where: { importJobId: jobId, voidedAt: null },
-          data: { voidedAt: now, voidReason: 'Importi u anulua' },
-        });
-        await tx.importJob.update({ where: { id: jobId }, data: { status: 'ROLLED_BACK' } });
-      });
-      // Promises these payments had resolved are re-opened
-      for (const caseId of affectedPaymentCases) await refreshCasePromiseState(this.prisma, caseId);
-      return { deleted: count, importType: 'PAYMENTS' };
-    }
-
-    throw new Error('Ky lloj importi nuk mbështet anulimin.');
-  }
-
-  // ── Bulk partial update ────────────────────────────────────────────────────────
-
-  async bulkUpdate(buffer: Buffer, type: 'officer'|'secondary_officer'|'npl'|'institution'|'city'|'category'|'balance'|'phone2'|'office'|'guarantor1'|'guarantor2'|'inactive'|'edit_payment', performedById: string, fileName = `ndryshime-${type}.xlsx`) {
-    const wb = XLSX.read(buffer, { type: 'buffer' });
-    const sheet = wb.Sheets[wb.SheetNames[0]];
-    const rows: any[][] = XLSX.utils.sheet_to_json(sheet, { header: 1 });
-    // Skip header row if first cell looks like a header
-    const dataRows = rows.filter((r, i) => {
-      if (i === 0) {
-        const first = String(r[0] ?? '').toLowerCase();
-        return !['case', 'rasti', 'reference', 'nr', 'numri'].some(h => first.includes(h));
-      }
-      return true;
-    });
-
-    const job = await this.prisma.importJob.create({
-      data: { uploadedById: performedById, importType: 'BULK_UPDATE', fileName, status: 'PROCESSING', totalRows: dataRows.length, startedAt: new Date() },
-    });
-
-    let updated = 0, skipped = 0;
-    const errors: string[] = [];
-    // Track officer assignments for bulk notification (officerId → caseIds assigned)
-    const officerAssignments = new Map<string, string[]>();
-
-    // Pre-load lookups from DB (by numeric code)
-    let institutionByCode: Map<number, string> | null = null;
-    if (type === 'institution') {
-      const insts = await this.prisma.institution.findMany({ select: { id: true, code: true } });
-      institutionByCode = new Map(insts.map((i) => [i.code, i.id]));
-    }
-
-    let officerByCode: Map<number, string> | null = null;
-    if (type === 'officer' || type === 'secondary_officer') {
-      const officers = await this.prisma.user.findMany({
-        where: { isActive: true, role: { in: ['OFFICER', 'MANAGER', 'ADMIN'] as any[] } },
-        select: { id: true, userCode: true },
-      });
-      officerByCode = new Map(officers.map((o) => [o.userCode, o.id]));
-    }
-
-    let cityByCode: Map<number, string> | null = null;
-    if (type === 'city') {
-      const cities = await this.prisma.city.findMany({ select: { code: true, name: true } });
-      cityByCode = new Map(cities.map((c) => [c.code, c.name]));
-    }
-
-    let officeByCode: Map<string, string> | null = null;
-    if (type === 'office') {
-      const offices = await this.prisma.office.findMany({ select: { id: true, code: true } });
-      officeByCode = new Map(offices.map((o) => [o.code.toLowerCase(), o.id]));
-    }
-
-    for (let i = 0; i < dataRows.length; i++) {
-      const row = dataRows[i];
-      const caseRef = String(row[0] ?? '').trim();
-      const codeRaw = String(row[1] ?? '').trim();
-      const rowLabel = `Rreshti ${i + 2}`;
-
-      if (!caseRef) { skipped++; continue; }
-      if (type !== 'inactive' && type !== 'edit_payment' && !codeRaw) { skipped++; continue; }
-
-      // edit_payment uses col A as paymentReference — handle before the case lookup
-      if (type === 'edit_payment') {
-        const payRef = caseRef; // col A is payment_reference here
-        const amountRaw = String(row[1] ?? '').trim();
-        const dateRaw   = String(row[2] ?? '').trim();
-        const noteRaw   = String(row[3] ?? '').trim();
-
-        if (!amountRaw && !dateRaw && !noteRaw) { skipped++; continue; }
-
-        try {
-          const payment = await this.prisma.payment.findUnique({
-            where: { paymentReference: payRef },
-            select: { id: true, voidedAt: true, caseId: true },
-          });
-          if (!payment) { errors.push(`${rowLabel}: pagesa me referencë "${payRef}" nuk u gjet`); skipped++; continue; }
-          if (payment.voidedAt) { errors.push(`${rowLabel}: pagesa "${payRef}" është fshirë dhe nuk mund të ndryshohet`); skipped++; continue; }
-
-          const data: Record<string, any> = {};
-
-          if (amountRaw) {
-            const amount = parseFloat(amountRaw.replace(',', '.'));
-            if (isNaN(amount) || amount <= 0) { errors.push(`${rowLabel}: shuma "${amountRaw}" nuk është numër valid`); skipped++; continue; }
-            data.amount = amount;
-          }
-
-          if (dateRaw) {
-            const parsed = new Date(dateRaw);
-            if (isNaN(parsed.getTime())) { errors.push(`${rowLabel}: data "${dateRaw}" nuk mund të lexohet (formati: YYYY-MM-DD)`); skipped++; continue; }
-            data.paymentDate = parsed;
-          }
-
-          if (noteRaw) data.notes = noteRaw.slice(0, 500);
-
-          await this.prisma.payment.update({ where: { id: payment.id }, data });
-          await refreshCasePromiseState(this.prisma, payment.caseId);
-          updated++;
-        } catch (e: any) {
-          errors.push(`${rowLabel}: ${e.message}`);
-          skipped++;
-        }
-        continue;
-      }
-
-      try {
-        const cas = await this.prisma.case.findUnique({
-          where: { caseReference: caseRef },
-          select: { id: true, loanId: true, loan: { select: { borrowerId: true } } },
-        });
-        if (!cas) { errors.push(`${rowLabel}: rasti "${caseRef}" nuk u gjet`); skipped++; continue; }
-
-        if (type === 'officer') {
-          const code = parseInt(codeRaw);
-          const officerId = officerByCode!.get(code);
-          if (!officerId) { errors.push(`${rowLabel}: kodi i zyrtatit ${code} nuk ekziston`); skipped++; continue; }
-          await this.prisma.case.update({ where: { id: cas.id }, data: { assignedOfficerId: officerId } });
-          if (officerId !== performedById) {
-            if (!officerAssignments.has(officerId)) officerAssignments.set(officerId, []);
-            officerAssignments.get(officerId)!.push(cas.id);
-          }
-          updated++;
-        } else if (type === 'secondary_officer') {
-          const code = parseInt(codeRaw);
-          const officerId = officerByCode!.get(code);
-          if (!officerId) { errors.push(`${rowLabel}: kodi i zyrtatit dytësor ${code} nuk ekziston`); skipped++; continue; }
-          await this.prisma.case.update({ where: { id: cas.id }, data: { secondaryOfficerId: officerId } });
-          updated++;
-        } else if (type === 'category') {
-          errors.push(`${rowLabel}: lloji "category" nuk mbështetet më`); skipped++; continue;
-        } else if (type === 'balance') {
-          const amount = parseFloat(codeRaw);
-          if (isNaN(amount) || amount < 0) { errors.push(`${rowLabel}: borgji "${codeRaw}" nuk është numër valid`); skipped++; continue; }
-          if (!cas.loanId) { errors.push(`${rowLabel}: rasti "${caseRef}" nuk ka kredi`); skipped++; continue; }
-          await this.prisma.loan.update({ where: { id: cas.loanId }, data: { currentOutstandingBalance: amount } });
-          updated++;
-        } else if (type === 'phone2') {
-          if (!cas.loan?.borrowerId) { errors.push(`${rowLabel}: rasti "${caseRef}" nuk ka huamarrës`); skipped++; continue; }
-          const existing = await this.prisma.personPhone.findFirst({
-            where: { personId: cas.loan.borrowerId, isPrimary: false, isActive: true },
-          });
-          if (existing) {
-            await this.prisma.personPhone.update({ where: { id: existing.id }, data: { phoneNumber: codeRaw } });
-          } else {
-            await this.prisma.personPhone.create({ data: { personId: cas.loan.borrowerId, phoneNumber: codeRaw, isPrimary: false, isActive: true } });
-          }
-          updated++;
-        } else if (type === 'institution') {
-          const code = parseInt(codeRaw);
-          const instId = institutionByCode!.get(code);
-          if (!instId) { errors.push(`${rowLabel}: kodi i institucionit ${code} nuk ekziston`); skipped++; continue; }
-          await this.prisma.loan.update({ where: { id: cas.loanId }, data: { institutionId: instId } });
-          updated++;
-        } else if (type === 'city') {
-          const code = parseInt(codeRaw);
-          const cityName = cityByCode!.get(code);
-          if (!cityName) { errors.push(`${rowLabel}: kodi i qytetit ${code} nuk ekziston`); skipped++; continue; }
-          await this.prisma.person.update({ where: { id: cas.loan.borrowerId }, data: { city: cityName } });
-          updated++;
-        } else if (type === 'office') {
-          const officeId = officeByCode!.get(codeRaw.toLowerCase());
-          if (!officeId) { errors.push(`${rowLabel}: kodi i zyrës "${codeRaw}" nuk ekziston`); skipped++; continue; }
-          await this.prisma.case.update({ where: { id: cas.id }, data: { officeId } });
-          updated++;
-        } else if (type === 'guarantor1' || type === 'guarantor2') {
-          const fullName = codeRaw.trim();
-          const phone = String(row[2] ?? '').trim();
-          if (!fullName) { skipped++; continue; }
-          const guarantorIndex = type === 'guarantor1' ? 0 : 1;
-          const safeFullName = fullName.slice(0, 200);
-          const loanParties = await this.prisma.loanParty.findMany({
-            where: { loanId: cas.loanId, role: 'GUARANTOR' },
-            orderBy: { createdAt: 'asc' },
-            select: { id: true, personId: true },
-          });
-          if (loanParties[guarantorIndex]) {
-            const personId = loanParties[guarantorIndex].personId;
-            await this.prisma.person.update({ where: { id: personId }, data: { fullName: safeFullName } });
-            if (phone) {
-              const ph = phone.slice(0, 30);
-              const existing = await this.prisma.personPhone.findFirst({ where: { personId, isPrimary: true } });
-              if (existing) {
-                await this.prisma.personPhone.update({ where: { id: existing.id }, data: { phoneNumber: ph } });
-              } else {
-                await this.prisma.personPhone.create({ data: { personId, phoneNumber: ph, phoneType: 'MOBILE', isPrimary: true } });
-              }
-            }
-          } else {
-            const syntheticId = `NOID-G${guarantorIndex + 1}-${cas.loanId.slice(0, 10)}`.slice(0, 30);
-            const person = await this.prisma.person.upsert({
-              where: { personalId: syntheticId },
-              create: { personalId: syntheticId, fullName: safeFullName },
-              update: { fullName: safeFullName },
-            });
-            if (phone) {
-              const ph = phone.slice(0, 30);
-              const exists = await this.prisma.personPhone.findFirst({ where: { personId: person.id, phoneNumber: ph } });
-              if (!exists) await this.prisma.personPhone.create({ data: { personId: person.id, phoneNumber: ph, phoneType: 'MOBILE', isPrimary: true } });
-            }
-            await this.prisma.loanParty.createMany({ data: [{ loanId: cas.loanId, personId: person.id, role: 'GUARANTOR' }], skipDuplicates: true });
-          }
-          updated++;
-        } else if (type === 'inactive') {
-          const VALID_INACTIVE = ['CLOSED', 'SUSPENDED', 'LEGAL', 'ANKES', 'AKTGJYKIM'] as const;
-          type InactiveStatus = typeof VALID_INACTIVE[number];
-          const targetStatus: InactiveStatus = codeRaw ? (codeRaw.toUpperCase() as InactiveStatus) : 'CLOSED';
-          if (!VALID_INACTIVE.includes(targetStatus)) {
-            errors.push(`${rowLabel}: statusi "${codeRaw}" nuk është i vlefshëm (CLOSED, SUSPENDED, LEGAL, ANKES, AKTGJYKIM)`);
-            skipped++;
-            continue;
-          }
-          await this.prisma.case.update({ where: { id: cas.id }, data: { status: targetStatus } });
-          updated++;
-        }
-      } catch (e: any) {
-        errors.push(`${rowLabel}: ${e.message}`);
-        skipped++;
-      }
-    }
-
-    // Send one notification per officer with summary of newly assigned cases
-    if (officerAssignments.size > 0) {
-      const notifs: { userId: string; title: string; body?: string; link: string }[] = [];
-      for (const [officerId, caseIds] of officerAssignments) {
-        if (caseIds.length === 1) {
-          notifs.push({ userId: officerId, title: 'Ti u caktove si oficer i një rasti të ri', link: `/cases/${caseIds[0]}` });
-        } else {
-          notifs.push({ userId: officerId, title: `Ti u caktove si oficer në ${caseIds.length} raste të reja`, link: `/cases` });
-        }
-      }
-      try {
-        await this.prisma.notification.createMany({ data: notifs, skipDuplicates: true });
-      } catch { /* non-fatal — notifications are best-effort */ }
-    }
-
-    try {
-      await this.prisma.importJob.update({
-        where: { id: job.id },
-        data: { status: 'COMPLETED', successfulRows: updated, failedRows: errors.length, completedAt: new Date() },
-      });
-    } catch { /* best-effort — don't fail the response over a job status update */ }
-
-    return { updated, skipped, errors: errors.slice(0, 200), total: dataRows.length };
-  }
-
-  private prepareRows(rows: ImportRow[], institutionOverride?: string) {
-    if (institutionOverride?.trim()) {
-      for (const row of rows) {
-        if (!row.institution_name?.trim()) row.institution_name = institutionOverride.trim();
-      }
-    }
-    for (const row of rows) {
-      if (!row.full_name?.trim() && ((row as any).first_name || (row as any).last_name)) {
-        const fn = ((row as any).first_name ?? '').trim();
-        const ln = ((row as any).last_name ?? '').trim();
-        row.full_name = (fn + (ln ? ' ' + ln : '')).trim();
-      }
-    }
-  }
-
-  private validateRequiredCols(rows: ImportRow[]) {
-    const firstRowKeys = Object.keys(rows[0]);
-    const missing = REQUIRED_COLS.filter(k => !firstRowKeys.includes(k));
-    if (missing.length) {
-      const labels = missing.map(k => ALL_FIELDS.find(f => f.key === k)?.label ?? k);
-      throw new BadRequestException(`Kolona të detyrueshme mungojnë: ${labels.join(', ')}.`);
-    }
-  }
-
-  private async processImport(
-    rows: ImportRow[],
-    fileName: string,
-    importedById: string,
-    importedByUsername: string,
-    jobId: string,
-    _columnOverrides?: Record<string, string>,
-    institutionOverride?: string,
-  ): Promise<void> {
-    this.prepareRows(rows, institutionOverride);
-
-    const errors: { row: number; loan_number: string; error: string }[] = [];
-    let succeeded = 0, failed = 0, skipped = 0;
-
-    const institutions = await this.prisma.institution.findMany({ select: { id: true, name: true, shortName: true, code: true } });
-    const instByCode = new Map(institutions.map(i => [i.code, i]));
-    const instByName = new Map(institutions.map(i => [i.name.toLowerCase().trim(), i]));
-    const offices = await this.prisma.office.findMany({ select: { id: true, code: true } });
-    const officeMap = new Map(offices.map(o => [o.code.toLowerCase(), o]));
-    const officers = await this.prisma.user.findMany({ select: { id: true, fullName: true, userCode: true } });
-    const officerMap = new Map(officers.map(o => [o.fullName.toLowerCase().trim(), o.id]));
-    const officerFirstNameMap = new Map(officers.map(o => [o.fullName.toLowerCase().trim().split(/\s+/)[0], o.id]));
-    const officerIdSet = new Set(officers.map(o => o.id));
-    const officerByCode = new Map(officers.map(o => [o.userCode, o.id]));
-    const cities = await this.prisma.city.findMany({ select: { code: true, name: true } });
-    const cityByCode = new Map(cities.map(c => [c.code, c.name]));
-
-    // Pre-load all existing loan numbers in one query instead of per-row lookups
-    const existingLoanNumbers = new Set(
-      (await this.prisma.loan.findMany({ select: { loanNumber: true } })).map(l => l.loanNumber),
-    );
-
-    const CHUNK_SIZE = 500;
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      const rowNum = i + 2;
-      const loanNum = cleanId(row.loan_number) || `row-${rowNum}`;
-
-      // Yield to event loop between chunks to keep memory stable and server responsive
-      if (i > 0 && i % CHUNK_SIZE === 0) {
-        await new Promise<void>(r => setImmediate(r));
-      }
-
-      // Save progress every 100 rows so the UI stays current and a crash is recoverable
-      if (i > 0 && i % 100 === 0) {
-        await this.prisma.importJob.update({
-          where: { id: jobId },
-          data: { successfulRows: succeeded, failedRows: failed },
-        }).catch(() => {});
-      }
-
-      try {
-        this.validateRow(row, rowNum);
-
-        if (existingLoanNumbers.has(loanNum)) { skipped++; continue; }
-
-        const instRaw = row.institution_name?.trim() ?? '';
-        const instCode = parseInt(instRaw);
-        let institution: { id: string; name: string; shortName: string } | undefined;
-        if (!isNaN(instCode) && String(instCode) === instRaw) {
-          institution = instByCode.get(instCode);
-        }
-        if (!institution) institution = instByName.get(instRaw.toLowerCase());
-        if (!institution) {
-          const name = instRaw || 'Unknown';
-          const created = await this.prisma.institution.create({
-            data: { name, shortName: name.slice(0, 20) },
-            select: { id: true, name: true, shortName: true, code: true },
-          });
-          institution = created;
-          instByCode.set(created.code, created);
-          instByName.set(created.name.toLowerCase().trim(), created);
-        }
-
-        const officeCode = row.office_code?.trim().toLowerCase();
-        const office = officeCode ? officeMap.get(officeCode) : undefined;
-
-        const resolveOfficer = (id: string | undefined, name: string | undefined) => {
-          const val = (id ?? name ?? '').trim();
-          if (!val) return undefined;
-          const codeNum = parseInt(val);
-          if (!isNaN(codeNum) && String(codeNum) === val) {
-            const byCode = officerByCode.get(codeNum);
-            if (byCode) return byCode;
-          }
-          if (officerIdSet.has(val)) return val;
-          const key = val.toLowerCase();
-          return officerMap.get(key) ?? officerFirstNameMap.get(key.split(/\s+/)[0]) ?? undefined;
-        };
-        const assignedOfficerId  = resolveOfficer(row.assigned_officer_id, row.assigned_officer_name);
-        const secondaryOfficerId = resolveOfficer(row.secondary_officer_id, row.secondary_officer_name);
-
-        await this.prisma.$transaction(async (tx) => {
-          const personalId = (cleanId(row.personal_id) || `NOID-${loanNum}`).slice(0, 30);
-          const fullName = (row.full_name?.trim() || '').slice(0, 200);
-
-          let cityVal = row.city?.trim() || undefined;
-          if (cityVal) {
-            const cityCode = parseInt(cityVal);
-            if (!isNaN(cityCode) && String(cityCode) === cityVal) {
-              cityVal = cityByCode.get(cityCode) ?? cityVal;
-            }
-          }
-
-          const borrower = await tx.person.upsert({
-            where: { personalId },
-            create: { personalId, fullName, address: row.address?.trim() || undefined, city: cityVal },
-            update: { fullName, ...(row.address?.trim() && { address: row.address.trim() }), ...(cityVal && { city: cityVal }) },
-          });
-
-          for (const [phone, isPrimary] of [[row.phone1?.trim(), true], [row.phone2?.trim(), false]] as [string | undefined, boolean][]) {
-            if (phone) {
-              const phoneNum = phone.slice(0, 30);
-              const exists = await tx.personPhone.findFirst({ where: { personId: borrower.id, phoneNumber: phoneNum } });
-              if (!exists) await tx.personPhone.create({ data: { personId: borrower.id, phoneNumber: phoneNum, phoneType: 'MOBILE', isPrimary } });
-            }
-          }
-
-          const principalAmt = parseDecimal(row.principal_amount || row.original_loan_amount);
-          const originalAmt  = parseDecimal(row.original_loan_amount || row.principal_amount);
-
-          const loan = await tx.loan.create({
-            data: {
-              loanNumber: loanNum,
-              institutionId: institution!.id,
-              borrowerId: borrower.id,
-              originalLoanAmount: originalAmt,
-              disbursedAmount: principalAmt || originalAmt,
-              currentOutstandingBalance: parseDecimal(row.current_outstanding_balance),
-              interestRate: row.interest_rate ? parseDecimal(row.interest_rate) : undefined,
-              productType: row.product_type?.trim() || undefined,
-              disbursementDate: parseDate(row.disbursement_date) ?? undefined,
-              lastPaymentDate: parseDate(row.last_payment_date),
-            },
-          });
-
-          await tx.loanParty.create({ data: { loanId: loan.id, personId: borrower.id, role: 'BORROWER' } });
-
-          const upsertParty = async (rawId: string | undefined, rawFullName: string | undefined, rawFirstName: string | undefined, rawLastName: string | undefined, rawPhone: string | undefined, role: LoanPartyRole, syntheticIdSuffix?: string) => {
-            let pid = cleanId(rawId);
-            let fName = rawFirstName?.trim() || '';
-            let lName = rawLastName?.trim() || '';
-            if (!fName && rawFullName) { const split = splitName(rawFullName); fName = split?.firstName ?? ''; lName = split?.lastName ?? ''; }
-            if (!fName) return;
-            if (!pid) pid = `NOID-${role}-${loanNum}-${syntheticIdSuffix ?? '1'}`;
-            const safePid = pid.slice(0, 30);
-            const safeFullName = (fName + (lName ? ' ' + lName : '')).trim().slice(0, 200);
-            const person = await tx.person.upsert({ where: { personalId: safePid }, create: { personalId: safePid, fullName: safeFullName }, update: { fullName: safeFullName } });
-            if (rawPhone?.trim()) {
-              const ph = rawPhone.trim().slice(0, 30);
-              const exists = await tx.personPhone.findFirst({ where: { personId: person.id, phoneNumber: ph } });
-              if (!exists) await tx.personPhone.create({ data: { personId: person.id, phoneNumber: ph, phoneType: 'MOBILE', isPrimary: true } });
-            }
-            await tx.loanParty.createMany({ data: [{ loanId: loan.id, personId: person.id, role }], skipDuplicates: true });
-          };
-
-          await upsertParty(row.guarantor_personal_id, row.guarantor_full_name, row.guarantor_first_name, row.guarantor_last_name, row.guarantor_phone, 'GUARANTOR', '1');
-          await upsertParty(row.guarantor2_personal_id, row.guarantor2_full_name, undefined, undefined, row.guarantor2_phone, 'GUARANTOR', '2');
-          await upsertParty(row.co_borrower_personal_id, row.co_borrower_full_name, row.co_borrower_first_name, row.co_borrower_last_name, row.co_borrower_phone, 'CO_BORROWER', '1');
-
-          const year = new Date().getFullYear();
-          const caseRef = `DLR-${year}-${loan.id.slice(0, 6).toUpperCase()}`;
-          await tx.case.create({
-            data: { caseReference: caseRef, loanId: loan.id, officeId: office?.id, assignedOfficerId: assignedOfficerId ?? undefined, secondaryOfficerId: secondaryOfficerId ?? undefined, importJobId: jobId, status: 'ACTIVE' },
-          });
-        });
-
-        // Track newly inserted loan numbers so in-file duplicates are caught without a DB query
-        existingLoanNumbers.add(loanNum);
-        succeeded++;
-      } catch (e: any) {
-        failed++;
-        const raw = e.message ?? String(e);
-        const msg = this.friendlyImportError(raw);
-        errors.push({ row: rowNum, loan_number: loanNum, error: msg });
-        await this.prisma.importError.create({
-          data: { importJobId: jobId, rowNumber: rowNum, errorMessage: msg, rawData: JSON.stringify(rows[i]) },
-        }).catch(() => {});
-      }
-    }
-
-    await this.prisma.importJob.update({
-      where: { id: jobId },
-      data: { status: failed === rows.length ? 'FAILED' : 'COMPLETED', successfulRows: succeeded, failedRows: failed, totalRows: rows.length, completedAt: new Date() },
-    });
-
-    await this.audit.log({
-      userId: importedById,
-      username: importedByUsername,
-      action: 'LOAN_IMPORT',
-      entity: 'Loan',
-      details: `Import "${fileName}": ${succeeded} sukses, ${failed} gabime, ${skipped} anashkaluar nga ${rows.length} gjithsej`,
-    });
+    return jobs.map((j) => ({ ...j, skippedRows: Math.max(0, j.totalRows - j.successfulRows - j.failedRows) }));
   }
 
   // ── Activity type alias map ────────────────────────────────────────────────────
@@ -1300,291 +515,880 @@ export class ImportService {
     return valid.includes(upper) ? upper : null;
   }
 
-  templateActivitiesXlsx(): Buffer {
-    const headers = ['case_reference', 'activity_type', 'date', 'officer_code', 'outcome', 'notes', 'promise_amount', 'promise_date', 'next_action_date'];
-    const types = ['CALL','VISIT','SMS','EMAIL','LETTER','PROMISE_TO_PAY','PAYMENT_RECEIVED','LEGAL_ACTION','NOTE','FIELD_VISIT','CALL_BORROWER','CALL_GUARANTOR','VISIT_BORROWER','VISIT_GUARANTOR','WARNING_LETTER','MEETING_BORROWER','MEETING_GUARANTOR'].join(', ');
-    const outcomes = ['CONTACTED','NO_ANSWER','PROMISE_RECEIVED','REFUSED','PARTIAL_PAYMENT','FULL_PAYMENT','DISPUTE','DECEASED','OTHER'].join(', ');
-    const examples = [
-      ['DLR-2024-ABCDEF', 'CALL', '2024-03-15', 3, 'CONTACTED', 'Klienti u kontaktua, premtoi pagesë brenda javës', '', '', '2024-03-22'],
-      ['DLR-2024-GHIJKL', 'PROMISE_TO_PAY', '2024-03-16', 3, 'PROMISE_RECEIVED', 'Premtim pagese', 500, '2024-03-30', ''],
-      ['DLR-2024-MNOPQR', 'VISIT', '2024-03-17', '', 'NO_ANSWER', 'Nuk u gjet në shtëpi', '', '', ''],
-      ['', '', '', '', '', `Llojet e aktivitetit (activity_type): ${types}`, '', '', ''],
-      ['', '', '', '', '', `Rezultatet (outcome): ${outcomes}`, '', '', ''],
-      ['', '', '', '', '', 'promise_date: data e premtimit (për PROMISE_TO_PAY)', '', '', ''],
-      ['', '', '', '', '', 'next_action_date: data e ndjekjes së radhës', '', '', ''],
-    ];
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([headers, ...examples]);
-    ws['!cols'] = [{ wch: 22 }, { wch: 20 }, { wch: 14 }, { wch: 14 }, { wch: 20 }, { wch: 50 }, { wch: 16 }, { wch: 16 }, { wch: 18 }];
-    XLSX.utils.book_append_sheet(wb, ws, 'Aktivitetet');
-    return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-  }
+  // ── Activities ───────────────────────────────────────────────────────────────
 
-  templatePaymentsXlsx(): Buffer {
-    const headers = ['case_reference', 'amount', 'date', 'reference', 'officer_code', 'notes'];
-    const examples = [
-      ['DLR-2024-ABCDEF', 500.00, '2024-03-15', 'PAY-2024-001', 3, 'Pagesa e parë e muajit mars'],
-      ['DLR-2024-GHIJKL', 1200.50, '2024-03-16', '', 3, ''],
-      ['DLR-2024-MNOPQR', 300.00, '2024-03-17', 'PAY-2024-003', '', 'Pagese e pjesshme'],
-      ['', '', '', '', '', 'reference: nëse lihet bosh gjenerohet automatikisht'],
-    ];
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([headers, ...examples]);
-    ws['!cols'] = [{ wch: 22 }, { wch: 12 }, { wch: 14 }, { wch: 20 }, { wch: 14 }, { wch: 50 }];
-    XLSX.utils.book_append_sheet(wb, ws, 'Pagesat');
-    return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-  }
+  importActivities(buffer: Buffer, importedById: string, fileName: string, preview: boolean): Promise<ImportOutcome> {
+    return this.exclusive(preview, async () => {
+      const { headers, records } = toRecords(readLines(buffer), normaliseKey);
+      const REF = ['case_reference', 'caseref', 'ref'];
+      const TYPE = ['activity_type', 'activitytype', 'tipi', 'type'];
+      const DATE = ['date', 'data', 'occurred_at'];
+      requireColumns(headers, [['case_reference', REF], ['activity_type', TYPE], ['date', DATE]]);
+      // The template's help lines only fill the notes column
+      const rows = records.filter((r) => pick(r.values, ...REF) !== '' || pick(r.values, ...TYPE) !== '');
+      if (rows.length === 0) throw new BadRequestException('Dokumenti nuk ka rreshta me të dhëna');
 
-  async importActivities(buffer: Buffer, importedById: string, fileName = 'aktivitetet.xlsx'): Promise<{ total: number; succeeded: number; failed: number; errors: { row: number; ref: string; error: string }[] }> {
-    const wb = XLSX.read(buffer, { type: 'buffer', raw: false, cellDates: false });
-    const sheet = wb.Sheets[wb.SheetNames[0]];
-    const raw: any[] = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: true });
-    if (raw.length === 0) throw new BadRequestException('Dokumenti nuk ka rreshta me të dhëna');
-    if (raw.length > 50000) throw new BadRequestException('Maksimumi i lejuar është 50,000 rreshta');
+      const findCase = await this.findCases(rows.map((r) => text(pick(r.values, ...REF))));
+      const { byCode } = await this.officerCodes();
+      const caseIds = rows.map((r) => findCase(text(pick(r.values, ...REF)))?.id).filter(Boolean) as string[];
+      const sameKey = (caseId: string, type: string, date: Date, notes: string) => `${caseId}|${type}|${dayKey(date)}|${notes}`;
+      const known = new Set(
+        (await this.prisma.activity.findMany({
+          where: { caseId: { in: caseIds }, deletedAt: null },
+          select: { caseId: true, activityType: true, occurredAt: true, notes: true },
+        })).map((a) => sameKey(a.caseId, a.activityType, a.occurredAt, (a.notes ?? '').trim())),
+      );
 
-    const job = await this.prisma.importJob.create({
-      data: { uploadedById: importedById, importType: 'ACTIVITIES', fileName, status: 'PROCESSING', totalRows: raw.length, startedAt: new Date() },
-    });
+      const errors: RowNote[] = [];
+      const activities: (Prisma.ActivityCreateManyInput & { id: string })[] = [];
+      const promises: Prisma.PromiseToPayCreateManyInput[] = [];
 
-    const rows = raw.map(r => {
-      const out: Record<string, string> = {};
-      for (const [k, v] of Object.entries(r)) { out[normaliseKey(k)] = String(v ?? '').trim(); }
-      return out;
-    });
+      for (const { num, values } of rows) {
+        const ref = text(pick(values, ...REF));
+        try {
+          if (!ref) throw new RowError('case_reference mungon');
+          const cas = findCase(ref);
+          if (!cas) throw new RowError('klienti me këtë referencë nuk u gjet');
+          const typeRaw = text(pick(values, ...TYPE));
+          const activityType = this.resolveActivityType(typeRaw);
+          if (!activityType) throw new RowError(`activity_type "${typeRaw}" nuk njihet`);
+          const dateRaw = pick(values, ...DATE);
+          const occurredAt = parseDay(dateRaw);
+          if (!occurredAt) throw new RowError(`data "${dateRaw}" nuk është datë e vlefshme (p.sh. 25.12.2025)`);
+          if (isFutureDay(occurredAt)) throw new RowError('data e aktivitetit është në të ardhmen');
 
-    // Pre-load lookup tables in bulk
-    const officers = await this.prisma.user.findMany({ select: { id: true, userCode: true } });
-    const officerByCode = new Map(officers.map(o => [o.userCode, o.id]));
+          const outcomeRaw = text(pick(values, 'outcome', 'rezultati'));
+          const result = outcomeRaw ? this.resolveActivityOutcome(outcomeRaw) : null;
+          if (outcomeRaw && !result) throw new RowError(`outcome "${outcomeRaw}" nuk njihet`);
 
-    const caseRefs = [...new Set(rows.map(r => (r['case_reference'] ?? r['caseref'] ?? r['ref'] ?? '').trim()).filter(Boolean))];
-    const cases = await this.prisma.case.findMany({ where: { caseReference: { in: caseRefs } }, select: { id: true, caseReference: true } });
-    const caseByRef = new Map(cases.map(c => [c.caseReference, c.id]));
+          const code = text(pick(values, 'officer_code', 'officer', 'zyrtari'));
+          if (code && !byCode.has(code)) throw new RowError(`kodi i zyrtarit "${code}" nuk ekziston`);
+          const officerId = code ? byCode.get(code)!.id : importedById;
 
-    const errors: { row: number; ref: string; error: string }[] = [];
-    type ActivityRecord = import('@prisma/client').Prisma.ActivityCreateManyInput;
-    type ValidActivity = { row: ActivityRecord; isPromise: boolean; promiseDate?: Date; promiseAmount?: number; caseId: string; officerId: string };
-    const valid: ValidActivity[] = [];
-    const CHUNK = 500;
+          const optionalDay = (raw: Cell, label: string) => {
+            if (raw === '') return undefined;
+            const d = parseDay(raw);
+            if (!d) throw new RowError(`${label} "${raw}" nuk është datë e vlefshme`);
+            return d;
+          };
+          const promiseDate = optionalDay(pick(values, 'promise_date', 'data_premtimit', 'datapremtimit'), 'promise_date');
+          const nextActionDate = optionalDay(pick(values, 'next_action_date', 'data_ndjekjes', 'followup', 'follow_up'), 'next_action_date');
+          const amountRaw = pick(values, 'promise_amount', 'shuma', 'vlera');
+          const promiseAmount = amountRaw === '' ? undefined : parseAmount(amountRaw);
+          if (promiseAmount === null || (promiseAmount !== undefined && promiseAmount < 0)) throw new RowError(`shuma "${amountRaw}" nuk është numër i vlefshëm`);
 
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      const rowNum = i + 2;
-      const caseRef = (row['case_reference'] ?? row['caseref'] ?? row['ref'] ?? '').trim();
-      const actTypeRaw = (row['activity_type'] ?? row['activitytype'] ?? row['tipi'] ?? row['type'] ?? '').trim();
+          const isPromise = activityType === 'PROMISE_TO_PAY' || result === 'PROMISE_RECEIVED';
+          const due = promiseDate ?? nextActionDate;
+          if (isPromise && !due) throw new RowError('premtimi duhet të ketë datë (promise_date)');
+          if (isPromise && !promiseAmount) throw new RowError('premtimi duhet të ketë shumë (promise_amount)');
 
-      if (!caseRef && !actTypeRaw) continue; // blank row
+          const notes = text(pick(values, 'notes', 'shenime', 'shenimet', 'pershkrimi'));
+          const key = sameKey(cas.id, activityType, occurredAt, notes);
+          if (known.has(key)) throw new RowError('ky aktivitet ekziston tashmë — nuk u importua');
+          known.add(key);
 
-      const dateRaw = row['date'] ?? row['data'] ?? row['occurred_at'] ?? '';
-      const notesRaw = row['notes'] ?? row['shenime'] ?? row['shenimet'] ?? row['pershkrimi'] ?? '';
-      const outcomeRaw = row['outcome'] ?? row['rezultati'] ?? '';
-      const promiseAmtRaw = row['promise_amount'] ?? row['shuma'] ?? row['vlera'] ?? '';
-      const officerCodeRaw = row['officer_code'] ?? row['officer'] ?? row['zyrtari'] ?? '';
-      const promiseDateRaw = row['promise_date'] ?? row['data_premtimit'] ?? row['datapremtimit'] ?? '';
-      const nextActionDateRaw = row['next_action_date'] ?? row['data_ndjekjes'] ?? row['datandardjekjes'] ?? row['followup'] ?? row['follow_up'] ?? '';
-
-      try {
-        if (!caseRef) throw new Error('case_reference mungon');
-        const actType = this.resolveActivityType(actTypeRaw);
-        if (!actType) throw new Error(`activity_type "${actTypeRaw}" nuk njihet`);
-        const occurredAt = parseDate(dateRaw);
-        if (!occurredAt) throw new Error(`data "${dateRaw}" nuk mund të lexohet`);
-        const caseId = caseByRef.get(caseRef);
-        if (!caseId) throw new Error(`rasti "${caseRef}" nuk u gjet`);
-
-        let officerId = importedById;
-        if (officerCodeRaw) {
-          const code = parseInt(officerCodeRaw);
-          const found = !isNaN(code) ? officerByCode.get(code) : undefined;
-          if (found) officerId = found;
+          const id = randomUUID();
+          activities.push({
+            id, caseId: cas.id, officerId, activityType: activityType as any, occurredAt,
+            notes: notes || undefined, outcome: (result ?? undefined) as any,
+            promiseAmount: promiseAmount || undefined, nextActionDate: nextActionDate ?? promiseDate,
+          });
+          if (isPromise) promises.push({ caseId: cas.id, activityId: id, createdById: officerId, promisedAmount: promiseAmount!, promiseDate: due! });
+        } catch (e) {
+          if (!(e instanceof RowError)) throw e;
+          errors.push({ row: num, ref: ref || '—', error: e.message });
         }
-
-        const promiseDate = promiseDateRaw ? parseDate(promiseDateRaw) : undefined;
-        const nextActionDate = nextActionDateRaw ? parseDate(nextActionDateRaw) : undefined;
-
-        const isPromise = actType === 'PROMISE_TO_PAY' || this.resolveActivityOutcome(outcomeRaw) === 'PROMISE_RECEIVED';
-        const resolvedPromiseDate = promiseDate ?? nextActionDate;
-
-        valid.push({
-          row: {
-            caseId,
-            officerId,
-            importJobId: job.id,
-            activityType: actType as any,
-            occurredAt,
-            notes: notesRaw || undefined,
-            outcome: (this.resolveActivityOutcome(outcomeRaw) ?? undefined) as any,
-            promiseAmount: promiseAmtRaw ? parseDecimal(promiseAmtRaw) || undefined : undefined,
-            nextActionDate: nextActionDate ?? (promiseDate ?? undefined),
-          },
-          isPromise,
-          promiseDate: resolvedPromiseDate,
-          promiseAmount: promiseAmtRaw ? parseDecimal(promiseAmtRaw) || undefined : undefined,
-          caseId,
-          officerId,
-        });
-      } catch (e: any) {
-        errors.push({ row: rowNum, ref: caseRef || `rreshti ${rowNum}`, error: e.message });
       }
 
-      if (i > 0 && i % CHUNK === 0) await new Promise<void>(r => setImmediate(r));
-    }
+      const summary = outcome(preview, rows.length, activities.length, errors, [], [
+        `${activities.length} aktivitete, prej tyre ${promises.length} premtime`,
+      ]);
+      if (preview || activities.length === 0) return summary;
 
-    // Oldest conversation first, so the newest promise of each case is the one that stays current
-    valid.sort((a, b) => new Date(a.row.occurredAt as any).getTime() - new Date(b.row.occurredAt as any).getTime());
-
-    // Bulk insert in chunks, then create PromiseToPay records for promise activities
-    let succeeded = 0;
-    for (let i = 0; i < valid.length; i += CHUNK) {
-      const chunk = valid.slice(i, i + CHUNK);
-      // createMany doesn't return ids, so insert promises one by one to get ids
-      const promiseRows = chunk.filter(v => v.isPromise && v.promiseDate);
-      const plainRows = chunk.filter(v => !v.isPromise || !v.promiseDate);
-
-      if (plainRows.length > 0) {
-        const res = await this.prisma.activity.createMany({ data: plainRows.map(v => v.row) });
-        succeeded += res.count;
-      }
-
-      for (const v of promiseRows) {
-        const act = await this.prisma.activity.create({ data: v.row });
-        succeeded++;
-        await this.prisma.promiseToPay.create({
-          data: {
-            caseId: v.caseId,
-            activityId: act.id,
-            createdById: v.officerId,
-            promisedAmount: v.promiseAmount ?? 0,
-            promiseDate: v.promiseDate!,
-          },
-        });
-      }
-
-      if (i + CHUNK < valid.length) await new Promise<void>(r => setImmediate(r));
-    }
-
-    // Per case: keep only the most recent conversation's promise, apply payments that already
-    // resolve it, and set the follow-up date from the latest activity that has one.
-    for (const caseId of new Set(valid.map(v => v.caseId))) {
-      await refreshCasePromiseState(this.prisma, caseId);
-    }
-
-    const failed = errors.length;
-    await this.prisma.importJob.update({
-      where: { id: job.id },
-      data: { status: failed === rows.length ? 'FAILED' : 'COMPLETED', successfulRows: succeeded, failedRows: failed, completedAt: new Date() },
+      // Oldest conversation first, so the newest promise of each client stays current
+      activities.sort((a, b) => (a.occurredAt as Date).getTime() - (b.occurredAt as Date).getTime());
+      const job = await this.createJob('ACTIVITIES', fileName, importedById, rows.length);
+      await this.saveAll(job.id, async (tx) => {
+        await tx.activity.createMany({ data: activities.map((a) => ({ ...a, importJobId: job.id })) });
+        if (promises.length) await tx.promiseToPay.createMany({ data: promises });
+        await this.finishJob(tx, job.id, { succeeded: activities.length, errors });
+      });
+      await this.refreshCases(activities.map((a) => a.caseId));
+      return summary;
     });
-
-    return { total: rows.length, succeeded, failed, errors };
   }
 
-  async importPayments(buffer: Buffer, importedById: string, fileName = 'pagesat.xlsx'): Promise<{ total: number; succeeded: number; failed: number; errors: { row: number; ref: string; error: string }[] }> {
-    const wb = XLSX.read(buffer, { type: 'buffer', raw: false, cellDates: false });
-    const sheet = wb.Sheets[wb.SheetNames[0]];
-    const raw: any[] = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: true });
-    if (raw.length === 0) throw new BadRequestException('Dokumenti nuk ka rreshta me të dhëna');
-    if (raw.length > 50000) throw new BadRequestException('Maksimumi i lejuar është 50,000 rreshta');
+  // ── Payments ─────────────────────────────────────────────────────────────────
 
-    const job = await this.prisma.importJob.create({
-      data: { uploadedById: importedById, importType: 'PAYMENTS', fileName, status: 'PROCESSING', totalRows: raw.length, startedAt: new Date() },
+  importPayments(buffer: Buffer, importedById: string, fileName: string, preview: boolean): Promise<ImportOutcome> {
+    return this.exclusive(preview, async () => {
+      const { headers, records } = toRecords(readLines(buffer), normaliseKey);
+      const REF = ['case_reference', 'caseref', 'ref'];
+      const AMOUNT = ['amount', 'shuma', 'vlera'];
+      const DATE = ['date', 'data', 'payment_date'];
+      requireColumns(headers, [['case_reference', REF], ['amount', AMOUNT], ['date', DATE]]);
+      const rows = records.filter((r) => pick(r.values, ...REF) !== '' || pick(r.values, ...AMOUNT) !== '');
+      if (rows.length === 0) throw new BadRequestException('Dokumenti nuk ka rreshta me të dhëna');
+
+      const findCase = await this.findCases(rows.map((r) => text(pick(r.values, ...REF))));
+      const { byCode } = await this.officerCodes();
+      const caseIds = rows.map((r) => findCase(text(pick(r.values, ...REF)))?.id).filter(Boolean) as string[];
+      const existingRefs = new Set((await this.prisma.payment.findMany({ select: { paymentReference: true } })).map((p) => p.paymentReference));
+      // Same client, amount and date as a payment that is not deleted = duplicate
+      const paymentKey = (caseId: string, amount: number, date: Date) => `${caseId}|${amount.toFixed(2)}|${dayKey(date)}`;
+      const known = new Set(
+        (await this.prisma.payment.findMany({
+          where: { caseId: { in: caseIds }, voidedAt: null },
+          select: { caseId: true, amount: true, paymentDate: true },
+        })).map((p) => paymentKey(p.caseId, Number(p.amount), p.paymentDate)),
+      );
+
+      const errors: RowNote[] = [];
+      const payments: (Prisma.PaymentCreateManyInput & { amount: number; paymentDate: Date })[] = [];
+      // Debt left per client while the rows are added up, for the check screen
+      const debt = new Map<string, { ref: string; before: number; left: number }>();
+      let total = 0;
+
+      for (const { num, values } of rows) {
+        const ref = text(pick(values, ...REF));
+        try {
+          if (!ref) throw new RowError('case_reference mungon');
+          const cas = findCase(ref);
+          if (!cas) throw new RowError('klienti me këtë referencë nuk u gjet');
+          const amountRaw = pick(values, ...AMOUNT);
+          const amount = parseAmount(amountRaw);
+          if (amount === null || amount <= 0) throw new RowError(`shuma "${amountRaw}" nuk është e vlefshme`);
+          const dateRaw = pick(values, ...DATE);
+          const paymentDate = parseDay(dateRaw);
+          if (!paymentDate) throw new RowError(`data "${dateRaw}" nuk është datë e vlefshme (p.sh. 25.12.2025)`);
+          if (isFutureDay(paymentDate)) throw new RowError('data e pagesës është në të ardhmen');
+          const code = text(pick(values, 'officer_code', 'officer', 'zyrtari'));
+          if (code && !byCode.has(code)) throw new RowError(`kodi i zyrtarit "${code}" nuk ekziston`);
+
+          const key = paymentKey(cas.id, amount, paymentDate);
+          if (known.has(key)) throw new RowError('pagesa ekziston tashmë (i njëjti klient, shumë dhe datë) — nuk u importua');
+          known.add(key);
+
+          let paymentReference = text(pick(values, 'reference', 'payment_reference', 'referenca')).slice(0, 50)
+            || `IMP-${cas.caseReference.slice(-6)}-${num}-${Date.now().toString(36)}`.slice(0, 50);
+          if (existingRefs.has(paymentReference)) paymentReference = `${paymentReference.slice(0, 40)}-${randomUUID().slice(0, 8)}`;
+          existingRefs.add(paymentReference);
+
+          payments.push({
+            caseId: cas.id, officerId: code ? byCode.get(code)!.id : importedById, paymentReference, amount, paymentDate,
+            notes: text(pick(values, 'notes', 'shenime', 'shenimet')).slice(0, 500) || undefined,
+          });
+          total += amount;
+          const d = debt.get(cas.id) ?? { ref: cas.caseReference, before: Number(cas.loan.currentOutstandingBalance), left: Number(cas.loan.currentOutstandingBalance) };
+          d.left = Math.max(0, round2(d.left - amount));
+          debt.set(cas.id, d);
+        } catch (e) {
+          if (!(e instanceof RowError)) throw e;
+          errors.push({ row: num, ref: ref || '—', error: e.message });
+        }
+      }
+
+      const summary = outcome(preview, rows.length, payments.length, errors, [], [...debt.values()].map((d) => `${d.ref}: borxhi €${d.before} → €${d.left}`), total);
+      if (preview || payments.length === 0) return summary;
+
+      const job = await this.createJob('PAYMENTS', fileName, importedById, rows.length);
+      await this.saveAll(job.id, async (tx) => {
+        // Payments lower the debt, oldest first; each one remembers how much it took off
+        const applied = new Map<Prisma.PaymentCreateManyInput, number>();
+        for (const [caseId, list] of groupBy(payments, (p) => p.caseId)) {
+          list.sort((a, b) => a.paymentDate.getTime() - b.paymentDate.getTime());
+          const sum = round2(list.reduce((s, p) => s + p.amount, 0));
+          let taken = -(await changeBalance(tx, caseId, -sum, importedById, 'PAYMENT', list[list.length - 1].paymentDate));
+          for (const p of list) {
+            const part = Math.min(taken, p.amount);
+            applied.set(p, round2(part));
+            taken = round2(taken - part);
+          }
+        }
+        await tx.payment.createMany({ data: payments.map((p) => ({ ...p, importJobId: job.id, balanceApplied: applied.get(p) ?? 0 })) });
+        await this.finishJob(tx, job.id, { succeeded: payments.length, errors });
+      });
+      // Payments dated after a promise was registered resolve it (same rule as a single payment)
+      await this.refreshCases(payments.map((p) => p.caseId));
+      return summary;
     });
+  }
 
-    const rows = raw.map(r => {
-      const out: Record<string, string> = {};
-      for (const [k, v] of Object.entries(r)) { out[normaliseKey(k)] = String(v ?? '').trim(); }
-      return out;
-    });
+  // ── Clients (portfolio) ──────────────────────────────────────────────────────
 
-    // Pre-load lookup tables in bulk
-    const officers = await this.prisma.user.findMany({ select: { id: true, userCode: true } });
-    const officerByCode = new Map(officers.map(o => [o.userCode, o.id]));
+  /** Reads and validates every row; writes nothing */
+  private async planPortfolio(buffer: Buffer) {
+    const { headers, records } = toRecords(readLines(buffer), resolveKey);
+    const nameColumns = ['full_name', 'first_name', 'last_name'];
+    requireColumns(headers, [
+      ['full_name (Emri Mbiemri)', nameColumns],
+      ['loan_number (Numri i Kredisë)', ['loan_number']],
+      ['institution_name (Institucioni)', ['institution_name']],
+      ['current_outstanding_balance (Balanca)', ['current_outstanding_balance']],
+    ]);
 
-    const caseRefs = [...new Set(rows.map(r => (r['case_reference'] ?? r['caseref'] ?? r['ref'] ?? '').trim()).filter(Boolean))];
-    const cases = await this.prisma.case.findMany({ where: { caseReference: { in: caseRefs } }, select: { id: true, caseReference: true } });
-    const caseByRef = new Map(cases.map(c => [c.caseReference, c.id]));
-
-    const existingRefs = new Set(
-      (await this.prisma.payment.findMany({ select: { paymentReference: true } })).map(p => p.paymentReference),
+    const institutions = await this.prisma.institution.findMany({ select: { id: true, name: true, shortName: true, code: true } });
+    const instLookup = new Map<string, string>();
+    for (const i of institutions) for (const k of [String(i.code), i.name, i.shortName]) instLookup.set(k.toLowerCase().trim(), i.id);
+    const offices = new Map((await this.prisma.office.findMany({ select: { id: true, code: true } })).map((o) => [o.code.toLowerCase(), o.id]));
+    const { officers, byCode } = await this.officerCodes();
+    const cities = new Map((await this.prisma.city.findMany({ select: { code: true, name: true } })).map((c) => [String(c.code), c.name]));
+    const existingLoans = new Set((await this.prisma.loan.findMany({ select: { loanNumber: true } })).map((l) => l.loanNumber));
+    const people = new Map(
+      (await this.prisma.person.findMany({ select: { personalId: true, fullName: true } })).map((p) => [p.personalId, p.fullName]),
     );
 
-    const errors: { row: number; ref: string; error: string }[] = [];
-    type PaymentRecord = import('@prisma/client').Prisma.PaymentCreateManyInput;
-    const valid: PaymentRecord[] = [];
-    const CHUNK = 500;
+    // Exactly one officer must match: code, ID, full name, or a first name nobody else has
+    const findOfficer = (raw: string) => {
+      if (!raw) return undefined;
+      const exact = byCode.get(raw) ?? officers.find((o) => o.id === raw);
+      if (exact) return exact.id;
+      const key = nameKey(raw);
+      const byName = officers.filter((o) => nameKey(o.fullName) === key);
+      const byFirst = byName.length ? byName : officers.filter((o) => !/\s/.test(raw) && nameKey(o.fullName.split(/\s+/)[0]) === key);
+      if (byFirst.length !== 1) throw new RowError(byFirst.length ? `ka disa zyrtarë me emrin "${raw}" — përdorni kodin` : `zyrtari "${raw}" nuk ekziston`);
+      return byFirst[0].id;
+    };
 
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      const rowNum = i + 2;
-      const caseRef = (row['case_reference'] ?? row['caseref'] ?? row['ref'] ?? '').trim();
-      const amountRaw = row['amount'] ?? row['shuma'] ?? row['vlera'] ?? '';
+    const errors: RowNote[] = [];
+    const skippedRows: RowNote[] = [];
+    const valid: PortfolioRow[] = [];
+    const seenLoans = new Set<string>();
 
-      if (!caseRef && !amountRaw) continue;
-
-      const dateRaw = row['date'] ?? row['data'] ?? row['payment_date'] ?? '';
-      const refRaw = (row['reference'] ?? row['payment_reference'] ?? row['referenca'] ?? '').trim();
-      const officerCodeRaw = row['officer_code'] ?? row['officer'] ?? row['zyrtari'] ?? '';
-      const notesRaw = row['notes'] ?? row['shenime'] ?? row['shenimet'] ?? '';
-
+    for (const { num, values } of records) {
+      // Bank exports write 0 for missing data
+      const field = (k: string) => { const v = text(values[k]); return v === '0' ? '' : v; };
+      const loanNumber = cleanId(text(values.loan_number));
       try {
-        if (!caseRef) throw new Error('case_reference mungon');
-        const amount = parseDecimal(amountRaw);
-        if (!amount || amount <= 0) throw new Error(`shuma "${amountRaw}" nuk është e vlefshme`);
-        const paymentDate = parseDate(dateRaw);
-        if (!paymentDate) throw new Error(`data "${dateRaw}" nuk mund të lexohet`);
-        const caseId = caseByRef.get(caseRef);
-        if (!caseId) throw new Error(`rasti "${caseRef}" nuk u gjet`);
+        const fullName = (field('full_name') || `${field('first_name')} ${field('last_name')}`).trim();
+        if (!fullName) throw new RowError('emri i plotë mungon');
+        if (fullName.length > 200) throw new RowError('emri është shumë i gjatë');
+        if (!loanNumber) throw new RowError('numri i kredisë mungon');
+        if (loanNumber.length > 30) throw new RowError('numri i kredisë ka më shumë se 30 karaktere');
+        if (existingLoans.has(loanNumber)) { skippedRows.push({ row: num, ref: loanNumber, error: 'kredia ekziston tashmë — anashkalohet (nuk ndryshohet)' }); continue; }
+        if (seenLoans.has(loanNumber)) throw new RowError('numri i kredisë përsëritet në dokument');
 
-        let officerId = importedById;
-        if (officerCodeRaw) {
-          const code = parseInt(officerCodeRaw);
-          const found = !isNaN(code) ? officerByCode.get(code) : undefined;
-          if (found) officerId = found;
+        const instRaw = text(values.institution_name);
+        if (!instRaw) throw new RowError('institucioni mungon');
+        const institutionId = instLookup.get(instRaw.toLowerCase());
+        if (!institutionId) throw new RowError(`institucioni "${instRaw}" nuk ekziston — shtojeni te faqja Institucione ose përdorni kodin`);
+
+        const amount = (k: string, label: string, required = false) => {
+          const raw = values[k] ?? '';
+          if (raw === '') { if (required) throw new RowError(`${label} mungon`); return 0; }
+          const n = parseAmount(raw);
+          if (n === null || n < 0) throw new RowError(`${label} "${raw}" nuk është numër i vlefshëm`);
+          return n;
+        };
+        const balance = amount('current_outstanding_balance', 'borxhi aktual', true);
+        const originalRaw = amount('original_loan_amount', 'shuma origjinale');
+        const principalRaw = amount('principal_amount', 'principali');
+        const interestText = text(values.interest_rate).replace('%', '').replace(',', '.').trim();
+        const interestRate = interestText === '' ? undefined : Number(interestText);
+        if (interestRate !== undefined && !(interestRate >= 0 && interestRate < 1000)) throw new RowError(`norma e interesit "${values.interest_rate}" nuk është e vlefshme`);
+
+        const date = (k: string, label: string) => {
+          if (!field(k)) return undefined;
+          const d = parseDay(values[k]);
+          if (!d) throw new RowError(`${label} "${values[k]}" nuk është datë e vlefshme`);
+          return d;
+        };
+        const disbursementDate = date('disbursement_date', 'data e disbursimit');
+        const lastPaymentDate = date('last_payment_date', 'data e pagesës së fundit');
+
+        const officeCode = field('office_code').toLowerCase();
+        if (officeCode && !offices.has(officeCode)) throw new RowError(`kodi i zyrës "${field('office_code')}" nuk ekziston`);
+        const assignedOfficerId = findOfficer(field('assigned_officer_id') || field('assigned_officer_name'));
+        const secondaryOfficerId = findOfficer(field('secondary_officer_id') || field('secondary_officer_name'));
+
+        const phone = (k: string) => {
+          const v = field(k);
+          if (v && !PHONE.test(v)) throw new RowError(`numri i telefonit "${v}" nuk është i vlefshëm`);
+          return v || undefined;
+        };
+
+        const personalId = (cleanId(field('personal_id')) || `NOID-${loanNumber}`).slice(0, 30);
+        const knownName = people.get(personalId);
+        if (knownName && nameKey(knownName) !== nameKey(fullName)) {
+          throw new RowError(`numri personal ${personalId} i takon "${knownName}", jo "${fullName}"`);
         }
 
-        let payRef = refRaw.slice(0, 50);
-        if (!payRef) payRef = `IMP-${caseRef.slice(-6)}-${i + 1}-${Date.now().toString(36)}`.slice(0, 50);
-        if (existingRefs.has(payRef)) payRef = `${payRef.slice(0, 40)}-${Date.now().toString(36)}`.slice(0, 50);
-        existingRefs.add(payRef);
+        const party = (prefix: 'guarantor' | 'guarantor2' | 'co_borrower', role: LoanPartyRole, suffix: string): Party | null => {
+          const name = field(`${prefix}_full_name`) || `${field(`${prefix}_first_name`)} ${field(`${prefix}_last_name`)}`.trim();
+          if (!name) return null;
+          const pid = cleanId(field(`${prefix}_personal_id`)) || `NOID-${role}-${loanNumber}-${suffix}`;
+          return { role, personalId: pid.slice(0, 30), fullName: name.slice(0, 200), phone: phone(`${prefix}_phone`) };
+        };
 
-        valid.push({ caseId, officerId, importJobId: job.id, paymentReference: payRef, amount, paymentDate, notes: notesRaw || undefined });
-      } catch (e: any) {
-        errors.push({ row: rowNum, ref: caseRef || `rreshti ${rowNum}`, error: e.message });
+        let city = field('city') || undefined;
+        if (city && cities.has(city)) city = cities.get(city);
+
+        valid.push({
+          num, loanNumber, personalId, fullName, institutionId,
+          officeId: officeCode ? offices.get(officeCode) : undefined,
+          assignedOfficerId, secondaryOfficerId,
+          address: field('address') || undefined, city,
+          phones: [phone('phone1'), phone('phone2')],
+          productType: field('product_type') || undefined,
+          balance, originalAmount: originalRaw || principalRaw, principalAmount: principalRaw || originalRaw,
+          interestRate, disbursementDate, lastPaymentDate,
+          parties: [party('guarantor', 'GUARANTOR', '1'), party('guarantor2', 'GUARANTOR', '2'), party('co_borrower', 'CO_BORROWER', '1')].filter(Boolean) as Party[],
+        });
+        seenLoans.add(loanNumber);
+        people.set(personalId, knownName ?? fullName);
+      } catch (e) {
+        if (!(e instanceof RowError)) throw e;
+        errors.push({ row: num, ref: loanNumber || '—', error: e.message });
       }
-
-      if (i > 0 && i % CHUNK === 0) await new Promise<void>(r => setImmediate(r));
     }
-
-    // Bulk insert in chunks
-    let succeeded = 0;
-    for (let i = 0; i < valid.length; i += CHUNK) {
-      const chunk = valid.slice(i, i + CHUNK);
-      const res = await this.prisma.payment.createMany({ data: chunk });
-      succeeded += res.count;
-      if (i + CHUNK < valid.length) await new Promise<void>(r => setImmediate(r));
-    }
-
-    // Payments dated after a promise was registered resolve it (same rule as a single payment)
-    for (const caseId of new Set(valid.map((p) => p.caseId as string))) {
-      await refreshCasePromiseState(this.prisma, caseId);
-    }
-
-    const failed = errors.length;
-    await this.prisma.importJob.update({
-      where: { id: job.id },
-      data: { status: failed === rows.length ? 'FAILED' : 'COMPLETED', successfulRows: succeeded, failedRows: failed, completedAt: new Date() },
-    });
-
-    return { total: rows.length, succeeded, failed, errors };
+    return { total: records.length, valid, errors, skippedRows };
   }
 
-  private validateRow(row: ImportRow, rowNum: number) {
-    const req = (field: string, label: string) => {
-      if (!cleanId(row[field])?.trim()) throw new Error(`${label} mungon (rreshti ${rowNum})`);
-    };
-    if (!row.full_name?.trim())
-      throw new Error(`Emri i plotë mungon (rreshti ${rowNum})`);
-    req('loan_number', 'Numri i kredisë');
-    req('institution_name', 'Institucioni');
-    if (parseDecimal(row.current_outstanding_balance) < 0)
-      throw new Error(`Borxhi aktual nuk mund të jetë negativ (rreshti ${rowNum})`);
+  async previewPortfolio(buffer: Buffer): Promise<ImportOutcome> {
+    const plan = await this.planPortfolio(buffer);
+    return outcome(true, plan.total, plan.valid.length, plan.errors, plan.skippedRows,
+      plan.valid.slice(0, 200).map((r) => `${r.fullName} · kredia ${r.loanNumber} · €${r.balance}`));
+  }
+
+  /** Large files: saving runs in the background, the page follows the job */
+  async startImportJob(buffer: Buffer, fileName: string, importedById: string, importedByUsername: string): Promise<string> {
+    const release = this.lock();
+    try {
+      const plan = await this.planPortfolio(buffer);
+      const job = await this.createJob('PORTFOLIO', fileName, importedById, plan.total);
+      setImmediate(() => {
+        this.savePortfolio(plan, job.id, fileName, importedById, importedByUsername)
+          .catch(async (e) => {
+            this.logger.error(e.message);
+            await this.prisma.importJob.update({ where: { id: job.id }, data: { status: 'FAILED', completedAt: new Date() } }).catch(() => {});
+          })
+          .finally(release);
+      });
+      return job.id;
+    } catch (e) {
+      release();
+      throw e;
+    }
+  }
+
+  private async savePortfolio(
+    plan: Awaited<ReturnType<ImportService['planPortfolio']>>,
+    jobId: string, fileName: string, importedById: string, importedByUsername: string,
+  ) {
+    const errors = [...plan.errors];
+    let succeeded = 0;
+
+    // Each client is saved completely or not at all
+    for (const [i, r] of plan.valid.entries()) {
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          // An existing person keeps their name; only missing contact details are filled in
+          const borrower = await tx.person.upsert({
+            where: { personalId: r.personalId },
+            create: { personalId: r.personalId, fullName: r.fullName, address: r.address, city: r.city },
+            update: { ...(r.address && { address: r.address }), ...(r.city && { city: r.city }) },
+          });
+          const addPhone = async (personId: string, phoneNumber: string | undefined, isPrimary: boolean) => {
+            if (!phoneNumber) return;
+            const exists = await tx.personPhone.findFirst({ where: { personId, phoneNumber } });
+            if (!exists) await tx.personPhone.create({ data: { personId, phoneNumber, phoneType: 'MOBILE', isPrimary } });
+          };
+          await addPhone(borrower.id, r.phones[0], true);
+          await addPhone(borrower.id, r.phones[1], false);
+
+          const loan = await tx.loan.create({
+            data: {
+              loanNumber: r.loanNumber, institutionId: r.institutionId, borrowerId: borrower.id,
+              originalLoanAmount: r.originalAmount, disbursedAmount: r.principalAmount,
+              currentOutstandingBalance: r.balance, interestRate: r.interestRate, productType: r.productType,
+              disbursementDate: r.disbursementDate, lastPaymentDate: r.lastPaymentDate,
+            },
+          });
+          await tx.loanParty.create({ data: { loanId: loan.id, personId: borrower.id, role: 'BORROWER' } });
+          for (const p of r.parties) {
+            const person = await tx.person.upsert({ where: { personalId: p.personalId }, create: { personalId: p.personalId, fullName: p.fullName }, update: {} });
+            await addPhone(person.id, p.phone, true);
+            await tx.loanParty.createMany({ data: [{ loanId: loan.id, personId: person.id, role: p.role }], skipDuplicates: true });
+          }
+          await tx.case.create({
+            data: {
+              caseReference: `DLR-${new Date().getFullYear()}-${loan.id.slice(0, 6).toUpperCase()}`,
+              loanId: loan.id, officeId: r.officeId, assignedOfficerId: r.assignedOfficerId,
+              secondaryOfficerId: r.secondaryOfficerId, importJobId: jobId, status: 'ACTIVE',
+            },
+          });
+        });
+        succeeded++;
+      } catch (e: any) {
+        this.logger.error(`row ${r.num}: ${e.message}`);
+        errors.push({ row: r.num, ref: r.loanNumber, error: 'gabim gjatë ruajtjes — ky rresht nuk u ruajt' });
+      }
+      if (i % 100 === 99) {
+        await this.prisma.importJob.update({ where: { id: jobId }, data: { successfulRows: succeeded, failedRows: errors.length } }).catch(() => {});
+      }
+    }
+
+    await this.finishJob(this.prisma, jobId, { succeeded, errors });
+    await this.audit.log({
+      userId: importedById, username: importedByUsername, action: 'LOAN_IMPORT', entity: 'Loan',
+      details: `Import "${fileName}": ${succeeded} sukses, ${errors.length} gabime, ${plan.skippedRows.length} anashkaluar nga ${plan.total} gjithsej`,
+    });
+  }
+
+  // ── Bulk changes ─────────────────────────────────────────────────────────────
+
+  bulkUpdate(buffer: Buffer, type: BulkType, performedById: string, fileName: string, preview: boolean): Promise<ImportOutcome> {
+    return this.exclusive(preview, async () => {
+      if (type === 'delete_payment') return this.deletePayments(buffer, performedById, fileName, preview);
+
+      const isPayment = type === 'edit_payment';
+      let lines = readLines(buffer);
+      const header = text(lines[0].cells[0]);
+      if (/case|rast|referen|numri|klient/i.test(header)) lines = lines.slice(1);
+      if (lines.length === 0) throw new BadRequestException('Dokumenti nuk ka rreshta me të dhëna');
+
+      const keys = lines.map((l) => text(l.cells[0]));
+      const findCase = isPayment ? null : await this.findCases(keys);
+      const payments = isPayment
+        ? new Map((await this.prisma.payment.findMany({
+            where: { paymentReference: { in: keys } },
+            select: { id: true, paymentReference: true, caseId: true, amount: true, voidedAt: true, importJobId: true, balanceApplied: true },
+          })).map((p) => [p.paymentReference, p]))
+        : null;
+      const { byCode } = await this.officerCodes();
+      const institutions = new Map((await this.prisma.institution.findMany({ select: { id: true, code: true, name: true } })).map((i) => [String(i.code), i]));
+      const offices = new Map((await this.prisma.office.findMany({ select: { id: true, code: true } })).map((o) => [o.code.toLowerCase(), o.id]));
+      const cities = new Map((await this.prisma.city.findMany({ select: { code: true, name: true } })).map((c) => [String(c.code), c.name]));
+
+      const errors: RowNote[] = [];
+      const same: RowNote[] = [];
+      const changes: string[] = [];
+      const writes: ((tx: Tx) => Promise<unknown>)[] = [];
+      const promiseCases: string[] = [];
+      const assigned = new Map<string, string[]>();
+      const legal: { userId: string; caseId: string; ref: string }[] = [];
+      const seen = new Set<string>();
+
+      for (const line of lines) {
+        const key = text(line.cells[0]);
+        const value = line.cells[1] ?? '';
+        const valueText = text(value);
+        try {
+          if (!key) throw new RowError('referenca mungon (kolona A)');
+          if (seen.has(key.toUpperCase())) throw new RowError('përsëritet në dokument');
+          seen.add(key.toUpperCase());
+
+          if (isPayment) {
+            const p = payments!.get(key);
+            if (!p) throw new RowError('pagesa nuk u gjet');
+            if (p.voidedAt) throw new RowError('pagesa është fshirë dhe nuk mund të ndryshohet');
+            const data: Prisma.PaymentUpdateInput = {};
+            let newAmount: number | undefined;
+            if (valueText !== '') {
+              const amount = parseAmount(value);
+              if (amount === 0) throw new RowError('shuma 0 nuk lejohet — për të fshirë përdorni "Fshi Pagesa"');
+              if (amount === null || amount < 0) throw new RowError(`shuma "${value}" nuk është numër valid`);
+              data.amount = amount;
+              if (amount !== Number(p.amount)) newAmount = amount;
+            }
+            const dateRaw = line.cells[2] ?? '';
+            if (dateRaw !== '') {
+              const date = parseDay(dateRaw);
+              if (!date || isFutureDay(date)) throw new RowError(`data "${dateRaw}" nuk është e vlefshme`);
+              data.paymentDate = date;
+            }
+            const note = text(line.cells[3]);
+            if (note) data.notes = note.slice(0, 500);
+            if (Object.keys(data).length === 0) throw new RowError('asgjë për të ndryshuar (kolonat B–D janë bosh)');
+            changes.push(`${key}: ${[data.amount !== undefined && `shuma €${Number(p.amount)} → €${data.amount}`, data.paymentDate && `data ${dayKey(data.paymentDate as Date)}`, data.notes && 'shënimi'].filter(Boolean).join(', ')}`);
+            writes.push(async (tx) => {
+              // Old imported payments never touched the debt, so they still don't
+              if (newAmount !== undefined && !(p.balanceApplied === null && p.importJobId)) {
+                await changeBalance(tx, p.caseId, appliedOf(p), performedById, 'MANUAL');
+                data.balanceApplied = -(await changeBalance(tx, p.caseId, -newAmount, performedById, 'MANUAL'));
+              }
+              await tx.payment.update({ where: { id: p.id }, data });
+            });
+            promiseCases.push(p.caseId);
+            continue;
+          }
+
+          const cas = findCase!(key);
+          if (!cas) throw new RowError('klienti me këtë referencë nuk u gjet');
+          const ref = cas.caseReference;
+          if (type !== 'guarantor1' && type !== 'guarantor2' && valueText === '') throw new RowError('vlera mungon (kolona B)');
+
+          const history = (tx: Tx, field: string, oldValue: string | null, newValue: string) =>
+            tx.caseStatusHistory.create({ data: { caseId: cas.id, changedById: performedById, field, oldValue, newValue, note: `Ndryshim me Excel: ${fileName}`.slice(0, 500) } });
+          const unchanged = () => same.push({ row: line.num, ref, error: 'e ka tashmë këtë vlerë — pa ndryshim' });
+
+          if (type === 'officer' || type === 'secondary_officer') {
+            const officer = byCode.get(valueText);
+            if (!officer || officer.role === 'VIEWER') throw new RowError(`kodi i zyrtarit "${valueText}" nuk ekziston`);
+            const field = type === 'officer' ? 'assignedOfficerId' : 'secondaryOfficerId';
+            if (cas[field] === officer.id) { unchanged(); continue; }
+            changes.push(`${ref}: zyrtari → ${officer.fullName}`);
+            writes.push(async (tx) => {
+              await tx.case.update({ where: { id: cas.id }, data: { [field]: officer.id } });
+              await history(tx, field, cas[field], officer.id);
+            });
+            if (type === 'officer' && officer.id !== performedById) assigned.set(officer.id, [...(assigned.get(officer.id) ?? []), cas.id]);
+          } else if (type === 'balance') {
+            const amount = parseAmount(value);
+            if (amount === null || amount < 0) throw new RowError(`borgji "${value}" nuk është numër valid`);
+            const old = Number(cas.loan.currentOutstandingBalance);
+            if (old === amount) { unchanged(); continue; }
+            changes.push(`${ref}: borxhi €${old} → €${amount}`);
+            writes.push((tx) => changeBalance(tx, cas.id, amount - old, performedById, 'MANUAL'));
+          } else if (type === 'phone2') {
+            if (!PHONE.test(valueText)) throw new RowError(`numri i telefonit "${valueText}" nuk është i vlefshëm`);
+            const personId = cas.loan.borrowerId;
+            changes.push(`${ref}: telefoni alternativ → ${valueText}`);
+            writes.push(async (tx) => {
+              const existing = await tx.personPhone.findFirst({ where: { personId, isPrimary: false, isActive: true } });
+              if (existing) await tx.personPhone.update({ where: { id: existing.id }, data: { phoneNumber: valueText } });
+              else await tx.personPhone.create({ data: { personId, phoneNumber: valueText, isPrimary: false, isActive: true } });
+            });
+          } else if (type === 'institution') {
+            const inst = institutions.get(valueText);
+            if (!inst) throw new RowError(`kodi i institucionit "${valueText}" nuk ekziston`);
+            if (cas.loan.institutionId === inst.id) { unchanged(); continue; }
+            changes.push(`${ref}: institucioni → ${inst.name}`);
+            writes.push((tx) => tx.loan.update({ where: { id: cas.loanId }, data: { institutionId: inst.id } }));
+          } else if (type === 'city') {
+            const city = cities.get(valueText);
+            if (!city) throw new RowError(`kodi i qytetit "${valueText}" nuk ekziston`);
+            if (cas.loan.borrower.city === city) { unchanged(); continue; }
+            changes.push(`${ref}: qyteti → ${city}`);
+            writes.push((tx) => tx.person.update({ where: { id: cas.loan.borrowerId }, data: { city } }));
+          } else if (type === 'office') {
+            const officeId = offices.get(valueText.toLowerCase());
+            if (!officeId) throw new RowError(`kodi i zyrës "${valueText}" nuk ekziston`);
+            if (cas.officeId === officeId) { unchanged(); continue; }
+            changes.push(`${ref}: zyra → ${valueText.toUpperCase()}`);
+            writes.push(async (tx) => {
+              await tx.case.update({ where: { id: cas.id }, data: { officeId } });
+              await history(tx, 'officeId', cas.officeId, officeId);
+            });
+          } else if (type === 'inactive') {
+            const status = valueText.toUpperCase();
+            if (!NEW_STATUSES.includes(status)) throw new RowError(`statusi "${valueText}" nuk është i vlefshëm (${NEW_STATUSES.join(', ')})`);
+            if (cas.status === status) { unchanged(); continue; }
+            changes.push(`${ref}: statusi ${cas.status} → ${status}`);
+            writes.push(async (tx) => {
+              await tx.case.update({ where: { id: cas.id }, data: { status: status as CaseStatus } });
+              await history(tx, 'status', cas.status, status);
+            });
+            if (status === 'LEGAL' && cas.assignedOfficerId && cas.assignedOfficerId !== performedById) legal.push({ userId: cas.assignedOfficerId, caseId: cas.id, ref });
+          } else {
+            const fullName = valueText.slice(0, 200);
+            if (!fullName) throw new RowError('emri i garantorit mungon (kolona B)');
+            const phone = text(line.cells[2]);
+            if (phone && !PHONE.test(phone)) throw new RowError(`numri i telefonit "${phone}" nuk është i vlefshëm`);
+            const index = type === 'guarantor1' ? 0 : 1;
+            changes.push(`${ref}: garanti ${index + 1} → ${fullName}`);
+            writes.push((tx) => this.setGuarantor(tx, cas.loanId, index, fullName, phone));
+          }
+        } catch (e) {
+          if (!(e instanceof RowError)) throw e;
+          errors.push({ row: line.num, ref: key || '—', error: e.message });
+        }
+      }
+
+      const summary = outcome(preview, lines.length, writes.length, errors, same, changes);
+      if (preview || writes.length === 0) return summary;
+
+      const job = await this.createJob('BULK_UPDATE', fileName, performedById, lines.length);
+      await this.saveAll(job.id, async (tx) => {
+        for (const write of writes) await write(tx);
+        await this.finishJob(tx, job.id, { succeeded: writes.length, errors });
+      });
+      await this.refreshCases(promiseCases);
+
+      const notifications = [
+        ...[...assigned].map(([userId, ids]) => ids.length === 1
+          ? { userId, title: 'Ti u caktove si oficer i një rasti të ri', link: `/cases/${ids[0]}` }
+          : { userId, title: `Ti u caktove si oficer në ${ids.length} raste të reja`, link: '/cases' }),
+        ...legal.map((l) => ({ userId: l.userId, title: `Rasti ${l.ref} kaloi në procedurë ligjore`, link: `/cases/${l.caseId}` })),
+      ];
+      if (notifications.length) await this.prisma.notification.createMany({ data: notifications }).catch(() => {});
+      return summary;
+    });
+  }
+
+  /** Deleted payments return to the debt exactly what they had taken off */
+  private async giveBack(tx: Tx, payments: { caseId: string; amount: unknown; balanceApplied: unknown; importJobId: string | null }[], userId: string) {
+    for (const [caseId, list] of groupBy(payments, (p) => p.caseId)) {
+      const sum = round2(list.reduce((s, p) => s + appliedOf(p), 0));
+      if (sum !== 0) await changeBalance(tx, caseId, sum, userId, 'VOID');
+    }
+  }
+
+  private async setGuarantor(tx: Tx, loanId: string, index: number, fullName: string, phone: string) {
+    const parties = await tx.loanParty.findMany({ where: { loanId, role: 'GUARANTOR' }, orderBy: { createdAt: 'asc' }, select: { id: true, personId: true } });
+    const current = parties[index];
+    // A person who also appears on another loan is replaced, not renamed there too
+    const shared = current ? (await tx.loanParty.count({ where: { personId: current.personId, loanId: { not: loanId } } })) > 0 : false;
+    let personId = current?.personId;
+    if (!current || shared) {
+      const person = await tx.person.create({ data: { personalId: `NOID-G-${randomUUID()}`.slice(0, 30), fullName } });
+      personId = person.id;
+      if (current) await tx.loanParty.update({ where: { id: current.id }, data: { personId } });
+      else await tx.loanParty.create({ data: { loanId, personId, role: 'GUARANTOR' } });
+    } else {
+      await tx.person.update({ where: { id: personId }, data: { fullName } });
+    }
+    if (!phone) return;
+    const existing = await tx.personPhone.findFirst({ where: { personId, isPrimary: true } });
+    if (existing) await tx.personPhone.update({ where: { id: existing.id }, data: { phoneNumber: phone } });
+    else await tx.personPhone.create({ data: { personId: personId!, phoneNumber: phone, phoneType: 'MOBILE', isPrimary: true } });
+  }
+
+  // Column A = payment reference; other columns are ignored, so rows from the
+  // payments CSV export can be uploaded as they are.
+  private async deletePayments(buffer: Buffer, performedById: string, fileName: string, preview: boolean): Promise<ImportOutcome> {
+    let lines = readLines(buffer);
+    if (/referen/i.test(text(lines[0].cells[0]))) lines = lines.slice(1);
+    const rows = lines.filter((l) => text(l.cells[0]));
+    if (rows.length === 0) throw new BadRequestException('Dokumenti nuk ka asnjë referencë pagese në kolonën A');
+
+    const found = await this.prisma.payment.findMany({
+      where: { paymentReference: { in: rows.map((l) => text(l.cells[0])) } },
+      select: { id: true, caseId: true, paymentReference: true, amount: true, voidedAt: true, importJobId: true, balanceApplied: true },
+    });
+    const byRef = new Map(found.map((p) => [p.paymentReference, p]));
+    const errors: RowNote[] = [];
+    const done: RowNote[] = [];
+    const targets = new Map<string, typeof found[number]>();
+    for (const line of rows) {
+      const ref = text(line.cells[0]);
+      const p = byRef.get(ref);
+      if (!p) errors.push({ row: line.num, ref, error: 'pagesa nuk u gjet' });
+      else if (p.voidedAt) done.push({ row: line.num, ref, error: 'pagesa është fshirë tashmë' });
+      else targets.set(p.id, p);
+    }
+    const list = [...targets.values()];
+    const summary = outcome(preview, rows.length, list.length, errors, done, [], list.reduce((s, p) => s + Number(p.amount), 0));
+    if (preview || list.length === 0) return summary;
+
+    const job = await this.createJob('BULK_UPDATE', fileName, performedById, rows.length);
+    await this.saveAll(job.id, async (tx) => {
+      await tx.payment.updateMany({
+        where: { id: { in: list.map((p) => p.id) }, voidedAt: null },
+        data: { voidedAt: new Date(), voidedById: performedById, voidReason: `Fshirë me Excel: ${fileName}`.slice(0, 500) },
+      });
+      await this.giveBack(tx, list, performedById);
+      await this.finishJob(tx, job.id, { succeeded: list.length, errors });
+    });
+    // Promises these payments had covered are re-opened
+    await this.refreshCases(list.map((p) => p.caseId));
+    return summary;
+  }
+
+  // ── Import rollback ──────────────────────────────────────────────────────────
+
+  private readonly ROLLBACK_WINDOW_MS = 48 * 60 * 60 * 1000; // 48 hours
+
+  async rollbackCheck(jobId: string) {
+    const job = await this.prisma.importJob.findUnique({
+      where: { id: jobId },
+      select: {
+        id: true, fileName: true, importType: true, successfulRows: true,
+        status: true, completedAt: true,
+        cases: { select: { id: true, caseReference: true } },
+      },
+    });
+    if (!job) throw new Error('Importi nuk u gjet');
+
+    if (job.status === 'ROLLED_BACK') {
+      return { canRollback: false, reason: 'Ky import është anuluar tashmë.' };
+    }
+    if (job.status !== 'COMPLETED' && job.status !== 'FAILED') {
+      return { canRollback: false, reason: 'Importi është ende duke u procesuar.' };
+    }
+
+    const completedAt = job.completedAt ?? new Date(0);
+    // Payment imports can be undone at any age: it only voids that upload's payments
+    if (job.importType !== 'PAYMENTS' && Date.now() - completedAt.getTime() > this.ROLLBACK_WINDOW_MS) {
+      return {
+        canRollback: false,
+        reason: 'Anulimi është i mundur vetëm brenda 48 orëve nga përfundimi i importit. Ky import ka kaluar afatin.',
+      };
+    }
+
+    // ── PORTFOLIO (client) imports ──
+    if (job.importType === 'PORTFOLIO') {
+      const caseIds = job.cases.map((c) => c.id);
+      if (caseIds.length === 0) {
+        return { canRollback: false, reason: 'Ky import nuk krijoi asnjë rast. Nuk ka të dhëna për të anuluar.' };
+      }
+
+      const protectedIds = await this.casesWithWork(caseIds);
+
+      const deletableCases = job.cases.filter((c) => !protectedIds.has(c.id));
+      const skippedCount   = job.cases.length - deletableCases.length;
+
+      if (deletableCases.length === 0) {
+        return {
+          canRollback: false,
+          reason: `Të gjitha ${job.cases.length} rastet e këtij importi kanë pagesa, aktivitete ose të dhëna tjera dhe nuk mund të fshihen.`,
+          importType: 'PORTFOLIO',
+          totalCases: job.cases.length,
+          deletableCount: 0,
+          skippedCount,
+        };
+      }
+
+      return {
+        canRollback: true,
+        importType: 'PORTFOLIO',
+        totalCases: job.cases.length,
+        deletableCount: deletableCases.length,
+        skippedCount,
+        cases: deletableCases.map((c) => c.caseReference),
+        reason: null,
+      };
+    }
+
+    // ── ACTIVITIES imports ──
+    if (job.importType === 'ACTIVITIES') {
+      const count = await this.prisma.activity.count({
+        where: { importJobId: jobId, deletedAt: null },
+      });
+      if (count === 0) {
+        return { canRollback: false, reason: 'Të gjitha aktivitetet e këtij importi janë fshirë tashmë.', importType: 'ACTIVITIES' };
+      }
+      return { canRollback: true, importType: 'ACTIVITIES', deletableCount: count, reason: null };
+    }
+
+    // ── PAYMENTS imports ──
+    if (job.importType === 'PAYMENTS') {
+      const count = await this.prisma.payment.count({
+        where: { importJobId: jobId, voidedAt: null },
+      });
+      if (count === 0) {
+        return { canRollback: false, reason: 'Të gjitha pagesat e këtij importi janë fshirë tashmë.', importType: 'PAYMENTS' };
+      }
+      return { canRollback: true, importType: 'PAYMENTS', deletableCount: count, reason: null };
+    }
+
+    return { canRollback: false, reason: 'Ky lloj importi nuk mbështet anulimin.' };
+  }
+
+  async rollback(jobId: string, userId: string) {
+    const check = await this.rollbackCheck(jobId);
+    if (!check.canRollback) throw new Error(check.reason ?? 'Rollback i bllokuar');
+
+    const now = new Date();
+
+    // ── PORTFOLIO rollback ──
+    if (check.importType === 'PORTFOLIO') {
+      const job = await this.prisma.importJob.findUnique({
+        where: { id: jobId },
+        select: {
+          cases: {
+            select: { id: true, loanId: true, loan: { select: { borrowerId: true } } },
+          },
+        },
+      });
+      if (!job) throw new Error('Importi nuk u gjet');
+
+      // Re-checked here to guard against work added meanwhile
+      const protectedIds = await this.casesWithWork(job.cases.map((c) => c.id));
+
+      const safeCases = job.cases.filter((c) => !protectedIds.has(c.id));
+      if (safeCases.length === 0) throw new Error('Nuk ka raste të sigurta për fshirje pas verifikimit të fundit.');
+
+      const safeCaseIds   = safeCases.map((c) => c.id);
+      const safeLoanIds   = safeCases.map((c) => c.loanId);
+      const borrowerIds   = [...new Set(safeCases.map((c) => c.loan.borrowerId))];
+
+      await this.prisma.$transaction(async (tx) => {
+        await tx.caseStatusHistory.deleteMany({ where: { caseId: { in: safeCaseIds } } });
+        await tx.caseAssignment.deleteMany({ where: { caseId: { in: safeCaseIds } } });
+        await tx.loanParty.deleteMany({ where: { loanId: { in: safeLoanIds } } });
+        await tx.loanBalanceHistory.deleteMany({ where: { loanId: { in: safeLoanIds } } });
+        await tx.case.deleteMany({ where: { id: { in: safeCaseIds } } });
+        await tx.loan.deleteMany({ where: { id: { in: safeLoanIds } } });
+        // Only delete persons not referenced by any remaining loan
+        for (const borrowerId of borrowerIds) {
+          const otherLoans = (await tx.loan.count({ where: { borrowerId } })) + (await tx.loanParty.count({ where: { personId: borrowerId } }));
+          if (otherLoans === 0) {
+            await tx.personPhone.deleteMany({ where: { personId: borrowerId } });
+            await tx.person.deleteMany({ where: { id: borrowerId } });
+          }
+        }
+        await tx.importJob.update({ where: { id: jobId }, data: { status: 'ROLLED_BACK' } });
+      }, { timeout: 60000 });
+
+      return { deleted: safeCases.length, skipped: job.cases.length - safeCases.length, importType: 'PORTFOLIO' };
+    }
+
+    // ── ACTIVITIES rollback ──
+    if (check.importType === 'ACTIVITIES') {
+      const activities = await this.prisma.activity.findMany({
+        where: { importJobId: jobId, deletedAt: null },
+        select: { id: true, caseId: true },
+      });
+      const activityIds = activities.map((a) => a.id);
+      const affectedCaseIds = [...new Set(activities.map((a) => a.caseId))];
+
+      await this.prisma.$transaction(async (tx) => {
+        // Soft-delete the activities first, then cancel their promises (previous promises become current again)
+        await tx.activity.updateMany({
+          where: { id: { in: activityIds } },
+          data: { deletedAt: now, deleteReason: 'Importi u anulua' },
+        });
+        for (const id of activityIds) await cancelPromiseOfActivity(tx, id);
+        await tx.importJob.update({ where: { id: jobId }, data: { status: 'ROLLED_BACK' } });
+      }, { timeout: 120000 });
+
+      // Re-derive promises and follow-up dates of the affected cases
+      for (const caseId of affectedCaseIds) {
+        await refreshCasePromiseState(this.prisma, caseId);
+      }
+
+      return { deleted: activityIds.length, importType: 'ACTIVITIES' };
+    }
+
+    // ── PAYMENTS rollback ──
+    if (check.importType === 'PAYMENTS') {
+      const count = await this.prisma.payment.count({ where: { importJobId: jobId, voidedAt: null } });
+      const affectedPaymentCases = (await this.prisma.payment.findMany({
+        where: { importJobId: jobId, voidedAt: null }, select: { caseId: true }, distinct: ['caseId'],
+      })).map((p) => p.caseId);
+      await this.prisma.$transaction(async (tx) => {
+        const taken = await tx.payment.findMany({
+          where: { importJobId: jobId, voidedAt: null },
+          select: { caseId: true, amount: true, importJobId: true, balanceApplied: true },
+        });
+        await this.giveBack(tx, taken, userId);
+        await tx.payment.updateMany({
+          where: { importJobId: jobId, voidedAt: null },
+          data: { voidedAt: now, voidReason: 'Importi u anulua' },
+        });
+        await tx.importJob.update({ where: { id: jobId }, data: { status: 'ROLLED_BACK' } });
+      });
+      // Promises these payments had resolved are re-opened
+      for (const caseId of affectedPaymentCases) await refreshCasePromiseState(this.prisma, caseId);
+      return { deleted: count, importType: 'PAYMENTS' };
+    }
+
+    throw new Error('Ky lloj importi nuk mbështet anulimin.');
+  }
+
+  /** Clients with anything recorded on them (even deleted entries) must be kept */
+  private async casesWithWork(caseIds: string[]) {
+    const where = { caseId: { in: caseIds } };
+    const select = { caseId: true };
+    const found = await Promise.all([
+      this.prisma.activity.findMany({ where, select }),
+      this.prisma.payment.findMany({ where, select }),
+      this.prisma.promiseToPay.findMany({ where, select }),
+      this.prisma.agreement.findMany({ where, select }),
+      this.prisma.document.findMany({ where, select }),
+      this.prisma.legalProceeding.findMany({ where, select }),
+    ]);
+    return new Set(found.flat().map((x) => x.caseId));
   }
 }
