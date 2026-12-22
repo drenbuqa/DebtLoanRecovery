@@ -1,6 +1,6 @@
 "use client";
 
-import { VIEWS, PROMISE_TAB_VIEWS, casePeriod } from "@/lib/case-views";
+import { VIEWS, PROMISE_TAB_VIEWS, casePeriod, STATUS_OPTIONS } from "@/lib/case-views";
 import { CaseTable } from "@/components/cases/CaseTable";
 import { fmtDate } from "@/lib/date";
 import React, { useEffect, useState, useCallback, useMemo, Suspense } from "react";
@@ -429,7 +429,7 @@ function CasesPageInner() {
   const showScopeHint = (scopedToSelf || scopedToOffice) && !!search.trim() && !!view;
 
   const swrKey = useMemo(() => ['cases-list', {
-    page, search, view, status, stage, dateFrom, dateTo,
+    page, search, view, status, stage, from: dateFrom || undefined, to: dateTo || undefined,
     officerId: !companyWideSearch && scopedToSelf && user?.id ? user.id : undefined,
     officeId: !companyWideSearch && scopedToOffice && user?.officeId ? user.officeId : undefined,
   }], [page, search, view, status, stage, dateFrom, dateTo, companyWideSearch, scopedToSelf, scopedToOffice, user?.id, user?.officeId]);
@@ -665,14 +665,7 @@ function CasesPageInner() {
 
           <Select value={stageStatus} onChange={applyStageStatus} label="Statusi" placeholder="Të gjitha" clearable
             className="w-40"
-            options={[
-              { value: "status:ACTIVE",     label: "Aktive" },
-              { value: "status:LEGAL",      label: "Juridike" },
-              { value: "status:SUSPENDED",  label: "Pezulluar" },
-              { value: "status:CLOSED",     label: "Mbyllur" },
-              { value: "status:ANKES",      label: "Ankesë" },
-              { value: "status:AKTGJYKIM",  label: "Aktgjykim" },
-            ]} />
+            options={STATUS_OPTIONS.map((o) => ({ value: `status:${o.value}`, label: o.label }))} />
 
           <button onClick={exportToExcel} disabled={exporting || loading}
             className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 bg-white rounded-lg text-[12px] font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors ml-auto">

@@ -26,12 +26,19 @@ const LP_SELECT = {
 export class LegalService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll(query: { page?: number; limit?: number; status?: string; view?: string; officeId?: string; officerId?: string; search?: string }) {
+  async findAll(query: { page?: number; limit?: number; status?: string; view?: string; officeId?: string; officerId?: string; search?: string; dateFrom?: string; dateTo?: string }) {
     const page = query.page ?? 1;
     const limit = Math.min(query.limit ?? 25, 100);
     const skip = (page - 1) * limit;
     const where: any = {};
     if (query.status)    where.status = query.status;
+    // Period ("Periudha") = the date the proceeding was initiated; a search always looks through all of them
+    if ((query.dateFrom || query.dateTo) && !query.search?.trim()) {
+      where.initiationDate = {
+        ...(query.dateFrom && { gte: new Date(`${query.dateFrom}T00:00:00.000Z`) }),
+        ...(query.dateTo && { lte: new Date(`${query.dateTo}T00:00:00.000Z`) }),
+      };
+    }
     if (query.officerId) {
       where.case = { assignedOfficerId: query.officerId };
     } else if (query.officeId) {

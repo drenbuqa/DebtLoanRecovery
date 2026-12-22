@@ -292,7 +292,7 @@ function OfficerDashboard({ user }: { user: any }) {
 
         {/* KPIs */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-          <KpiCard label="Klient Aktive"        value={loading ? "—" : activeCases.toLocaleString()}           icon={FolderOpen}  href="/cases"    loading={loading} />
+          <KpiCard label="Klient Aktive"        value={loading ? "—" : activeCases.toLocaleString()}           icon={FolderOpen}  href="/cases?status=ACTIVE&period=all"    loading={loading} />
           <KpiCard label="Telefonata Këtë Muaj" value={loading ? "—" : callsThisMonth.toLocaleString()}        icon={Phone}                        loading={loading} />
           <KpiCard label="Arkëtuar Këtë Muaj"   value={loading ? "—" : fmtShort(collectedThisMonth)}           icon={Banknote}                      loading={loading} />
           <KpiCard label="Ndjekje Sot"          value={loading || todayLoading ? "—" : (todayRes?.meta?.total ?? 0).toLocaleString()} icon={Calendar} href="/cases" loading={loading || todayLoading} />
@@ -450,7 +450,7 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <KpiCard label="Portofoli Total"      value={loading ? "—" : fmtShort(stats?.totalOutstanding ?? 0)}      icon={BarChart3}     loading={loading} />
           <KpiCard label="Arkëtuar Këtë Muaj"   value={loading ? "—" : fmtShort(stats?.collectionsThisMonth ?? 0)} icon={Banknote}       href="/payments"  loading={loading} />
-          <KpiCard label="Klientë Aktive"        value={loading ? "—" : (stats?.activeCases ?? 0).toLocaleString()} icon={FolderOpen}     href="/cases"     loading={loading} />
+          <KpiCard label="Klientë Aktive"        value={loading ? "—" : (stats?.activeCases ?? 0).toLocaleString()} icon={FolderOpen}     href="/cases?status=ACTIVE&period=all"     loading={loading} />
           <KpiCard label="Këste me Vonesë"      value={loading ? "—" : (stats?.overdueInstallments ?? 0).toLocaleString()} icon={AlertTriangle} urgent={(stats?.overdueInstallments ?? 0) > 0} href="/agreements" loading={loading} />
         </div>
 
@@ -667,7 +667,7 @@ function ViewerDashboard() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
           <KpiCard label="Borxhi Aktual"      value={loading ? "—" : fmtShort(stats?.totalOutstanding ?? 0)}      icon={AlertCircle}  loading={loading} />
           <KpiCard label="Arkëtuar Këtë Muaj" value={loading ? "—" : fmtShort(stats?.collectionsThisMonth ?? 0)} icon={Banknote}      loading={loading} />
-          <KpiCard label="Klient Aktive"       value={loading ? "—" : (stats?.activeCases ?? 0).toLocaleString()} icon={FolderOpen}   href="/cases"      loading={loading} />
+          <KpiCard label="Klient Aktive"       value={loading ? "—" : (stats?.activeCases ?? 0).toLocaleString()} icon={FolderOpen}   href="/cases?status=ACTIVE&period=all"      loading={loading} />
           <KpiCard label="Klient Juridike"     value={loading ? "—" : (stats?.legalCases ?? 0).toLocaleString()}  icon={Scale}        href="/legal"      loading={loading} />
         </div>
 

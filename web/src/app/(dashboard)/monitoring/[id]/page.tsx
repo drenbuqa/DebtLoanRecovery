@@ -11,7 +11,7 @@ import { AccessGuard } from "@/components/AccessGuard";
 import { formatCurrency } from "@/lib/utils";
 import { monitoring as monitoringApi } from "@/lib/api";
 import { CaseTable } from "@/components/cases/CaseTable";
-import { VIEWS, casePeriod } from "@/lib/case-views";
+import { VIEWS, STATUS_OPTIONS, casePeriod } from "@/lib/case-views";
 import { DatePresetPicker, DatePreset, presetToRange } from "@/components/ui/DatePresetPicker";
 import { Select } from "@/components/ui/Select";
 import { Pagination } from "@/components/ui/Pagination";
@@ -110,7 +110,7 @@ function ActivitiesTab({ activities }: { activities: any[] }) {
   }
 
   return (
-    <div className="p-4 space-y-4">
+    <div className="space-y-4">
       {grouped.map(({ day, items }) => (
         <div key={day}>
           <div className="flex items-center gap-3 mb-2">
@@ -177,13 +177,6 @@ const TAB_ICONS: Record<string, React.ElementType> = {
 };
 const TABS = [...VIEWS, { key: "activities", label: "Aktivitetet" }];
 
-const STATUS_OPTIONS = [
-  { value: "ACTIVE",    label: "Aktiv" },
-  { value: "CLOSED",    label: "Mbyllur" },
-  { value: "SUSPENDED", label: "Pezulluar" },
-  { value: "ANKES",     label: "Ankesë" },
-  { value: "AKTGJYKIM", label: "Aktgjykim" },
-];
 
 type Picked = { preset: DatePreset; from: string; to: string };
 const ALL_TIME: Picked = { preset: "", from: "", to: "" };
@@ -344,8 +337,8 @@ export default function OfficerDetailPage() {
               </div>
 
               {/* Tab content */}
-              <div className="bg-white rounded-xl border border-gray-200 min-h-56 overflow-hidden"
-                style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+              {/* Activities already sit in their own cards (one per day), so no outer box around them */}
+              <div className={isActivities && !listLoading && rows.length > 0 ? "" : "bg-white rounded-xl border border-gray-200 min-h-56 overflow-hidden"}>
                 {listLoading ? (
                   <div className="flex items-center justify-center py-20 gap-2 text-[13px] text-gray-400">
                     <RefreshCw size={16} className="animate-spin" /> Duke ngarkuar…
@@ -363,7 +356,7 @@ export default function OfficerDetailPage() {
                   </div>
                 )}
                 {pages > 1 && !listLoading && (
-                  <div className="px-5 py-3 border-t border-gray-100">
+                  <div className={isActivities ? "py-3" : "px-5 py-3 border-t border-gray-100"}>
                     <Pagination page={page} pages={pages} total={total} perPage={PAGE_SIZE} onPage={setPage} scrollId="officer-table-scroll" />
                   </div>
                 )}

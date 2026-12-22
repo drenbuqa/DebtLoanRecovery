@@ -113,18 +113,18 @@ Portfolio import adds/updates cases; cases missing from the file are left alone.
   - **Half day**: an annual/sick/unpaid request may be a single day of only the **morning** or only the **afternoon** (`dayPart`), counting **0.5** day. Half days are single-day only. A morning and an afternoon half day on the same date may both exist; same half twice, or a half plus a full day on that date, is refused. A half day needs ≥ 0.5 available.
   - **Available days** = balance − pending requests − approved leave of a month that has not started yet (that leave is only deducted from `balance` from the 1st of its month, but is already spoken for). Cancelling approved leave of a future month refunds nothing (it was never deducted).
   - Request dates are stored as plain calendar dates (no time-zone shift).
-- ❓ **Legal (Juridike)**: proceedings with court, hearing dates, status INITIATED → IN_PROGRESS → JUDGMENT → ENFORCEMENT → CLOSED.
+- ❓ **Legal (Juridike)**: proceedings with court, hearing dates, status INITIATED → IN_PROGRESS → JUDGMENT → ENFORCEMENT → CLOSED. The period filter uses the initiation date ("Data e Inicimit"); a search ignores it.
 - ✅ **Two case numbers** per proceeding (company request): **C.nr.** (court case number, `legal_case_number`, locked to the first proceeding's value when more proceedings are added to the same client) and **P.nr.** (enforcement agent / përmbarues number, `legal_case_number_p`, never locked, can be added or changed later in "Ndrysho Procedimin"). Both optional, both searchable, both shown in the list, the client's legal tab and the legal-cases Excel export (`legal_case_number_p` column).
 - ❓ **Reports**: PDF (case, portfolio), CSV (payments, activities), Excel (case status, collections, agreement status, overdue installments, legal cases, activity log, overdue clients, promises). Generated on the server.
 - ✅ **Security**: JWT + refresh cookie, optional TOTP MFA, login throttling, audit log of important actions, confidentiality acceptance per user.
 
 ## 12. Clients page — period filter ("Periudha") ✅
-By default every section shows **this month only**; staff can change the period. Each section filters by **its own date**:
+**Të gjitha** and **Ndjekja e radhës** show this month by default, the other sections show everything; staff can change the period. Each section filters by **its own date**:
 | Section | Date used | Default |
 |---|---|---|
 | Të gjitha | the client's **latest** activity or payment falls in the period (nothing newer after it); clients with no activity/payment at all show when added in the period | this month |
-| Ndjekja e radhës | follow-up date (`nextActionDate`) | this month (to end of month) |
-| Premtimet | date of the current promise | this month (to end of month) |
+| Ndjekja e radhës | follow-up date (`nextActionDate`) | this month (to end of month; "this week" also runs to Sunday) |
+| Premtimet | date of the current promise | **no month limit** — every open promise; a picked week/month runs to its end |
 | Vonesat / Dështimet | date of the current promise (past) | **no month limit** — they are backlogs of unresolved late promises, so every late client stays visible; staff may still pick a period |
 | Sinjal 90+ / Joaktive | date the client was added | **no month limit** unless the user picks a period |
 The promise tabs (Premtimet, Vonesat, Dështimet) show the **promise** column and do **not** have the "Ndjekja e Radhës" column. "Premtimet" lists current promises still on time (late ones are in Vonesat).
