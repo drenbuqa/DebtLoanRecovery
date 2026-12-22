@@ -5,7 +5,7 @@ import { RolesGuard, RequireRoles } from '../auth/roles.guard';
 
 @Controller('reports')
 @UseGuards(RolesGuard)
-@RequireRoles('ADMIN', 'MANAGER', 'OFFICER')
+@RequireRoles('ADMIN', 'MANAGER', 'OFFICER', 'VIEWER')
 export class ReportsController {
   constructor(private svc: ReportsService) {}
 

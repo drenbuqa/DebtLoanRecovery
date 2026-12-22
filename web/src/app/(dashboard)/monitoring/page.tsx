@@ -58,7 +58,7 @@ function KpiCard({ label, value, icon: Icon, urgent }: { label: string; value: s
 // ── Officer card — compact ────────────────────────────────────
 
 function OfficerCard({ o, onClick }: { o: any; onClick: () => void }) {
-  const hasOverdue = o.promisesOverdue > 0;
+  const hasOverdue = o.promisesLate > 0;
 
   return (
     <button
@@ -77,7 +77,7 @@ function OfficerCard({ o, onClick }: { o: any; onClick: () => void }) {
         <div className="flex items-center gap-1.5 shrink-0">
           {hasOverdue && (
             <span className="text-[10px] font-semibold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">
-              {o.promisesOverdue} von.
+              {o.promisesLate} von.
             </span>
           )}
           <ChevronRight size={13} className="text-gray-300 group-hover:text-brand-500 transition-colors" />
@@ -141,22 +141,39 @@ function fmtDateTime(d: string) {
 
 const AUDIT_PAGE_SIZE = 50;
 
+// Every action the API writes to the audit log
 const ACTION_OPTIONS = [
-  { value: "LOGIN",           label: "LOGIN" },
-  { value: "LOGOUT",          label: "LOGOUT" },
-  { value: "LOGIN_FAILED",    label: "LOGIN_FAILED" },
-  { value: "LOGIN_BLOCKED",   label: "LOGIN_BLOCKED" },
-  { value: "PASSWORD_CHANGE", label: "PASSWORD_CHANGE" },
-  { value: "DOCUMENT_UPLOAD", label: "DOCUMENT_UPLOAD" },
-  { value: "DOCUMENT_DELETE", label: "DOCUMENT_DELETE" },
-  { value: "LOAN_IMPORT",     label: "LOAN_IMPORT" },
-  { value: "PAYMENT_CREATE",  label: "PAYMENT_CREATE" },
-  { value: "PAYMENT_DELETE",  label: "PAYMENT_DELETE" },
-  { value: "USER_CREATE",     label: "USER_CREATE" },
-  { value: "USER_UPDATE",     label: "USER_UPDATE" },
-  { value: "USER_DELETE",     label: "USER_DELETE" },
-  { value: "CONF_ACCEPT",     label: "CONF_ACCEPT" },
-];
+  "LOGIN",
+  "LOGOUT",
+  "LOGIN_FAILED",
+  "LOGIN_BLOCKED",
+  "PASSWORD_CHANGED",
+  "MFA_ENABLED",
+  "MFA_DISABLED",
+  "CREATE_CASE",
+  "UPDATE_CASE",
+  "UPDATE_CASE_STATUS",
+  "ARCHIVE_CASE",
+  "LOG_ACTIVITY",
+  "UPDATE_ACTIVITY",
+  "DELETE_ACTIVITY",
+  "REGISTER_PAYMENT",
+  "UPDATE_PAYMENT",
+  "VOID_PAYMENT",
+  "CREATE_AGREEMENT",
+  "UPDATE_AGREEMENT_STATUS",
+  "PAY_INSTALLMENT",
+  "CREATE_LEGAL_PROCEEDING",
+  "UPDATE_LEGAL_PROCEEDING",
+  "LEGAL_ACTION",
+  "DOCUMENT_UPLOAD",
+  "DOCUMENT_DOWNLOAD",
+  "DOCUMENT_DELETE",
+  "LOAN_IMPORT",
+  "USER_CREATE",
+  "USER_UPDATE",
+  "USER_DEACTIVATE",
+].map((v) => ({ value: v, label: v }));
 
 function AuditLogTab() {
   const [action,   setAction]   = useState("");
@@ -334,7 +351,7 @@ export default function MonitoringPage() {
 
   const totalPortfolio  = officers.reduce((s: number, o: any) => s + o.portfolioBalance, 0);
   const totalCases      = officers.reduce((s: number, o: any) => s + o.activeCases, 0);
-  const totalOverdue    = officers.reduce((s: number, o: any) => s + o.promisesOverdue, 0);
+  const totalOverdue    = officers.reduce((s: number, o: any) => s + o.promisesLate, 0);
 
   return (
     <AccessGuard permission="page:monitoring">
@@ -344,7 +361,7 @@ export default function MonitoringPage() {
           subtitle="Shikoni aktivitetin dhe portofolin e secilit oficer"
           help={[
             { title: "Çfarë shfaq kjo faqe?", body: "Pasqyrë e plotë e çdo oficeri: numri i klientëve, bilanci i portofolit, premtimet e hapura dhe vonuara, aktivitetet e muajit." },
-            { title: "Cilat janë premtimet e vonuara?", body: "Premtimet ku data e premtimit ka kaluar por pagesa nuk është konfirmuar ende. Sa më i lartë ky numër, aq më shumë kërkon vëmendje ai oficer." },
+            { title: "Cilat janë premtimet e vonuara?", body: "Premtimet e papaguara ku data ka kaluar 1–30 ditë (seksioni Vonesat). Pas 30 ditësh kalojnë te Dështimet. Sa më i lartë ky numër, aq më shumë kërkon vëmendje ai oficer." },
             { title: "Si të hap profilin e plotë?", body: "Klikoni mbi kartën e çdo oficeri për të parë të gjithë klientët, premtimet, vonesat dhe aktivitetet e tyre." },
           ]}
         />

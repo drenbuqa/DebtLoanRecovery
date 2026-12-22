@@ -87,7 +87,9 @@ Changing the primary officer (case edit screen) closes the previous assignment, 
 - Promise fulfilment rate per officer = kept ÷ (kept + missed), counting promises *recorded* in the period for the case's primary officer; RESCHEDULED and CANCELLED excluded; installments due in the period count as implicit promises. ✅
 - "Promises made" counts on the performance page come from activities (not deleted). ✅
 - Primary officer gets full credit; secondary officer also sees the case in their stats (Primar/Sekondar tabs). ❓
-- Monitoring page: admin only. ✅
+- Monitoring page (Monitorimi): admin sees every officer, a manager only the officers of their own office, officers have no access (enforced by the API). ✅
+  - An officer's page shows the same list, tabs, columns and period rules as the Klientët page, limited to clients where they are the primary officer (it calls the same code, `CasesService.findAll`). Activities are those the officer logged, as on the Aktivitetet page.
+  - Cards: active clients and portfolio = clients with status Aktiv; open / late (1–30 days) / failed (31+ days) promises = the Premtimet / Vonesat / Dështimet tabs for all periods, one current promise per client; kept = all KEPT promises; activities = this month. Archived clients never count.
 - Days past due: ❓ (rules in the old notes: from last payment date, else disbursement date, else case creation — not re-verified).
 
 ## 9b. Performance & Analytics charts ✅ (company request, premium redesign)

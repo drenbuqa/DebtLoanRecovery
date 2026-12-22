@@ -39,7 +39,8 @@ export class AuditService {
     if (params.from || params.to) {
       where.occurredAt = {};
       if (params.from) where.occurredAt.gte = new Date(params.from);
-      if (params.to)   where.occurredAt.lte = new Date(params.to);
+      // a plain date means the whole of that day
+      if (params.to)   where.occurredAt.lte = new Date(/^\d{4}-\d{2}-\d{2}$/.test(params.to) ? `${params.to}T23:59:59.999Z` : params.to);
     }
 
     const take = Math.min(params.take ?? 100, 500);

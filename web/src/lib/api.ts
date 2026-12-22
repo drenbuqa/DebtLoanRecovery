@@ -314,12 +314,21 @@ export const performance = {
   },
 };
 
+function query(params: Record<string, string | number | undefined>) {
+  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)])).toString();
+  return qs ? `?${qs}` : '';
+}
+
 export const monitoring = {
   officers: (officeId?: string) => {
     const qs = officeId ? `?officeId=${officeId}` : '';
     return req<any[]>(`/monitoring/officers${qs}`);
   },
   officerDetail: (id: string) => req<any>(`/monitoring/officers/${id}`),
+  officerCases: (id: string, params: Record<string, string | number | undefined> = {}) =>
+    req<{ data: any[]; meta: any }>(`/monitoring/officers/${id}/cases${query(params)}`),
+  officerActivities: (id: string, params: Record<string, string | number | undefined> = {}) =>
+    req<{ data: any[]; meta: any }>(`/monitoring/officers/${id}/activities${query(params)}`),
 };
 
 // Import

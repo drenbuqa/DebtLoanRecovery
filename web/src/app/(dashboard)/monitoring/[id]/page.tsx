@@ -1,7 +1,7 @@
 "use client";
 
 import { fmtDate, fmtTime, fmtWeekdayDate } from "@/lib/date";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRefreshing } from "@/lib/useRefreshing";
 import useSWR from "swr";
 import { useParams, useRouter } from "next/navigation";
@@ -10,23 +10,19 @@ import Topbar from "@/components/layout/Topbar";
 import { AccessGuard } from "@/components/AccessGuard";
 import { formatCurrency } from "@/lib/utils";
 import { monitoring as monitoringApi } from "@/lib/api";
+import { CaseTable } from "@/components/cases/CaseTable";
+import { VIEWS, casePeriod } from "@/lib/case-views";
+import { DatePresetPicker, DatePreset, presetToRange } from "@/components/ui/DatePresetPicker";
+import { Select } from "@/components/ui/Select";
+import { Pagination } from "@/components/ui/Pagination";
 import {
   ArrowLeft, Users, TrendingUp, AlertTriangle,
   Activity, CheckCircle, Clock,
   ChevronRight, RefreshCw, Phone, MapPin, MessageSquare,
-  XCircle, Mail, FileText, CreditCard, CheckSquare,
+  XCircle, Mail, FileText, CreditCard, CheckSquare, Search,
 } from "lucide-react";
 
 // ── Label maps ───────────────────────────────────────────────
-
-const PROMISE_LABEL: Record<string, { label: string; color: string; bg: string }> = {
-  PENDING:  { label: "Në pritje",     color: "text-amber-700",   bg: "bg-amber-50" },
-  KEPT:     { label: "Mbajtur",       color: "text-emerald-700", bg: "bg-emerald-50" },
-  BROKEN:   { label: "Thyer",         color: "text-red-700",     bg: "bg-red-50" },
-  PARTIAL:  { label: "Pjesërisht",    color: "text-orange-700",  bg: "bg-orange-50" },
-  CANCELLED:{ label: "Anuluar",       color: "text-gray-500",    bg: "bg-gray-100" },
-  RESCHEDULED:{ label: "Ricaktuar",   color: "text-sky-700",     bg: "bg-sky-50" },
-};
 
 const TYPE_META: Record<string, { icon: any; label: string; color: string; bg: string }> = {
   CALL:              { icon: Phone,         label: "Telefonatë",           color: "text-gray-500",    bg: "bg-gray-100" },
@@ -77,9 +73,10 @@ function isSameDay(a: Date, b: Date) {
 
 // ── KPI card ─────────────────────────────────────────────────
 
-function KpiCard({ label, value, icon: Icon, urgent }: { label: string; value: string | number; icon: React.ElementType; urgent?: boolean }) {
+function KpiCard({ label, value, icon: Icon, urgent, onClick }: { label: string; value: string | number; icon: React.ElementType; urgent?: boolean; onClick?: () => void }) {
   return (
-    <div className={`bg-white rounded-xl border px-4 py-3.5 flex items-center gap-3 ${urgent ? "border-red-200" : "border-gray-200"}`}
+    <button type="button" onClick={onClick}
+      className={`bg-white rounded-xl border px-4 py-3.5 flex items-center gap-3 text-left transition-colors ${onClick ? "cursor-pointer hover:border-brand-300" : "cursor-default"} ${urgent ? "border-red-200" : "border-gray-200"}`}
       style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
       <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${urgent ? "bg-red-50" : "bg-gray-100"}`}>
         <Icon size={15} className={urgent ? "text-red-500" : "text-gray-500"} />
@@ -88,191 +85,7 @@ function KpiCard({ label, value, icon: Icon, urgent }: { label: string; value: s
         <div className="text-[10.5px] font-medium text-gray-400 uppercase tracking-wide leading-tight mb-1.5">{label}</div>
         <div className={`text-[19px] font-bold tabular-nums leading-none ${urgent ? "text-red-600" : "text-gray-900"}`}>{value}</div>
       </div>
-    </div>
-  );
-}
-
-// ── Shared table header style ─────────────────────────────────
-
-function TH({ children, right }: { children?: React.ReactNode; right?: boolean }) {
-  return (
-    <th className={`py-2.5 px-3 text-[10px] font-semibold text-gray-400 uppercase tracking-wide bg-gray-50/50 whitespace-nowrap ${right ? "text-right" : "text-left"}`}>
-      {children}
-    </th>
-  );
-}
-
-// ── Cases tab ────────────────────────────────────────────────
-
-function CasesTab({ cases }: { cases: any[] }) {
-  return <CaseTable rows={cases} emptyIcon={Users} emptyMsg="Ky oficer nuk ka klientë të caktuar" />;
-}
-
-// ── Shared case-columns table (used by all non-activity tabs) ─
-
-function CaseTable({ rows, emptyIcon: EmptyIcon, emptyMsg, getPromise }: {
-  rows: any[];
-  emptyIcon: React.ElementType;
-  emptyMsg: string;
-  getPromise?: (row: any) => any;
-}) {
-  const now = new Date();
-  if (rows.length === 0) return (
-    <div className="flex flex-col items-center justify-center py-14 text-center">
-      <EmptyIcon size={24} className="text-gray-200 mb-2" />
-      <p className="text-[13px] text-gray-400">{emptyMsg}</p>
-    </div>
-  );
-
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-[13px]">
-        <thead>
-          <tr className="border-b border-gray-100">
-            <TH>Emri / ID</TH>
-            <TH>Telefon</TH>
-            <TH>Adresa</TH>
-            <TH>Banka</TH>
-            <TH>Borxhi</TH>
-            <TH>Qyteti</TH>
-            <TH>Garant 1</TH>
-            <TH>Garant 2</TH>
-            <TH>Bashkëkreditues</TH>
-            <TH>Premtimi</TH>
-            <TH>Ndjekja e Radhës</TH>
-            <th className="py-2.5 px-3 bg-gray-50/50 w-8" />
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-50">
-          {rows.map((row: any) => {
-            // Support both case rows and promise rows (p.case)
-            const c = row.case ?? row;
-            const b = c.loan?.borrower;
-            const parties = c.loan?.relatedParties ?? [];
-            const guarantors = parties.filter((p: any) => p.role === "GUARANTOR");
-            const coborrower = parties.find((p: any) => p.role === "CO_BORROWER");
-            const phone = b?.phones?.[0]?.phoneNumber;
-            const nextOverdue = c.nextActionDate && new Date(c.nextActionDate) < now;
-            const latestPromise = getPromise ? getPromise(row) : (c.latestPromise ?? c.promises?.[0]);
-            const promiseDaysOverdue = (() => {
-              if (!latestPromise) return 0;
-              const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Belgrade' }).format(new Date());
-              const promiseStr = new Date(latestPromise.promiseDate).toISOString().slice(0, 10);
-              if (promiseStr >= todayStr) return 0;
-              return Math.round((new Date(todayStr).getTime() - new Date(promiseStr).getTime()) / 86400000);
-            })();
-            const caseId = c.id;
-            return (
-              <tr key={row.id} className="hover:bg-gray-50/60 transition-colors group cursor-pointer"
-                onClick={() => caseId && (window.location.href = `/cases/${caseId}`)}>
-                <td className="py-2 px-3">
-                  <div className="text-[12px] font-semibold text-gray-900 truncate max-w-[160px]">
-                    {b?.fullName ?? "—"}
-                  </div>
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    <span className="text-[10px] text-gray-400 font-mono">
-                      {b?.personalId?.startsWith("NOID-") ? "—" : (b?.personalId ?? c.caseReference)}
-                    </span>
-                    {c.status && c.status !== "ACTIVE" && (() => {
-                      const cfg: Record<string, { label: string; color: string }> = {
-                        LEGAL:     { label: "Juridike",  color: "bg-red-100 text-red-700" },
-                        SUSPENDED: { label: "Pezulluar", color: "bg-amber-100 text-amber-700" },
-                        CLOSED:    { label: "Mbyllur",   color: "bg-gray-100 text-gray-500" },
-                        ANKES:     { label: "Ankesë",    color: "bg-purple-100 text-purple-700" },
-                        AKTGJYKIM: { label: "Aktgjykim", color: "bg-blue-100 text-blue-700" },
-                      };
-                      const s = cfg[c.status];
-                      return s ? <span className={`inline-block px-1.5 py-px rounded text-[9px] font-semibold leading-tight ${s.color}`}>{s.label}</span> : null;
-                    })()}
-                  </div>
-                </td>
-                <td className="py-2 px-3 whitespace-nowrap">
-                  <span className="text-[11px] text-gray-600 font-mono">{phone ?? "—"}</span>
-                </td>
-                <td className="py-2 px-3">
-                  <div className="text-[11px] text-gray-500 truncate max-w-[120px]">{b?.address ?? "—"}</div>
-                </td>
-                <td className="py-2 px-3">
-                  <div className="text-[11px] text-gray-600 truncate">{c.loan?.institution?.shortName ?? "—"}</div>
-                  <div className="text-[10px] text-gray-400 font-mono truncate">{c.loan?.loanNumber ?? ""}</div>
-                </td>
-                <td className="py-2 px-3 whitespace-nowrap">
-                  <span className="text-[12px] font-bold text-gray-900 tabular-nums">
-                    {formatCurrency(Number(c.loan?.currentOutstandingBalance ?? 0))}
-                  </span>
-                </td>
-                <td className="py-2 px-3">
-                  <div className="text-[11px] text-gray-500 truncate">{b?.city ?? "—"}</div>
-                </td>
-                <td className="py-2 px-3">
-                  <div className="text-[11px] text-gray-600 truncate max-w-[100px]">{guarantors[0]?.person?.fullName ?? "—"}</div>
-                </td>
-                <td className="py-2 px-3">
-                  <div className="text-[11px] text-gray-500 truncate max-w-[100px]">{guarantors[1]?.person?.fullName ?? "—"}</div>
-                </td>
-                <td className="py-2 px-3">
-                  <div className="text-[11px] text-gray-500 truncate max-w-[100px]">{coborrower?.person?.fullName ?? "—"}</div>
-                </td>
-                <td className="py-2 px-3 whitespace-nowrap">
-                  {latestPromise ? (
-                    <div>
-                      <div className="text-[11px] font-medium text-gray-700">
-                        {fmtDate(new Date(latestPromise.promiseDate), "short")}
-                      </div>
-                      <div className="text-[10px] text-gray-400">{formatCurrency(Number(latestPromise.promisedAmount ?? 0))}</div>
-                      {promiseDaysOverdue > 0 && (
-                        <div className={`text-[10px] font-semibold ${promiseDaysOverdue > 30 ? "text-red-600" : "text-amber-600"}`}>
-                          {promiseDaysOverdue} ditë vonesë
-                        </div>
-                      )}
-                    </div>
-                  ) : <span className="text-gray-300">—</span>}
-                </td>
-                <td className="py-2 px-3">
-                  {c.nextActionDate ? (
-                    <div>
-                      <div className={`text-[11px] font-medium ${nextOverdue ? "text-red-500" : "text-gray-700"}`}>
-                        {c.nextActionDate ? fmtDate(c.nextActionDate) : "—"}
-                      </div>
-                      {c.nextActionNote && (
-                        <div className="text-[10px] text-gray-400 truncate max-w-[140px]">{c.nextActionNote}</div>
-                      )}
-                    </div>
-                  ) : <span className="text-gray-300 text-[11px]">—</span>}
-                </td>
-                <td className="py-2 px-3">
-                  <ChevronRight size={13} className="text-gray-200 group-hover:text-brand-500 transition-colors" />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-// ── Promises tab (shared for Premtimet / Vonesat / Dështimet) ─
-
-function PromisesTab({ promises, mode }: { promises: any[]; mode: "all" | "overdue" | "broken" }) {
-  const now = new Date();
-  const list = mode === "overdue"
-    ? promises.filter((p: any) => p.status === "PENDING" && new Date(p.promiseDate) < now)
-    : mode === "broken"
-    ? promises.filter((p: any) => p.status === "BROKEN")
-    : promises.filter((p: any) => p.status !== "BROKEN");
-
-  const emptyMsg = mode === "overdue" ? "Nuk ka premtime të vonuara"
-    : mode === "broken" ? "Nuk ka premtime të dështuara"
-    : "Nuk ka premtime të regjistruara";
-
-  return (
-    <CaseTable
-      rows={list}
-      emptyIcon={CheckCircle}
-      emptyMsg={emptyMsg}
-      getPromise={(p: any) => ({ promiseDate: p.promiseDate, promisedAmount: p.promisedAmount })}
-    />
+    </button>
   );
 }
 
@@ -312,7 +125,7 @@ function ActivitiesTab({ activities }: { activities: any[] }) {
               const Icon = tm.icon;
               const om = a.outcome ? (OUTCOME_META[a.outcome] ?? { label: a.outcome, color: "text-gray-500", bg: "bg-gray-100" }) : null;
               const debtor = a.case?.loan?.borrower?.fullName ?? null;
-              const caseRef = a.case?.caseReference ?? null;
+              const caseRef = a.case?.loan?.loanNumber ?? null;
               const isToday = a.occurredAt ? isSameDay(new Date(a.occurredAt), new Date()) : false;
               const time = a.occurredAt ? (isToday ? fmtTime(a.occurredAt) : fmtDate(a.occurredAt)) : null;
               const nextAction = a.nextActionDate
@@ -356,19 +169,25 @@ function ActivitiesTab({ activities }: { activities: any[] }) {
   );
 }
 
-// ── Tab types ────────────────────────────────────────────────
+// ── Tabs: the same sections as the Klientët page, plus the officer's activities ──
 
-type Tab = "cases" | "ndjekja" | "promises" | "overdue" | "broken" | "signal90" | "activities";
+const TAB_ICONS: Record<string, React.ElementType> = {
+  "": Users, ndjekja_radhes: Clock, all_promises: CheckCircle, vonesa: AlertTriangle,
+  premtime_thyera: XCircle, signal_90: TrendingUp, inactive: Users, activities: Activity,
+};
+const TABS = [...VIEWS, { key: "activities", label: "Aktivitetet" }];
 
-const TABS: { key: Tab; label: string; icon: React.ElementType }[] = [
-  { key: "cases",      label: "Klientët",         icon: Users },
-  { key: "ndjekja",    label: "Ndjekja e Radhës",  icon: Clock },
-  { key: "promises",   label: "Premtimet",         icon: CheckCircle },
-  { key: "overdue",    label: "Vonesat",           icon: AlertTriangle },
-  { key: "broken",     label: "Dështimet",         icon: XCircle },
-  { key: "signal90",   label: "Sinjal 90+",        icon: TrendingUp },
-  { key: "activities", label: "Aktivitetet",       icon: Activity },
+const STATUS_OPTIONS = [
+  { value: "ACTIVE",    label: "Aktiv" },
+  { value: "CLOSED",    label: "Mbyllur" },
+  { value: "SUSPENDED", label: "Pezulluar" },
+  { value: "ANKES",     label: "Ankesë" },
+  { value: "AKTGJYKIM", label: "Aktgjykim" },
 ];
+
+type Picked = { preset: DatePreset; from: string; to: string };
+const ALL_TIME: Picked = { preset: "", from: "", to: "" };
+const PAGE_SIZE = 50;
 
 // ── Page ─────────────────────────────────────────────────────
 
@@ -376,43 +195,60 @@ export default function OfficerDetailPage() {
   const params = useParams();
   const router = useRouter();
   const id = params.id as string;
-  const [tab, setTab] = useState<Tab>("cases");
+  const [tab, setTab] = useState("");
+  const [picked, setPicked] = useState<Picked | null>(null); // null = each section's default period
+  const [status, setStatus] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
   const [refreshing, triggerRefresh] = useRefreshing();
 
-  const { data, isLoading, mutate } = useSWR(
+  useEffect(() => {
+    const t = setTimeout(() => { setSearch(searchInput.trim()); setPage(1); }, 300);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
+  const isActivities = tab === "activities";
+
+  const { dateFrom, dateTo, pickerValue } = useMemo(() => {
+    if (!isActivities) return casePeriod(tab, picked);
+    const range = picked ?? { preset: "month" as DatePreset, ...presetToRange("month") };
+    return { dateFrom: range.from, dateTo: range.to, pickerValue: range.preset };
+  }, [tab, picked, isActivities]);
+
+  const { data: detail, error: detailError, isLoading, mutate: mutateDetail } = useSWR(
     id ? ["monitoring-officer", id] : null,
     () => monitoringApi.officerDetail(id),
-    { revalidateOnFocus: false },
   );
 
-  const officer    = data?.officer;
-  const stats      = data?.stats;
-  const cases      = data?.cases ?? [];
-  const promises   = data?.promises ?? [];
-  const activities = data?.recentActivities ?? [];
-
-  const now = new Date();
-  const overduePromises = promises.filter((p: any) => p.status === "PENDING" && new Date(p.promiseDate) < now);
-  const brokenPromises  = promises.filter((p: any) => p.status === "BROKEN");
-
-  const ndjekjaCases  = cases.filter((c: any) => !!c.nextActionDate);
-  const signal90Cases = cases.filter((c: any) => c.status === "LEGAL" || c.status === "SUSPENDED");
-
-  const badgeFor = (key: Tab) => {
-    if (key === "cases")      return cases.length;
-    if (key === "ndjekja")    return ndjekjaCases.length;
-    if (key === "promises")   return promises.filter((p: any) => p.status !== "BROKEN").length;
-    if (key === "overdue")    return overduePromises.length;
-    if (key === "broken")     return brokenPromises.length;
-    if (key === "signal90")   return signal90Cases.length;
-    if (key === "activities") return activities.length;
-    return 0;
+  const listParams = {
+    page, limit: PAGE_SIZE,
+    search: search || undefined,
+    from: dateFrom || undefined,
+    to: dateTo || undefined,
+    ...(isActivities ? {} : { view: tab || undefined, status: status || undefined }),
   };
+  const { data: list, error: listError, isLoading: listLoading, mutate: mutateList } = useSWR(
+    id ? ["monitoring-officer-list", id, isActivities, listParams] : null,
+    () => isActivities ? monitoringApi.officerActivities(id, listParams) : monitoringApi.officerCases(id, listParams),
+    { keepPreviousData: false },
+  );
+
+  const officer = detail?.officer;
+  const stats = detail?.stats;
+  const rows = list?.data ?? [];
+  const total = list?.meta.total ?? 0;
+  const pages = list?.meta.pages ?? 1;
+  const error = detailError ?? listError;
+
+  function openTab(key: string, period: Picked | null = null, newStatus = "") {
+    setTab(key); setPicked(period); setStatus(newStatus); setSearchInput(""); setSearch(""); setPage(1);
+  }
 
   return (
     <AccessGuard permission="page:monitoring">
       <div className="min-h-screen bg-gray-50">
-        <Topbar title={officer?.fullName ?? "Duke ngarkuar…"} subtitle={officer?.office?.name ?? ""} />
+        <Topbar title={officer?.fullName ?? "Monitorimi"} subtitle={officer?.office?.name ?? ""} />
 
         <div className="p-4 md:p-6">
           {/* Breadcrumb */}
@@ -426,123 +262,111 @@ export default function OfficerDetailPage() {
             <span className="text-gray-700 font-medium">{officer?.fullName}</span>
           </div>
 
-          {/* Loading */}
-          {isLoading && (
-            <div className="space-y-4 animate-pulse">
-              {/* Officer identity card */}
-              <div className="bg-white rounded-xl border border-gray-200 p-4 flex items-center gap-3" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-                <div className="w-10 h-10 rounded-lg bg-gray-100 shrink-0" />
-                <div className="flex-1 space-y-2">
-                  <div className="h-3.5 w-40 bg-gray-100 rounded" />
-                  <div className="h-2.5 w-56 bg-gray-100 rounded" />
-                </div>
-              </div>
-              {/* 6 KPI cards */}
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-                {[1,2,3,4,5,6].map(i => (
-                  <div key={i} className="bg-white rounded-xl border border-gray-200 px-4 py-3.5 flex items-center gap-3" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-                    <div className="w-8 h-8 rounded-lg bg-gray-100 shrink-0" />
-                    <div className="flex-1 space-y-2">
-                      <div className="h-2 w-16 bg-gray-100 rounded" />
-                      <div className="h-5 w-10 bg-gray-100 rounded" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {/* Tab bar */}
-              <div className="bg-white rounded-t-xl border border-gray-200 px-4 py-3 flex items-center gap-6" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-                {[1,2,3,4,5,6,7].map(i => <div key={i} className="h-3 w-16 bg-gray-100 rounded" />)}
-              </div>
-              {/* Content panel */}
-              <div className="bg-white rounded-b-xl border-x border-b border-gray-200 p-6 space-y-3" style={{ minHeight: 320 }}>
-                {[1,2,3,4,5,6,7,8].map(i => (
-                  <div key={i} className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-gray-100 shrink-0" />
-                    <div className="flex-1 space-y-1.5">
-                      <div className="h-3 w-48 bg-gray-100 rounded" />
-                      <div className="h-2 w-32 bg-gray-100 rounded" />
-                    </div>
-                    <div className="h-2.5 w-16 bg-gray-100 rounded" />
-                  </div>
-                ))}
-              </div>
+          {error && (
+            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-[13px] text-red-700">
+              Ka ndodhur një gabim: {error.message ?? String(error)}
+              <button onClick={() => { mutateDetail(); mutateList(); }} className="underline ml-2">Riprovo</button>
             </div>
           )}
 
-          {!isLoading && data && (
+          {isLoading && (
+            <div className="flex items-center justify-center py-20 gap-2 text-[13px] text-gray-400">
+              <RefreshCw size={16} className="animate-spin" /> Duke ngarkuar…
+            </div>
+          )}
+
+          {stats && (
             <>
               {/* Officer identity */}
               <div className="bg-white rounded-xl border border-gray-200 p-4 mb-4 flex items-center gap-3"
                 style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
                 <div className="w-10 h-10 rounded-lg bg-gray-100 flex items-center justify-center shrink-0">
-                  <span className="text-gray-600 text-[13px] font-bold">{initials(officer?.fullName ?? "")}</span>
+                  <span className="text-gray-600 text-[13px] font-bold">{initials(officer.fullName)}</span>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="text-[15px] font-bold text-gray-900">{officer?.fullName}</div>
+                  <div className="text-[15px] font-bold text-gray-900">{officer.fullName}</div>
                   <div className="text-[12px] text-gray-500">
-                    {officer?.office?.name ?? "Pa zyrë"} · #{officer?.userCode ?? "—"} · {officer?.role}
+                    {officer.office?.name ?? "Pa zyrë"} · #{officer.userCode ?? "—"} · {officer.role}
                   </div>
                 </div>
               </div>
 
-              {/* Stats */}
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
-                <KpiCard label="Klientë aktiv"       value={stats.activeCases}                   icon={Users} />
-                <KpiCard label="Portofoli total"      value={formatCurrency(stats.totalBalance)}  icon={TrendingUp} />
-                <KpiCard label="Premtime hapura"      value={stats.promisesPending}               icon={Clock} />
-                <KpiCard label="Premtime vonuara"     value={stats.promisesOverdue}               icon={AlertTriangle} urgent={stats.promisesOverdue > 0} />
-                <KpiCard label="Premtime të mbajtura" value={stats.promisesKept}                  icon={CheckCircle} />
-                <KpiCard label="Aktivitete (muaj)"    value={stats.activitiesThisMonth}           icon={Activity} />
+              {/* Stats — clicking a card opens exactly the list it counts */}
+              <div className="grid grid-cols-2 md:grid-cols-4 2xl:grid-cols-7 gap-3 mb-4">
+                <KpiCard label="Klientë aktiv" value={stats.activeCases} icon={Users} onClick={() => openTab("", ALL_TIME, "ACTIVE")} />
+                <KpiCard label="Portofoli total" value={formatCurrency(stats.portfolioBalance)} icon={TrendingUp} onClick={() => openTab("", ALL_TIME, "ACTIVE")} />
+                <KpiCard label="Premtime hapura" value={stats.promisesPending} icon={Clock} onClick={() => openTab("all_promises", ALL_TIME)} />
+                <KpiCard label="Premtime vonuara" value={stats.promisesLate} icon={AlertTriangle} urgent={stats.promisesLate > 0} onClick={() => openTab("vonesa", ALL_TIME)} />
+                <KpiCard label="Premtime dështuara" value={stats.promisesFailed} icon={XCircle} urgent={stats.promisesFailed > 0} onClick={() => openTab("premtime_thyera", ALL_TIME)} />
+                <KpiCard label="Premtime të mbajtura" value={stats.promisesKept} icon={CheckCircle} />
+                <KpiCard label="Aktivitete (muaj)" value={stats.activitiesThisMonth} icon={Activity} onClick={() => openTab("activities")} />
               </div>
 
-              {/* Sticky tab bar */}
-              <div className="sticky top-14 z-10 bg-gray-50 -mx-4 md:-mx-6 px-4 md:px-6 pb-0">
-                <div className="bg-white rounded-t-xl border border-gray-200 flex items-center"
-                  style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-                  <div className="flex overflow-x-auto flex-1 border-b border-gray-100" style={{ scrollbarWidth: "none" }}>
-                    {TABS.map(({ key, label, icon: Icon }) => {
-                      const badge = badgeFor(key);
-                      return (
-                        <button key={key} onClick={() => setTab(key)}
-                          className={`flex items-center gap-2 px-5 py-3 text-[13px] font-medium border-b-2 -mb-px transition-all whitespace-nowrap ${
-                            tab === key
-                              ? "border-brand-600 text-brand-700"
-                              : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
-                          }`}>
-                          <Icon size={13} />
-                          {label}
-                          {badge > 0 && (
-                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-                              tab === key ? "bg-brand-100 text-brand-700"
-                                : key === "overdue" || key === "broken" ? "bg-red-100 text-red-600"
-                                : "bg-gray-100 text-gray-500"
-                            }`}>
-                              {badge > 999 ? "999+" : badge}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="border-b border-gray-100 self-stretch flex items-center pr-2">
-                    <button onClick={() => triggerRefresh(() => { mutate(); })}
-                      className="p-2 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer">
-                      <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+              {/* Filters */}
+              <div className="flex flex-wrap gap-2.5 items-center mb-3">
+                <div className="relative w-64">
+                  <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                  <input value={searchInput} onChange={(e) => setSearchInput(e.target.value)}
+                    placeholder={isActivities ? "Kërko në aktivitete…" : "Emri, mbiemri, nr. kredisë…"}
+                    className="w-full pl-8 pr-3 h-[34px] text-[13px] border border-gray-200 rounded-lg bg-white focus:outline-none focus:border-brand-400 transition-colors" />
+                </div>
+                <DatePresetPicker label="Periudha" value={pickerValue}
+                  customRange={pickerValue === "custom" ? { from: dateFrom, to: dateTo } : undefined}
+                  onChange={(preset, r) => { setPicked({ preset, from: r.from, to: r.to }); setPage(1); }} />
+                {!isActivities && (
+                  <Select value={status} onChange={(v) => { setStatus(v); setPage(1); }} placeholder="Statusi" clearable className="w-40" options={STATUS_OPTIONS} />
+                )}
+              </div>
+
+              {/* Tab bar */}
+              <div className="flex items-center border-b border-gray-200 mb-3 overflow-x-auto">
+                {TABS.map(({ key, label }) => {
+                  const Icon = TAB_ICONS[key];
+                  return (
+                    <button key={key} onClick={() => openTab(key)}
+                      className={`flex items-center gap-1.5 px-3 py-2 text-[12px] font-medium whitespace-nowrap border-b-2 -mb-px transition-colors cursor-pointer ${
+                        tab === key ? "border-brand-600 text-brand-700" : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+                      }`}>
+                      <Icon size={12} />
+                      {label}
                     </button>
-                  </div>
+                  );
+                })}
+                <div className="ml-auto flex items-center gap-1 pb-px shrink-0 pl-3">
+                  <span className="text-[12px] text-gray-400 whitespace-nowrap">
+                    {!listLoading && `${total.toLocaleString("sq-AL")} ${isActivities ? "aktivitete" : "klient"}`}
+                  </span>
+                  <button onClick={() => triggerRefresh(() => { mutateDetail(); mutateList(); })}
+                    className="p-1.5 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer">
+                    <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+                  </button>
                 </div>
               </div>
 
               {/* Tab content */}
-              <div className="bg-white rounded-b-xl border-x border-b border-gray-200 min-h-56 overflow-hidden"
+              <div className="bg-white rounded-xl border border-gray-200 min-h-56 overflow-hidden"
                 style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-                {tab === "cases"      && <CasesTab cases={cases} />}
-                {tab === "ndjekja"   && <CaseTable rows={ndjekjaCases} emptyIcon={Clock} emptyMsg="Nuk ka klientë me ndjekje të planifikuar" />}
-                {tab === "promises"   && <PromisesTab promises={promises} mode="all" />}
-                {tab === "overdue"    && <PromisesTab promises={promises} mode="overdue" />}
-                {tab === "broken"     && <PromisesTab promises={promises} mode="broken" />}
-                {tab === "signal90"   && <CaseTable rows={signal90Cases} emptyIcon={TrendingUp} emptyMsg="Nuk ka klientë në sinjal 90+" />}
-                {tab === "activities" && <ActivitiesTab activities={activities} />}
+                {listLoading ? (
+                  <div className="flex items-center justify-center py-20 gap-2 text-[13px] text-gray-400">
+                    <RefreshCw size={16} className="animate-spin" /> Duke ngarkuar…
+                  </div>
+                ) : isActivities ? (
+                  <ActivitiesTab activities={rows} />
+                ) : rows.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-14 text-center">
+                    <Users size={24} className="text-gray-200 mb-2" />
+                    <p className="text-[13px] text-gray-400">Nuk u gjetën klient për këtë periudhë</p>
+                  </div>
+                ) : (
+                  <div id="officer-table-scroll" className="overflow-x-auto">
+                    <CaseTable rows={rows} view={tab} />
+                  </div>
+                )}
+                {pages > 1 && !listLoading && (
+                  <div className="px-5 py-3 border-t border-gray-100">
+                    <Pagination page={page} pages={pages} total={total} perPage={PAGE_SIZE} onPage={setPage} scrollId="officer-table-scroll" />
+                  </div>
+                )}
               </div>
             </>
           )}

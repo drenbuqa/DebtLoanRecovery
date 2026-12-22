@@ -6,7 +6,7 @@ import { ACTIVE_PROMISE_FILTER, currentPromise, promiseBucket } from '../promise
 
 const PROMISE_VIEWS = ['all_promises', 'promises_today', 'promises_soon', 'vonesa', 'premtime_thyera'];
 
-const CASE_LIST_SELECT = {
+export const CASE_LIST_SELECT = {
   id: true,
   caseReference: true,
   status: true,
@@ -743,7 +743,7 @@ export class CasesService {
         ? { OR: [{ officeId }, { assignedOfficerId: { in: officerIds } }, { secondaryOfficerId: { in: officerIds } }] }
         : { officeId };
     }
-    const caseFilter = { status: 'ACTIVE' as const, ...caseScope };
+    const caseFilter = { status: 'ACTIVE' as const, archivedAt: null, ...caseScope };
 
     const [
       activeCases,
