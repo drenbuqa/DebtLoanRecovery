@@ -124,6 +124,7 @@ const CASE_DETAIL_EXTRA = {
     },
   },
   payments: {
+    where: { voidedAt: null },
     orderBy: { paymentDate: 'desc' as const },
     take: 20,
     select: {

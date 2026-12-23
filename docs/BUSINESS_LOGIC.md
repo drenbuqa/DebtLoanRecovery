@@ -74,7 +74,7 @@ Separate from promises. `case.nextActionDate` / `nextActionNote` (recomputed by 
 - Only ADMIN/MANAGER can edit notes/channel/date of an activity; only ADMIN can delete (with reason).
 
 ## 6. Payments ✅
-Registering: creates the payment, a `PAYMENT_RECEIVED` activity, lowers the loan balance (never below 0), sets `lastPaymentDate`, writes balance history, completes an active agreement if total paid ≥ agreement total (remaining installments → WAIVED), fulfils the due promise (§3.5), optionally creates the next promise. Void restores the balance. 
+Registering: creates the payment, a `PAYMENT_RECEIVED` activity, lowers the loan balance (never below 0), sets `lastPaymentDate`, writes balance history, completes an active agreement if total paid ≥ agreement total (remaining installments → WAIVED), fulfils the due promise (§3.5), optionally creates the next promise. Void restores the balance. A voided payment is not shown or counted anywhere, including the client page (where the trash button on the Pagesa tab voids it, with a reason). 
 **Every payment lowers the debt** — hand-entered, installment and imported (`api/src/payments/balance.ts`). Each payment stores how much it really took off (`balance_applied`; less than the amount if the debt was smaller), and deleting, editing or undoing it gives back exactly that. Payments imported before 2026-12-22 have no record and never lowered the debt, so deleting them changes nothing.
 
 ## 7. Agreements ✅
@@ -158,6 +158,9 @@ One shared search (`api/src/common/case-search.ts`) is used by the top-bar searc
 
 ## 15. Dates on screen ✅
 All dates shown on the website go through `web/src/lib/date.ts` (own Albanian month names — never the browser's, which differ). Styles: **long** `23 Dhjetor 2026` (modals, detail pages, headers), **short** `23 Dhj 2026` (tables, lists, cards; default), **dayMonth** `23 Dhj` (tight spots), **numeric** `23.12.2026` (Excel exports only). Notification texts written by the server use `api/src/common/date-format.ts` (`23 Dhj 2026`). Do not call `toLocaleDateString` for display. All date inputs use `components/ui/DatePicker`.
+
+## 16. Help ("?" button) ✅
+Each page has its own help panel, filtered by role, plus a few general questions. Texts: `web/src/lib/help.ts` (Albanian, button names written exactly as on screen). Pictures: `web/public/help/`, retaken with `node web/scripts/help-screenshots.mjs` **only on a local test copy with made-up data** — never real clients. **When a screen or a rule changes, update the help text (and retake its picture).**
 
 ## 14. Known unused leftovers (not removed on purpose)
 `cases.priority_score` (always 0), `users.failed_login_attempts/locked_until` (lockout not built), `cases.closed_at`, table `legal_activities`, a few unused enum values. Dropping them needs a migration on the live Neon DB and gives no benefit now.

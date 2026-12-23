@@ -375,13 +375,7 @@ export default function PaymentsPage() {
           onVoided={() => { setDeleteTarget(null); mutate(); toast("Pagesa u fshi me sukses."); }}
         />
       )}
-      <Topbar title="Pagesa" subtitle={loading ? "Duke ngarkuar…" : subtitle} help={[
-        { title: "Çfarë shfaq kjo faqe?", body: `${scopedToSelf ? "Pagesat e regjistruara nga ju — sa arkëtuat sot dhe këtë muaj. Klikoni mbi çdo pagesë për të hapur klientin." : "Të gjitha pagesat e regjistruara — kush pagoi, sa, kur dhe nga cili oficer. Statistikat tregojnë totalin e arkëtimeve sot dhe këtë muaj."}` },
-        { title: "Si të regjistroni një pagesë të re", body: "Pagesat regjistrohen brenda faqes së klientit, jo nga kjo faqe. Kërkoni emrin e debitorit në shiritin e kërkimit në krye, hapni klientin, shkoni te skeda 'Pagesa' dhe klikoni 'Regjistro Pagesën'. Vendosni shumën, datën dhe referencën e transaksionit." },
-        { title: "Si të filtroni pagesat", body: `Klikoni ikonën e filtrave për të zgjedhur një periudhë specifike datash.${scopedToSelf ? "" : " Mund të filtroni edhe sipas oficerit për të parë arkëtimet e secilit anëtar të ekipit."}` },
-        { title: "Referenca e pagesës çfarë është?", body: "Referenca është numri i transaksionit ose faturës nga banka ose sistemi i pagesave. Nuk është e detyrueshme, por e rëndësishme për auditim dhe verifikim. Shkruajeni nëse e keni disponibël." },
-        ...(!scopedToSelf ? [{ title: "Si të fshini një pagesë të gabuar", body: "Nëse një pagesë është regjistruar gabimisht, hapni klientin, shkoni te skeda 'Pagesa', gjeni pagesën dhe klikoni ikonën e fshirjes. Pagesa mbetet si rekord por shënohet si e fshirë." }] : []),
-      ]} />
+      <Topbar title="Pagesa" subtitle={loading ? "Duke ngarkuar…" : subtitle} />
 
       <div className="p-3 md:p-6 pb-0">
 

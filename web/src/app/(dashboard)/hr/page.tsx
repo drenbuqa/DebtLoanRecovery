@@ -244,10 +244,6 @@ export default function HrPage() {
       <Topbar
         title="Udhëzime"
         subtitle="Dokumentet e brendshme të kompanisë për stafin"
-        help={[
-          { title: "Çfarë gjenden këtu?", body: "Manualet dhe rregulloret e brendshme të DLR — dokumentet që stafi duhet të njohë dhe t'i ndjekë gjatë punës. Kliko 'Hap' tek çdo dokument për ta lexuar drejtpërdrejt." },
-          { title: "Si të shtohet një dokument i ri?", body: "Administratorët dhe menaxherët mund të ngarkojnë dokumente të reja duke klikuar butonin 'Shto Dokument'. Pranohen formatet PDF, Word, Excel dhe PowerPoint." },
-        ]}
       />
 
       <div className="p-4 md:p-6 space-y-4">

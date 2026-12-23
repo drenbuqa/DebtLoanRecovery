@@ -66,6 +66,7 @@ export class ReportsService {
           include: { officer: { select: { fullName: true } } },
         },
         payments: {
+          where: { voidedAt: null },
           orderBy: { paymentDate: 'desc' },
           take: 20,
           include: { officer: { select: { fullName: true } } },

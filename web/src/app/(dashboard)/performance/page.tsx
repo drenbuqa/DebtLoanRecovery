@@ -864,11 +864,6 @@ function PerformancePageInner() {
       <Topbar
         title="Performanca"
         subtitle={isOfficer ? "Rezultatet tuaja dhe krahasimi me ekipin" : "Statistikat e ekipit dhe oficerëve"}
-        help={[
-          { title: "Çfarë tregon kjo faqe?", body: isOfficer ? "Rezultatet tuaja për periudhën e zgjedhur dhe krahasimi me kolegët: sa keni arkëtuar, sa pagesa kanë hyrë dhe sa aktivitete keni bërë." : "Performanca e oficerëve dhe zyrave për periudhën e zgjedhur. Trendi i 12 muajve të fundit shihet nën kartat." },
-          { title: "Si funksionon periudha?", body: "Filtri 'Periudha' lart ndryshon gjithçka në faqe, përveç grafikut '12 muajt e fundit', i cili tregon gjithmonë historinë." },
-          { title: "Kush merr kredi për një arkëtim?", body: "Arkëtimi llogaritet për oficerin kryesor të klientit — pavarësisht kush e ka regjistruar pagesën." },
-        ]}
       />
 
       <div className="p-4 md:p-6 space-y-5">

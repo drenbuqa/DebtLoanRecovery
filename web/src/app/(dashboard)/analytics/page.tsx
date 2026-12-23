@@ -434,10 +434,6 @@ function AnalyticsPageInner() {
         <Topbar
           title="Analitikë"
           subtitle="Çfarë ka kaluar datën, rezultatet e aktiviteteve dhe historia e pagesave"
-          help={[
-            { title: "Çfarë tregon kjo faqe?", body: "Numri i klientëve tuaj që kanë një datë të kaluar (ndjekje, premtim, vonesë, dështim), rezultatet e aktiviteteve tuaja dhe si paguajnë klientët tuaj." },
-            { title: "Klikoni mbi një kartë", body: "Çdo kartë hap listën e atyre klientëve te faqja 'Klientët', që të dini saktësisht kë të telefononi." },
-          ]}
         />
         <div className="p-4 md:p-6 space-y-5">
           <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
@@ -477,11 +473,6 @@ function AnalyticsPageInner() {
       <Topbar
         title="Analitikë"
         subtitle="Arkëtimet, pagesat, klientët me datë të kaluar dhe shpërndarja e portofolit"
-        help={[
-          { title: "Çfarë tregon kjo faqe?", body: "Pasqyrë e shëndetit të portofolit: arkëtimet dhe pagesat mujore, klientët me datë të kaluar, rezultatet e aktiviteteve dhe historia e pagesave." },
-          { title: "Klientët me datë të kaluar", body: "Monitoron filtrat e faqes 'Klientët': ndjekja e radhës, premtimet, vonesat dhe dështimet që kanë kaluar datën. Klikoni një kartë për të hapur listën." },
-          { title: "Historia e pagesave", body: "Klientët ndahen sipas kohës së pagesës së fundit para këtij muaji, dhe shihni sa prej tyre kanë paguar sërish këtë muaj." },
-        ]}
       />
       <div className="p-4 md:p-6 space-y-5">
         {filters}

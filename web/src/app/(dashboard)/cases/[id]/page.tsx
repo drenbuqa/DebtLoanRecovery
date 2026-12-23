@@ -1,5 +1,6 @@
 "use client";
 
+import HelpButton from "@/components/layout/Help";
 import { fmtDate } from "@/lib/date";
 import { useState, useEffect, useRef } from "react";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
@@ -643,7 +644,6 @@ export default function CaseDetailPage() {
   const [caseVoidTarget, setCaseVoidTarget] = useState<any>(null);
   const [editActivityTarget, setEditActivityTarget] = useState<any>(null);
   const [editPaymentTarget, setEditPaymentTarget] = useState<any>(null);
-  const [deletePaymentTarget, setDeletePaymentTarget] = useState<any>(null);
   const [deletingPayment, setDeletingPayment] = useState(false);
   const [showAgreement, setShowAgreement] = useState(false);
   const [showAddLegal, setShowAddLegal] = useState(false);
@@ -947,28 +947,6 @@ export default function CaseDetailPage() {
       {caseVoidTarget && <CaseVoidModal payment={caseVoidTarget} onClose={() => setCaseVoidTarget(null)} onVoided={() => { setCaseVoidTarget(null); loadCase(); toast("Pagesa u fshi"); }} />}
       {editActivityTarget && <EditActivityModal activity={editActivityTarget} onClose={() => setEditActivityTarget(null)} onSaved={() => { setEditActivityTarget(null); loadCase(); toast("Aktiviteti u ndryshua"); }} />}
       {editPaymentTarget && <EditPaymentModal payment={editPaymentTarget} onClose={() => setEditPaymentTarget(null)} onSaved={() => { setEditPaymentTarget(null); loadCase(); toast("Pagesa u ndryshua"); }} />}
-      {deletePaymentTarget && (
-        <Modal onClose={() => setDeletePaymentTarget(null)}>
-          <ModalHeader title="Fshi Pagesën" subtitle={deletePaymentTarget.paymentReference} onClose={() => setDeletePaymentTarget(null)} />
-          <ModalBody>
-            <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-[12px] text-red-800">
-              Kjo do të fshijë përgjithmonë <strong>{formatCurrency(Number(deletePaymentTarget.amount))}</strong> dhe do të rikthejë balancën e kredisë. Ky veprim nuk mund të zhbëhet.
-            </div>
-          </ModalBody>
-          <ModalFooter
-            onClose={() => setDeletePaymentTarget(null)}
-            onConfirm={async () => {
-              setDeletingPayment(true);
-              try { await paymentsApi.delete(deletePaymentTarget.id); setDeletePaymentTarget(null); loadCase(); toast("Pagesa u fshi"); }
-              catch (e: any) { toast(e.message); }
-              finally { setDeletingPayment(false); }
-            }}
-            confirmLabel={deletingPayment ? "Duke fshirë…" : "Fshi Pagesën"}
-            loading={deletingPayment}
-            variant="danger"
-          />
-        </Modal>
-      )}
 
       {showStatusUpdate && (
         <Modal onClose={() => setShowStatusUpdate(false)}>
@@ -1071,6 +1049,7 @@ export default function CaseDetailPage() {
               <ClipboardList size={13} /> <span className="hidden md:inline">Regjistro Aktivitet</span>
             </button>
           )}
+          <HelpButton className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors" />
         </div>
 
         {/* Debtor + status + key numbers */}
@@ -1461,7 +1440,7 @@ export default function CaseDetailPage() {
                         {(user?.role === "ADMIN" || user?.role === "MANAGER") && (
                           <Td className="pr-6">
                             <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity justify-end">
-                              <button onClick={() => setDeletePaymentTarget(p)} className="p-1.5 text-gray-400 hover:text-red-500 transition-colors rounded" title="Fshi pagesën">
+                              <button onClick={() => setCaseVoidTarget(p)} className="p-1.5 text-gray-400 hover:text-red-500 transition-colors rounded" title="Fshi pagesën">
                                 <Trash2 size={13} />
                               </button>
                             </div>

@@ -458,14 +458,7 @@ export default function LeaveAdminPage() {
 
   return (
     <>
-      <Topbar title="Menaxhimi i Pushimeve" subtitle="Aprovo kërkesat dhe menaxho bilancet e stafit" help={[
-        { title: "Si të aprovoni ose refuzoni një kërkesë", body: "Në seksionin 'Kërkesat në Pritje', klikoni butonin jeshil (✓) për të aprovuar ose butonin e kuq (✗) për të refuzuar. Do t'ju kërkohet një konfirmim. Punëtori njoftohet automatikisht me rezultatin e vendimit." },
-        { title: "Si të menaxhoni bilancin e pushimeve të një punëtori", body: "Klikoni butonin 'Menaxho Bilancin' pranë emrit të punëtorit. Mund të ndryshoni bilancin fillestar (ditët e caktuara për vitin) ose të bëni rregullime manuale (p.sh. shtoni ditë si bonus ose hiqni ditë si korrigjim). Çdo rregullim regjistrohet me arsyen e dhënë." },
-        { title: "Diferenca ndërmjet bilancit fillestar dhe rregullimeve", body: "Bilanci Fillestar = numri i ditëve të pushimit që punëtori ka të drejtë për vitin. Rregullimi = ndryshim manual sipas rastit (p.sh. +2 ditë si bonus ose -1 ditë si korrigjim). Të dyja llogariten bashkë për të dhënë totalin e disponueshëm." },
-        { title: "Si të shihni historikun e pushimeve të çdo punëtori", body: "Klikoni mbi emrin e punëtorit në listë ose seksionin e kërkesave të aprovuara. Do të shihni të gjitha pushimet e shfrytëzuara këtë vit, datat dhe llojet. E dobishme për llogaritjen e pagave ose raportimin." },
-        { title: "Ç'ndodh me ditët e pakonsumuara në fund të vitit?", body: "Ditët vjetore të pashfrytëzuara mbi kuotën (9 ditë) humbasin pas 30 qershorit. Punëtorët paralajmërohen automatikisht nga sistemi. Rekomandohet t'i planifikoni pushimet para kësaj date." },
-        { title: "Si të anuloni një pushim të aprovuar?", body: "Shkoni te skeda 'Kërkesat' dhe shikoni seksionin 'Pushime të Aprovuara'. Klikoni butonin e kuq 'Anulo' pranë pushimit. Nëse ishte pushim vjetor, ditët rikthehen automatikisht në bilancin e punëtorit." },
-      ]} />
+      <Topbar title="Menaxhimi i Pushimeve" subtitle="Aprovo kërkesat dhe menaxho bilancet e stafit" />
 
       <div className="p-4 md:p-6 space-y-5">
 

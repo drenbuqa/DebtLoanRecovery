@@ -611,14 +611,7 @@ export default function LeavePage() {
 
   return (
     <>
-      <Topbar title="Pushimet e Mia" subtitle="Apliko dhe shiko gjendjen e pushimeve vjetore" help={[
-        { title: "Sa ditë pushim kam të disponueshme?", body: "Kartela në krye tregon ditët e mbetura, ditët e shfrytëzuara dhe bilancin e plotë. Ditët 'në pritje' janë rezervuara nga kërkesat tuaja aktive që nuk janë aprovuar ende — nuk i keni ende, por janë mbajtur si rezervë." },
-        { title: "Si të aplikoni për pushim", body: "Klikoni butonin 'Kërko Pushim' në krye. Zgjidhni llojin (vjetor, mjekësor etj.), datën e fillimit dhe mbarimit, dhe shtoni arsyen nëse dëshironi. Pas dërgimit, kërkesa shkon te menaxheri/administratori për aprovim — nuk mund të filloni pushimin pa aprovim." },
-        { title: "Statuset e kërkesës", body: "Në Pritje = kërkesa u dërgua dhe pret vendim. E Aprovuar = aprovuar, mund të shkoni në pushim. E Refuzuar = nuk u aprovuar — menaxheri mund të ketë lënë një shënim me arsyen. E Anuluar = ju vetë e keni anuluar para aprovimit." },
-        { title: "Si të anuloni një kërkesë", body: "Nëse keni ndryshuar mendim dhe kërkesa është ende 'Në Pritje', klikoni butonin 'Anulo' pranë kërkesës. Nuk mund të anuloni një kërkesë tashmë të aprovuar — kontaktoni menaxherin direkt." },
-        { title: "Paralajmërimi i qershorit", body: "Nëse po afrohemi fundit të qershorit dhe keni mbi 9 ditë pushim të pashfrytëzuara, sistemi ju paralajmëron. Kjo është sepse ditët e tepërta mbi 9 mund të humbasin pas datës 30 qershor — planifikoni pushimet tuaja në kohë." },
-        { title: "Historia e pushimeve", body: "Seksioni 'Historia e Pushimeve' tregon të gjitha kërkesat tuaja të grupuara sipas vitit. Klikoni mbi vitin për të shpalosur ose fshehur detajet. Çdo grup viti tregon sa ditë vjetore, sëmundjeje dhe pa pagë janë shfrytëzuar atë vit." },
-      ]} />
+      <Topbar title="Pushimet e Mia" subtitle="Apliko dhe shiko gjendjen e pushimeve vjetore" />
 
       <div className="p-4 md:p-6 space-y-5">
 

@@ -359,11 +359,6 @@ export default function MonitoringPage() {
         <Topbar
           title="Monitorimi"
           subtitle="Shikoni aktivitetin dhe portofolin e secilit oficer"
-          help={[
-            { title: "Çfarë shfaq kjo faqe?", body: "Pasqyrë e plotë e çdo oficeri: numri i klientëve, bilanci i portofolit, premtimet e hapura dhe vonuara, aktivitetet e muajit." },
-            { title: "Cilat janë premtimet e vonuara?", body: "Premtimet e papaguara ku data ka kaluar 1–30 ditë (seksioni Vonesat). Pas 30 ditësh kalojnë te Dështimet. Sa më i lartë ky numër, aq më shumë kërkon vëmendje ai oficer." },
-            { title: "Si të hap profilin e plotë?", body: "Klikoni mbi kartën e çdo oficeri për të parë të gjithë klientët, premtimet, vonesat dhe aktivitetet e tyre." },
-          ]}
         />
 
         <div className="p-4 md:p-6">
