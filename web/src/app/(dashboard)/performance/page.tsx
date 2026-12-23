@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { fmtDate } from "@/lib/date";
 import { previousPeriod, percentChange } from "@/lib/previous-period";
 import Topbar from "@/components/layout/Topbar";
@@ -720,19 +720,62 @@ function TableSkeleton() {
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
+// ── 12-month trend ────────────────────────────────────────────────────────────
+// Its buttons and data live here, so switching them redraws only this card.
+function TrendCard({ role, officeId }: { role?: string; officeId: string }) {
+  const isOfficer = role === "OFFICER";
+  const isAdmin = role === "ADMIN";
+  // Officers / managers can switch between "mine" and the whole of DLR
+  const canToggleScope = isOfficer || role === "MANAGER";
+  const [scope, setScope] = useState<"mine" | "all">("mine");
+  const [trend, setTrend] = useState<"collected" | "payments">("collected");
+
+  const { data: series, isLoading } = useSWR(
+    ["perf-series", canToggleScope ? scope : "-", isAdmin ? officeId : ""],
+    () => perfApi.monthlySeries({
+      scope: canToggleScope ? scope : undefined,
+      officeId: !canToggleScope && officeId ? officeId : undefined,
+    }),
+    { keepPreviousData: true, revalidateOnFocus: false },
+  );
+
+  const points = (series?.months ?? []).map((m) => ({ key: m.key, label: m.label, fullLabel: m.fullLabel, value: m[trend], isCurrent: m.isCurrent }));
+  const scopeLabels = [{ value: "mine" as const, label: isOfficer ? "Të miat" : "Zyra ime" }, { value: "all" as const, label: "Gjithë DLR" }];
+  const scopeText = canToggleScope ? (scope === "mine" ? (isOfficer ? "klientët e mi" : "zyra ime") : "gjithë DLR") : (officeId ? "zyra e zgjedhur" : "gjithë DLR");
+
+  return (
+    <PremiumCard
+      title={trend === "collected" ? "Arkëtimet — 12 muajt e fundit" : "Numri i pagesave — 12 muajt e fundit"}
+      subtitle={`Nuk ndryshon me periudhën · ${scopeText}`}
+      icon={trend === "collected" ? <Banknote size={18} /> : <CreditCard size={18} />}
+      info="Çdo shtyllë është një muaj. Shtylla e errët është muaji aktual (ende në vazhdim). Vija e ndërprerë është mesatarja mujore."
+      actions={
+        <div className="flex items-center gap-2 flex-wrap">
+          <SegmentToggle value={trend} onChange={setTrend} options={[{ value: "collected", label: "€" }, { value: "payments", label: "Nr. pagesave" }]} />
+          {canToggleScope && <SegmentToggle value={scope} options={scopeLabels} onChange={setScope} />}
+        </div>
+      }
+      right={trend === "collected"
+        ? <HeaderStat value={fmtEuroCompact(series?.totals.collected ?? 0)} label="gjithsej 12 muaj" tone="emerald" />
+        : <HeaderStat value={fmtInt(series?.totals.payments ?? 0)} label="pagesa gjithsej" tone="violet" />}
+    >
+      <MonthlyBarChart key={trend} data={points} kind={trend === "collected" ? "money" : "count"}
+        tone={trend === "collected" ? "emerald" : "violet"} loading={isLoading} valueLabel={trend === "collected" ? "arkëtuar" : "pagesa"} />
+    </PremiumCard>
+  );
+}
+
 function PerformancePageInner() {
   const { user } = useAuth();
+  const { mutate: mutateCache } = useSWRConfig();
   const isOfficer = user?.role === "OFFICER";
   const isManager = user?.role === "MANAGER";
   const isAdmin   = user?.role === "ADMIN";
   const meId = user?.id;
 
-  // Officers / managers can switch the 12-month charts between "mine" and the whole of DLR
-  const canToggleScope = isOfficer || isManager;
-  const [scope, setScope] = useState<"mine" | "all">("mine");
   const [officeFilter, setOfficeFilter] = useState("");
 
-  // One period filter drives everything on the page, except the 12-month trends at the bottom.
+  // One period filter drives everything on the page, except the 12-month trend.
   const [datePreset, setDatePreset] = useState<DatePreset>("month");
   const [dateFrom,   setDateFrom]   = useState(() => presetToRange("month").from);
   const [dateTo,     setDateTo]     = useState(() => presetToRange("month").to);
@@ -752,7 +795,6 @@ function PerformancePageInner() {
   const { data: prevOfficers } = useSWR(!isOfficer ? ["perf-officers-prev", prevParams] : null, () => perfApi.officers(prevParams));
   const { data: prevBreakdown } = useSWR(!isOfficer ? ["perf-breakdown", prevParams] : null, () => perfApi.activityBreakdown(prevParams));
   const { data: prevPromises } = useSWR(["perf-promises", prevParams], () => perfApi.promiseFulfillment(prevParams));
-  const [trend, setTrend] = useState<"collected" | "payments">("collected");
 
   // Officers: the whole team, so they can compare themselves
   const { data: team, isLoading: teamLoading, mutate: mutateTeam } = useSWR(
@@ -782,19 +824,7 @@ function PerformancePageInner() {
     () => perfApi.promiseFulfillment(params),
     { keepPreviousData: true },
   );
-  // 12-month trends
-  const { data: series, isLoading: seriesLoading, mutate: mutateSeries } = useSWR(
-    ["perf-series", canToggleScope ? scope : "-", isAdmin ? officeFilter : ""],
-    () => perfApi.monthlySeries({
-      scope: canToggleScope ? scope : undefined,
-      officeId: !canToggleScope && officeFilter ? officeFilter : undefined,
-    }),
-    { keepPreviousData: true, revalidateOnFocus: false },
-  );
-  const refresh = () => { mutate(); mutateTeam(); mutateBreakdown(); mutatePromises(); mutateSeries(); };
-
-  const monthPoints = (key: "collected" | "payments") =>
-    (series?.months ?? []).map((m) => ({ key: m.key, label: m.label, fullLabel: m.fullLabel, value: m[key], isCurrent: m.isCurrent }));
+  const refresh = () => { mutate(); mutateTeam(); mutateBreakdown(); mutatePromises(); mutateCache((key) => Array.isArray(key) && key[0] === "perf-series"); };
 
   // ── Officer view ──
   const allTeam = team?.officers ?? [];
@@ -807,12 +837,6 @@ function PerformancePageInner() {
   const rankByCollected = [...allTeam].sort((a, b) => b.collected - a.collected || a.fullName.localeCompare(b.fullName));
   const myRank = me ? rankByCollected.findIndex((o) => o.id === me.id) + 1 : 0;
   const teamTotals = allTeam.reduce((t, o) => ({ collected: t.collected + o.collected, activities: t.activities + o.activities }), { collected: 0, activities: 0 });
-
-  const scopeLabels = isOfficer
-    ? [{ value: "mine" as const, label: "Të miat" }, { value: "all" as const, label: "Gjithë DLR" }]
-    : [{ value: "mine" as const, label: "Zyra ime" }, { value: "all" as const, label: "Gjithë DLR" }];
-  const scopeText = canToggleScope ? (scope === "mine" ? (isOfficer ? "klientët e mi" : "zyra ime") : "gjithë DLR") : (officeFilter ? "zyra e zgjedhur" : "gjithë DLR");
-  const scopeToggle = canToggleScope ? <SegmentToggle value={scope} options={scopeLabels} onChange={setScope} /> : undefined;
 
   // ── Manager / admin view ──
   const { data: officeList } = useSWR(isAdmin ? "perf-offices" : null, () => officesApi.list(), { revalidateOnFocus: false });
@@ -835,35 +859,14 @@ function PerformancePageInner() {
   const delta = (now: number, before: number | undefined) => ({ value: before === undefined ? null : percentChange(now, before) });
   const prevMe = prevTeam?.officers.find((o) => o.id === meId);
 
-  const trendCard = (
-    <PremiumCard
-      title={trend === "collected" ? "Arkëtimet — 12 muajt e fundit" : "Numri i pagesave — 12 muajt e fundit"}
-      subtitle={`Nuk ndryshon me periudhën · ${scopeText}`}
-      icon={trend === "collected" ? <Banknote size={18} /> : <CreditCard size={18} />}
-      info="Çdo shtyllë është një muaj. Shtylla e errët është muaji aktual (ende në vazhdim). Vija e ndërprerë është mesatarja mujore."
-      actions={
-        <div className="flex items-center gap-2 flex-wrap">
-          <SegmentToggle value={trend} onChange={setTrend} options={[{ value: "collected", label: "€" }, { value: "payments", label: "Nr. pagesave" }]} />
-          {scopeToggle}
-        </div>
-      }
-      right={trend === "collected"
-        ? <HeaderStat value={fmtEuroCompact(series?.totals.collected ?? 0)} label="gjithsej 12 muaj" tone="emerald" />
-        : <HeaderStat value={fmtInt(series?.totals.payments ?? 0)} label="pagesa gjithsej" tone="violet" />}
-    >
-      <MonthlyBarChart key={trend} data={monthPoints(trend)} kind={trend === "collected" ? "money" : "count"}
-        tone={trend === "collected" ? "emerald" : "violet"} loading={seriesLoading} valueLabel={trend === "collected" ? "arkëtuar" : "pagesa"} />
-    </PremiumCard>
-  );
-
   return (
     <div className="flex flex-col">
       <Topbar
         title="Performanca"
         subtitle={isOfficer ? "Rezultatet tuaja dhe krahasimi me ekipin" : "Statistikat e ekipit dhe oficerëve"}
         help={[
-          { title: "Çfarë tregon kjo faqe?", body: isOfficer ? "Rezultatet tuaja për periudhën e zgjedhur dhe krahasimi me kolegët: sa keni arkëtuar, sa pagesa kanë hyrë dhe sa aktivitete keni bërë." : "Performanca e oficerëve dhe zyrave për periudhën e zgjedhur. Në fund shihen trendet e 12 muajve të fundit." },
-          { title: "Si funksionon periudha?", body: "Filtri 'Periudha' lart ndryshon gjithçka në faqe, përveç grafikëve '12 muajt e fundit' në fund, të cilët tregojnë gjithmonë historinë." },
+          { title: "Çfarë tregon kjo faqe?", body: isOfficer ? "Rezultatet tuaja për periudhën e zgjedhur dhe krahasimi me kolegët: sa keni arkëtuar, sa pagesa kanë hyrë dhe sa aktivitete keni bërë." : "Performanca e oficerëve dhe zyrave për periudhën e zgjedhur. Trendi i 12 muajve të fundit shihet nën kartat." },
+          { title: "Si funksionon periudha?", body: "Filtri 'Periudha' lart ndryshon gjithçka në faqe, përveç grafikut '12 muajt e fundit', i cili tregon gjithmonë historinë." },
           { title: "Kush merr kredi për një arkëtim?", body: "Arkëtimi llogaritet për oficerin kryesor të klientit — pavarësisht kush e ka regjistruar pagesën." },
         ]}
       />
@@ -905,6 +908,8 @@ function PerformancePageInner() {
               <KpiTile label="Renditja juaj" value={myRank > 0 ? `#${myRank} nga ${allTeam.length}` : "—"} sub="sipas arkëtimeve" icon={<Trophy size={18} />} tone="amber" loading={teamLoading} delay={180} />
             </div>
 
+            <TrendCard role={user?.role} officeId={officeFilter} />
+
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
               <PremiumCard
                 title="Arkëtimet sipas oficerit"
@@ -928,8 +933,6 @@ function PerformancePageInner() {
                 <OfficerBarChart rows={activityRows} meId={meId} kind="count" tone="violet" loading={teamLoading} valueLabel="aktivitete" />
               </PremiumCard>
             </div>
-
-            {trendCard}
           </>
         ) : (
           <>
@@ -940,7 +943,7 @@ function PerformancePageInner() {
               <KpiTile label="Premtime të mbajtura" value={rate !== null ? `${rate}%` : "—"} sub={promiseCounts} delta={rateDelta} icon={<CheckCircle2 size={18} />} tone="amber" loading={promiseLoading} delay={180} />
             </div>
 
-            {trendCard}
+            <TrendCard role={user?.role} officeId={officeFilter} />
 
             {isAdmin && !officeFilter && (() => {
               const byOffice: Record<string, { name: string; officers: number; collected: number; calls: number; kept: number; due: number }> = {};
