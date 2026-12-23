@@ -93,9 +93,7 @@ const MANAGER_PERMS: Permission[] = [
   "agreement:create",
   "legal:create",
   "field-visit:create",
-  // Managers can see user list and reset passwords but cannot create/deactivate
-  "user:reset-password",
-  "institution:edit",
+  // Managers can see the user list; changing users or institutions is admin only (server rule)
   "document:delete",
   "report:export",
 ];

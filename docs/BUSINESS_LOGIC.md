@@ -20,7 +20,7 @@ All amounts are EUR. There is no payment method/channel, no collection stage/pha
 
 ## 2. Roles ✅
 - **ADMIN**: everything, incl. users, offices, import, monitoring, deleting activities/documents, archiving cases.
-- **MANAGER**: sees only **their own office's** data; can create/assign cases, log activities/payments/agreements, reset passwords, upload HR docs. Cannot create users, import, or see monitoring.
+- **MANAGER**: sees only **their own office's** data; can create/assign cases, log activities/payments/agreements, upload HR docs, see monitoring for their office. Cannot create or change users (passwords included) or institutions, or import.
 - **OFFICER**: sees only **their own** cases/activities/payments; can log activities, payments, agreements, legal entries, edit cases.
 - **VIEWER**: read-only (dashboard, cases, reports, performance …).
 Scoping is enforced on the server (controllers), not just hidden in the UI. Permission lists: `web/src/lib/permissions.ts`.
