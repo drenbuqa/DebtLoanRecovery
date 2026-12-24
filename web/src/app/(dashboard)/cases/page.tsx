@@ -11,11 +11,11 @@ import Topbar from "@/components/layout/Topbar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { formatCurrency, formatEnum } from "@/lib/utils";
-import { cases as casesApi, institutions as instApi, users as usersApi } from "@/lib/api";
+import { cases as casesApi, institutions as instApi, users as usersApi, fetchAllPages } from "@/lib/api";
 import { Search, RefreshCw, Plus, X, Briefcase, ChevronDown, Trash2, AlertTriangle, FileSpreadsheet, Archive } from "lucide-react";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@/components/ui/Modal";
 import { Pagination } from "@/components/ui/Pagination";
-import { downloadExcel } from "@/lib/exportExcel";
+import { downloadExcel, exportProgress, EXPORT_PAGE_SIZE } from "@/lib/exportExcel";
 import { Select } from "@/components/ui/Select";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { DatePresetPicker, DatePreset } from "@/components/ui/DatePresetPicker";
@@ -405,6 +405,8 @@ function CasesPageInner() {
   const paging = isValidating && !isLoading && !filterChanged;
 
   const [exporting, setExporting] = useState(false);
+  const [progress, setProgress] = useState("");
+  const { toast } = useToast();
   async function exportToExcel() {
     setExporting(true);
     try {
@@ -415,14 +417,8 @@ function CasesPageInner() {
         officerId: !companyWideSearch && scopedToSelf && user?.id ? user.id : undefined,
         officeId: !companyWideSearch && scopedToOffice && user?.officeId ? user.officeId : undefined,
       };
-      const allCases: any[] = [];
-      let exportPage = 1;
-      while (true) {
-        const r = await casesApi.list({ ...exportParams, page: exportPage, limit: 500 });
-        allCases.push(...r.data);
-        if (exportPage >= r.meta.pages) break;
-        exportPage++;
-      }
+      const allCases = await fetchAllPages<any>((p) => casesApi.list({ ...exportParams, ...p }), {}, EXPORT_PAGE_SIZE,
+        (done, total) => setProgress(exportProgress(done, total)));
       const statusLabel: Record<string, string> = { ACTIVE: "Aktive", LEGAL: "Juridike", SUSPENDED: "Pezulluar", CLOSED: "Mbyllur", ANKES: "Ankesë", AKTGJYKIM: "Aktgjykim" };
       const rows = allCases.map((c: any) => {
         const b = c.loan?.borrower;
@@ -473,9 +469,13 @@ function CasesPageInner() {
         "inactive":        "Joaktive",
       };
       const prefix = viewLabel[view] ?? "Klientet";
-      downloadExcel(rows, `DLR-${prefix}-${date}`);
+      await downloadExcel(rows, `DLR-${prefix}-${date}`);
+      toast("Skedari Excel u shkarkua");
+    } catch (e: any) {
+      toast(`Eksporti dështoi: ${e.message}`, "error");
     } finally {
       setExporting(false);
+      setProgress("");
     }
   }
 
@@ -496,7 +496,7 @@ function CasesPageInner() {
             <MFilter label="Statusi" value={stageStatus} onChange={applyStageStatus}
               options={STATUS_OPTIONS.map((o) => ({ value: `status:${o.value}`, label: o.label }))} />
             <MChip icon={FileSpreadsheet} onClick={exportToExcel} disabled={exporting || loading}>
-              {exporting ? "Duke eksportuar…" : "Excel"}
+              {exporting ? progress || "Duke përgatitur…" : "Excel"}
             </MChip>
           </MChips>
 
@@ -556,7 +556,7 @@ function CasesPageInner() {
           <button onClick={exportToExcel} disabled={exporting || loading}
             className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 bg-white rounded-lg text-[12px] font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors ml-auto">
             <FileSpreadsheet size={13} />
-            {exporting ? "Duke eksportuar…" : "Excel"}
+            {exporting ? progress || "Duke përgatitur…" : "Excel"}
           </button>
           {can("case:create") && (
             <button onClick={() => setShowCreate(true)}

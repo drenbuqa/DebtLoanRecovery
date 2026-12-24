@@ -79,9 +79,10 @@ async function req<T>(path: string, opts: RequestInit = {}, _retry = true): Prom
 // Fetches every page of a paginated endpoint and returns all items combined.
 // Used by reports so exports are never silently truncated at an arbitrary limit.
 export async function fetchAllPages<T>(
-  fetcher: (params: { page: number; limit: number }) => Promise<{ data: T[]; meta: { pages: number } }>,
+  fetcher: (params: { page: number; limit: number }) => Promise<{ data: T[]; meta: { pages: number; total?: number } }>,
   extra: Record<string, any> = {},
   pageSize = 500,
+  onProgress?: (done: number, total: number) => void,
 ): Promise<T[]> {
   const first = await fetcher({ ...extra, page: 1, limit: pageSize });
   const all: T[] = [...first.data];
@@ -89,6 +90,7 @@ export async function fetchAllPages<T>(
   for (let p = 2; p <= total; p++) {
     const res = await fetcher({ ...extra, page: p, limit: pageSize });
     all.push(...res.data);
+    onProgress?.(all.length, first.meta.total ?? all.length);
   }
   return all;
 }

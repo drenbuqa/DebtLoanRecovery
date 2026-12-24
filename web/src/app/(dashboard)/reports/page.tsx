@@ -4,6 +4,8 @@ import { useIsMobile } from "@/lib/useIsMobile";
 import { MAvatar, MList, MRow, MScreen } from "@/components/mobile/ui";
 import { useState } from "react";
 import Topbar from "@/components/layout/Topbar";
+import { saveBlob } from "@/lib/exportExcel";
+import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/lib/auth";
 import { cases as casesApi, payments as paymentsApi, agreements as agreementsApi, activities as activitiesApi, legal as legalApi, reports as reportsApi, fetchAllPages } from "@/lib/api";
 import { formatEnum } from "@/lib/utils";
@@ -95,6 +97,7 @@ function downloadCSV(filename: string, rows: string[][]) {
 
 function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () => void }) {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [running, setRunning] = useState(false);
@@ -111,12 +114,8 @@ function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () 
         if (dateFrom) params.dateFrom = dateFrom;
         if (dateTo) params.dateTo = dateTo;
         const blob = await reportsApi.downloadCaseStatusXlsx(params);
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `DLR-Gjendja-Klienteve-${new Date().toISOString().slice(0, 10)}.xlsx`;
-        a.click();
-        URL.revokeObjectURL(url);
+        toast("Raporti u shkarkua");
+        saveBlob(blob, `DLR-Gjendja-Klienteve-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       }
@@ -129,12 +128,8 @@ function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () 
         if (dateFrom) params.dateFrom = dateFrom;
         if (dateTo) params.dateTo = dateTo;
         const blob = await reportsApi.downloadCollectionsXlsx(params);
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `DLR-Arketimet-${new Date().toISOString().slice(0, 10)}.xlsx`;
-        a.click();
-        URL.revokeObjectURL(url);
+        toast("Raporti u shkarkua");
+        saveBlob(blob, `DLR-Arketimet-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       } else if (report.code === "AGREEMENT_STATUS") {
@@ -143,12 +138,8 @@ function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () 
         if (dateFrom) params.dateFrom = dateFrom;
         if (dateTo) params.dateTo = dateTo;
         const blob = await reportsApi.downloadAgreementStatusXlsx(params);
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `DLR-Marreveshjet-${new Date().toISOString().slice(0, 10)}.xlsx`;
-        a.click();
-        URL.revokeObjectURL(url);
+        toast("Raporti u shkarkua");
+        saveBlob(blob, `DLR-Marreveshjet-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       } else if (report.code === "OVERDUE_INSTALLMENTS") {
@@ -157,12 +148,8 @@ function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () 
         if (dateFrom) params.dateFrom = dateFrom;
         if (dateTo) params.dateTo = dateTo;
         const blob = await reportsApi.downloadOverdueInstallmentsXlsx(params);
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `DLR-Keste-me-Vonese-${new Date().toISOString().slice(0, 10)}.xlsx`;
-        a.click();
-        URL.revokeObjectURL(url);
+        toast("Raporti u shkarkua");
+        saveBlob(blob, `DLR-Keste-me-Vonese-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       } else if (report.code === "LEGAL_CASES") {
@@ -171,12 +158,8 @@ function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () 
         if (dateFrom) params.dateFrom = dateFrom;
         if (dateTo) params.dateTo = dateTo;
         const blob = await reportsApi.downloadLegalCasesXlsx(params);
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `DLR-Klientet-Juridike-${new Date().toISOString().slice(0, 10)}.xlsx`;
-        a.click();
-        URL.revokeObjectURL(url);
+        toast("Raporti u shkarkua");
+        saveBlob(blob, `DLR-Klientet-Juridike-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       } else if (report.code === "ACTIVITY_LOG") {
@@ -185,12 +168,8 @@ function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () 
         if (dateFrom) params.dateFrom = dateFrom;
         if (dateTo) params.dateTo = dateTo;
         const blob = await reportsApi.downloadActivityLogXlsx(params);
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `DLR-Aktivitetet-${new Date().toISOString().slice(0, 10)}.xlsx`;
-        a.click();
-        URL.revokeObjectURL(url);
+        toast("Raporti u shkarkua");
+        saveBlob(blob, `DLR-Aktivitetet-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       } else if (report.code === "MY_PAYMENTS") {
@@ -199,24 +178,16 @@ function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () 
         if (dateFrom) params.dateFrom = dateFrom;
         if (dateTo) params.dateTo = dateTo;
         const blob = await reportsApi.downloadCollectionsXlsx(params);
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `DLR-Pagesat-${new Date().toISOString().slice(0, 10)}.xlsx`;
-        a.click();
-        URL.revokeObjectURL(url);
+        toast("Raporti u shkarkua");
+        saveBlob(blob, `DLR-Pagesat-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       } else if (report.code === "OVERDUE_CLIENTS") {
         const params: any = {};
         if (user?.role === "OFFICER") params.officerId = user.id;
         const blob = await reportsApi.downloadOverdueClientsXlsx(params);
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `DLR-Klientet-me-Vonese-${new Date().toISOString().slice(0, 10)}.xlsx`;
-        a.click();
-        URL.revokeObjectURL(url);
+        toast("Raporti u shkarkua");
+        saveBlob(blob, `DLR-Klientet-me-Vonese-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       } else if (report.code === "PROMISES") {
@@ -225,12 +196,8 @@ function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () 
         if (dateFrom) params.dateFrom = dateFrom;
         if (dateTo) params.dateTo = dateTo;
         const blob = await reportsApi.downloadPromisesXlsx(params);
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `DLR-Premtimet-${new Date().toISOString().slice(0, 10)}.xlsx`;
-        a.click();
-        URL.revokeObjectURL(url);
+        toast("Raporti u shkarkua");
+        saveBlob(blob, `DLR-Premtimet-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       }
@@ -299,6 +266,13 @@ function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () 
                   <DatePicker value={dateTo} onChange={(v) => { setDateTo(v); setResult(null); }} placeholder="Data e mbarimit" />
                 </div>
               </div>
+            </div>
+          )}
+
+          {running && (
+            <div role="status" className="flex items-center gap-2.5 p-3 bg-brand-50 border border-brand-100 rounded-lg text-[13px] text-brand-700">
+              <RefreshCw size={15} className="shrink-0 animate-spin" />
+              Po përgatitet raporti. Raportet e mëdha mund të zgjasin deri në një minutë.
             </div>
           )}
 

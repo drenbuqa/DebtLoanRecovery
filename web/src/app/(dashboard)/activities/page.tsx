@@ -5,7 +5,7 @@ import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import useSWR from "swr";
 import { useRouter } from "next/navigation";
 import Topbar from "@/components/layout/Topbar";
-import { activities as activitiesApi, cases as casesApi, users as usersApi } from "@/lib/api";
+import { activities as activitiesApi, cases as casesApi, users as usersApi, fetchAllPages } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useRefreshing } from "@/lib/useRefreshing";
 import { useToast } from "@/components/ui/Toast";
@@ -22,7 +22,7 @@ import {
   CheckSquare, Clock, Mail, MessageSquare, ChevronRight,
   Activity, Search, X, Plus, AlertTriangle, FileSpreadsheet,
 } from "lucide-react";
-import { downloadExcel } from "@/lib/exportExcel";
+import { downloadExcel, exportProgress, EXPORT_PAGE_SIZE } from "@/lib/exportExcel";
 import { Pagination } from "@/components/ui/Pagination";
 import { ClientSearchFallback } from "@/components/ClientSearchFallback";
 
@@ -199,6 +199,7 @@ export default function ActivitiesPage() {
   useEffect(() => { setPage(1); }, [typeFilter, officerFilter, actDateFrom, actDateTo]);
 
   const [exporting, setExporting] = useState(false);
+  const [progress, setProgress] = useState("");
   async function exportToExcel() {
     setExporting(true);
     try {
@@ -209,14 +210,8 @@ export default function ActivitiesPage() {
         officerId: scopedToSelf && user?.id ? user.id : (officerFilter || undefined),
         officeId: scopedToOffice && user?.officeId ? user.officeId : undefined,
       };
-      const allActivities: any[] = [];
-      let exportPage = 1;
-      while (true) {
-        const r = await activitiesApi.listAll({ ...exportParams, page: exportPage, limit: 500 });
-        allActivities.push(...r.data);
-        if (exportPage >= r.meta.pages) break;
-        exportPage++;
-      }
+      const allActivities = await fetchAllPages<any>((p) => activitiesApi.listAll({ ...exportParams, ...p }), {}, EXPORT_PAGE_SIZE,
+        (done, total) => setProgress(exportProgress(done, total)));
       const rows = allActivities.map((a: any) => ({
         "Data": a.occurredAt ? fmtDate(new Date(a.occurredAt), "numeric") : "",
         "Ora": a.occurredAt ? fmtTime(new Date(a.occurredAt)) : "",
@@ -233,9 +228,13 @@ export default function ActivitiesPage() {
         "Telefon i Azhurnuar": a.updatedPhone ?? "",
       }));
       const date = new Date().toISOString().slice(0, 10);
-      downloadExcel(rows, `DLR-Aktivitetet-${date}`);
+      await downloadExcel(rows, `DLR-Aktivitetet-${date}`);
+      toast("Skedari Excel u shkarkua");
+    } catch (e: any) {
+      toast(`Eksporti dështoi: ${e.message}`, "error");
     } finally {
       setExporting(false);
+      setProgress("");
     }
   }
 
@@ -512,7 +511,7 @@ export default function ActivitiesPage() {
                 options={officers.map((o: any) => ({ value: o.id, label: o.fullName }))} />
             )}
             <MChip icon={FileSpreadsheet} onClick={exportToExcel} disabled={exporting || loading}>
-              {exporting ? "Duke eksportuar…" : "Excel"}
+              {exporting ? progress || "Duke përgatitur…" : "Excel"}
             </MChip>
           </MChips>
 
@@ -584,7 +583,7 @@ export default function ActivitiesPage() {
                 <button onClick={exportToExcel} disabled={exporting || loading}
                   className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 bg-white rounded-lg text-[12px] font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors">
                   <FileSpreadsheet size={13} />
-                  {exporting ? "Duke eksportuar…" : "Excel"}
+                  {exporting ? progress || "Duke përgatitur…" : "Excel"}
                 </button>
                 {can("field-visit:create") && (
                   <button onClick={openLogModal}

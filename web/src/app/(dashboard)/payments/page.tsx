@@ -8,14 +8,14 @@ import Topbar from "@/components/layout/Topbar";
 import { Card } from "@/components/ui/Card";
 import { Table, Thead, Tbody, Th, Td, Tr } from "@/components/ui/Table";
 import { formatCurrency, formatEnum } from "@/lib/utils";
-import { payments as paymentsApi, cases as casesApi } from "@/lib/api";
+import { payments as paymentsApi, cases as casesApi, fetchAllPages } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useRefreshing } from "@/lib/useRefreshing";
 import { RefreshCw, CreditCard, Search, X, FileSpreadsheet, Plus, Pencil, Trash2, MoreVertical } from "lucide-react";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@/components/ui/Modal";
 import { Pagination } from "@/components/ui/Pagination";
 import { useToast } from "@/components/ui/Toast";
-import { downloadExcel } from "@/lib/exportExcel";
+import { downloadExcel, exportProgress, EXPORT_PAGE_SIZE } from "@/lib/exportExcel";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { DatePresetPicker, DatePreset } from "@/components/ui/DatePresetPicker";
 import { MActionSheet, MCard, MChip, MChips, MEmpty, MError, MFab, MList, MPager, MScreen, MSearch, MSkeleton, MStat, MStats } from "@/components/mobile/ui";
@@ -270,6 +270,7 @@ export default function PaymentsPage() {
     return () => clearTimeout(t);
   }, [searchQuery]);
   const [exporting, setExporting] = useState(false);
+  const [progress, setProgress] = useState("");
 
   async function exportToExcel() {
     setExporting(true);
@@ -281,14 +282,8 @@ export default function PaymentsPage() {
         officerId: scopedToSelf && user?.id ? user.id : undefined,
         officeId: scopedToOffice && user?.officeId ? user.officeId : undefined,
       };
-      const allPayments: any[] = [];
-      let exportPage = 1;
-      while (true) {
-        const r = await paymentsApi.listAll({ ...exportParams, page: exportPage, limit: 500 });
-        allPayments.push(...r.data);
-        if (exportPage >= r.meta.pages) break;
-        exportPage++;
-      }
+      const allPayments = await fetchAllPages<any>((p) => paymentsApi.listAll({ ...exportParams, ...p }), {}, EXPORT_PAGE_SIZE,
+        (done, total) => setProgress(exportProgress(done, total)));
       const rows = allPayments.map((p) => ({
         "Referenca": p.paymentReference ?? "",
         "Data": p.paymentDate ? fmtDate(new Date(p.paymentDate), "numeric") : "",
@@ -301,9 +296,13 @@ export default function PaymentsPage() {
         "Shënime": p.notes ?? "",
       }));
       const date = new Date().toISOString().slice(0, 10);
-      downloadExcel(rows, `DLR-Pagesat-${date}`);
+      await downloadExcel(rows, `DLR-Pagesat-${date}`);
+      toast("Skedari Excel u shkarkua");
+    } catch (e: any) {
+      toast(`Eksporti dështoi: ${e.message}`, "error");
     } finally {
       setExporting(false);
+      setProgress("");
     }
   }
 
@@ -373,7 +372,7 @@ export default function PaymentsPage() {
             <DatePresetPicker label="Periudha" value={datePreset} customRange={datePreset === "custom" ? { from: dateFrom, to: dateTo } : undefined}
               onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); }} />
             <MChip icon={FileSpreadsheet} onClick={exportToExcel} disabled={exporting || loading}>
-              {exporting ? "Duke eksportuar…" : "Excel"}
+              {exporting ? progress || "Duke përgatitur…" : "Excel"}
             </MChip>
           </MChips>
 
@@ -480,7 +479,7 @@ export default function PaymentsPage() {
                 <button onClick={exportToExcel} disabled={exporting || loading}
                   className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 bg-white rounded-lg text-[12px] font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors">
                   <FileSpreadsheet size={13} />
-                  {exporting ? "Duke eksportuar…" : "Excel"}
+                  {exporting ? progress || "Duke përgatitur…" : "Excel"}
                 </button>
                 <button onClick={() => setShowAddPayment(true)}
                   className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-600 text-white rounded-lg text-[13px] font-medium hover:bg-brand-700 transition-colors">

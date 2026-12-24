@@ -1,7 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ACTIVE_PROMISE_FILTER, currentPromise, promiseBucket } from '../promises/promise-logic';
 import { kosovoToday } from '../common/case-scope';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { xlsxBuffer } from '../common/xlsx-pack';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const PDFDocument = require('pdfkit') as typeof import('pdfkit');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -28,6 +30,32 @@ function date(d: Date | string | null | undefined): string {
   return new Date(d).toLocaleDateString('en-GB');
 }
 
+/** The client columns of the activity and payment reports. */
+const REPORT_CASE = {
+  loan: {
+    include: {
+      borrower: {
+        include: {
+          phones: { where: { isActive: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }], take: 2 },
+        },
+      },
+      institution: true,
+      relatedParties: {
+        include: {
+          person: {
+            include: {
+              phones: { where: { isActive: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }], take: 1 },
+            },
+          },
+        },
+      },
+    },
+  },
+  assignedOfficer: { select: { id: true, fullName: true } },
+  secondaryOfficer: { select: { id: true, fullName: true } },
+  office: { select: { code: true, name: true } },
+} satisfies Prisma.CaseInclude;
+
 @Injectable()
 export class ReportsService {
   constructor(private prisma: PrismaService) {}
@@ -43,6 +71,16 @@ export class ReportsService {
     return officerIds.length > 0
       ? { OR: [{ officeId }, { assignedOfficerId: { in: officerIds } }, { secondaryOfficerId: { in: officerIds } }] }
       : { officeId };
+  }
+
+  /**
+   * Loads each client once. Loading it together with every activity or payment repeated the same
+   * client thousands of times and used several GB of memory on a large report.
+   */
+  private async casesById(rows: { caseId: string }[]) {
+    const ids = [...new Set(rows.map((r) => r.caseId))];
+    const cases = await this.prisma.case.findMany({ where: { id: { in: ids } }, include: REPORT_CASE });
+    return new Map(cases.map((c) => [c.id, c]));
   }
 
   // ─── Case Detail PDF ─────────────────────────────────────────────────────────
@@ -423,11 +461,11 @@ export class ReportsService {
     });
 
     const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows], { dense: true });
     ws['!cols'] = headers.map((h: string) => ({ wch: Math.max(h.length + 4, 16) }));
     XLSX.utils.book_append_sheet(wb, ws, 'Gjendja e Dosjeve');
 
-    const buf: Buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const buf = await xlsxBuffer(wb);
     const filename = `gjendja-dosjeve-${new Date().toISOString().slice(0, 10)}.xlsx`;
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -453,36 +491,9 @@ export class ReportsService {
     const payments = await this.prisma.payment.findMany({
       where,
       orderBy: { paymentDate: 'desc' },
-      include: {
-        officer: { select: { id: true, fullName: true } },
-        case: {
-          include: {
-            loan: {
-              include: {
-                borrower: {
-                  include: {
-                    phones: { where: { isActive: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }], take: 2 },
-                  },
-                },
-                institution: true,
-                relatedParties: {
-                  include: {
-                    person: {
-                      include: {
-                        phones: { where: { isActive: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }], take: 1 },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-            assignedOfficer: { select: { id: true, fullName: true } },
-            secondaryOfficer: { select: { id: true, fullName: true } },
-            office: { select: { code: true, name: true } },
-          },
-        },
-      },
+      include: { officer: { select: { id: true, fullName: true } } },
     });
+    const cases = await this.casesById(payments);
 
     const headers = [
       // Payment-specific
@@ -505,7 +516,7 @@ export class ReportsService {
     const d = (v: Date | string | null | undefined) => v ? new Date(v).toISOString().slice(0, 10) : '';
 
     const rows = payments.map((p) => {
-      const c = p.case;
+      const c = cases.get(p.caseId)!;
       const b = c.loan.borrower;
       const phones = b.phones ?? [];
       const parties = c.loan.relatedParties ?? [];
@@ -553,11 +564,11 @@ export class ReportsService {
     });
 
     const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows], { dense: true });
     ws['!cols'] = headers.map((h: string) => ({ wch: Math.max(h.length + 4, 16) }));
     XLSX.utils.book_append_sheet(wb, ws, 'Arkëtimet');
 
-    const buf: Buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const buf = await xlsxBuffer(wb);
     const filename = `arketimet-${new Date().toISOString().slice(0, 10)}.xlsx`;
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -694,11 +705,11 @@ export class ReportsService {
     });
 
     const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows], { dense: true });
     ws['!cols'] = headers.map((h: string) => ({ wch: Math.max(h.length + 4, 16) }));
     XLSX.utils.book_append_sheet(wb, ws, 'Statusi Marrëveshjeve');
 
-    const buf: Buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const buf = await xlsxBuffer(wb);
     const filename = `marreveshjet-${new Date().toISOString().slice(0, 10)}.xlsx`;
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -834,11 +845,11 @@ export class ReportsService {
     rows.sort((a, b) => (b[6] as number) - (a[6] as number));
 
     const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows], { dense: true });
     ws['!cols'] = headers.map((h: string) => ({ wch: Math.max(h.length + 4, 16) }));
     XLSX.utils.book_append_sheet(wb, ws, 'Këste në Vonesë');
 
-    const buf: Buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const buf = await xlsxBuffer(wb);
     const filename = `keste-vonese-${new Date().toISOString().slice(0, 10)}.xlsx`;
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -970,11 +981,11 @@ export class ReportsService {
     });
 
     const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows], { dense: true });
     ws['!cols'] = headers.map((h: string) => ({ wch: Math.max(h.length + 4, 16) }));
     XLSX.utils.book_append_sheet(wb, ws, 'Dosjet Gjyqësore');
 
-    const buf: Buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const buf = await xlsxBuffer(wb);
     const filename = `dosjet-gjyqesore-${new Date().toISOString().slice(0, 10)}.xlsx`;
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -1000,36 +1011,9 @@ export class ReportsService {
     const activities = await this.prisma.activity.findMany({
       where,
       orderBy: { occurredAt: 'desc' },
-      include: {
-        officer: { select: { id: true, fullName: true } },
-        case: {
-          include: {
-            loan: {
-              include: {
-                borrower: {
-                  include: {
-                    phones: { where: { isActive: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }], take: 2 },
-                  },
-                },
-                institution: true,
-                relatedParties: {
-                  include: {
-                    person: {
-                      include: {
-                        phones: { where: { isActive: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }], take: 1 },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-            assignedOfficer: { select: { id: true, fullName: true } },
-            secondaryOfficer: { select: { id: true, fullName: true } },
-            office: { select: { code: true, name: true } },
-          },
-        },
-      },
+      include: { officer: { select: { id: true, fullName: true } } },
     });
+    const cases = await this.casesById(activities);
 
     const headers = [
       // Activity-specific
@@ -1052,7 +1036,7 @@ export class ReportsService {
     const d = (v: Date | string | null | undefined) => v ? new Date(v).toISOString().slice(0, 10) : '';
 
     const rows = activities.map((act) => {
-      const c = act.case;
+      const c = cases.get(act.caseId)!;
       const b = c.loan.borrower;
       const phones = b.phones ?? [];
       const parties = c.loan.relatedParties ?? [];
@@ -1071,7 +1055,7 @@ export class ReportsService {
         isPromise ? d(act.nextActionDate) : '',
         isPromise && act.promiseAmount != null ? Number(act.promiseAmount) : '',
         act.officer.fullName,
-        (act.notes ?? '').replace(/"/g, '""'),
+        act.notes ?? '',
         b.personalId ?? '',
         b.fullName ?? '',
         phones[0]?.phoneNumber ?? '',
@@ -1104,11 +1088,11 @@ export class ReportsService {
     });
 
     const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows], { dense: true });
     ws['!cols'] = headers.map((h: string) => ({ wch: Math.max(h.length + 4, 16) }));
     XLSX.utils.book_append_sheet(wb, ws, 'Regjistri Aktiviteteve');
 
-    const buf: Buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const buf = await xlsxBuffer(wb);
     const filename = `aktivitetet-${new Date().toISOString().slice(0, 10)}.xlsx`;
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -1237,11 +1221,11 @@ export class ReportsService {
     });
 
     const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows], { dense: true });
     ws['!cols'] = headers.map((h: string) => ({ wch: Math.max(h.length + 4, 16) }));
     XLSX.utils.book_append_sheet(wb, ws, 'Klientët në Vonesë');
 
-    const buf: Buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const buf = await xlsxBuffer(wb);
     const filename = `klientet-vonese-${new Date().toISOString().slice(0, 10)}.xlsx`;
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -1374,11 +1358,11 @@ export class ReportsService {
     });
 
     const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows], { dense: true });
     ws['!cols'] = headers.map((h: string) => ({ wch: Math.max(h.length + 4, 16) }));
     XLSX.utils.book_append_sheet(wb, ws, 'Premtimet');
 
-    const buf: Buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const buf = await xlsxBuffer(wb);
     const filename = `premtimet-${new Date().toISOString().slice(0, 10)}.xlsx`;
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

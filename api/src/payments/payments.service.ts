@@ -41,7 +41,7 @@ export class PaymentsService {
     search?: string;
   }) {
     const page = query.page ?? 1;
-    const limit = Math.min(query.limit ?? 25, 100);
+    const limit = Math.min(query.limit ?? 25, 5000); // 5000: the Excel export
     const skip = (page - 1) * limit;
 
     const where: any = { voidedAt: null }; // exclude voided payments by default
