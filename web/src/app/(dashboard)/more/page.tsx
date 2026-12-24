@@ -8,6 +8,11 @@ import {
   FileText, Scale, Building2, BarChart3, TrendingUp, Users,
   Database, ChevronRight, LogOut, Upload,
 } from "lucide-react";
+import { useIsMobile } from "@/lib/useIsMobile";
+import Topbar from "@/components/layout/Topbar";
+import { nav } from "@/components/layout/Sidebar";
+import { PHONE_TABS } from "@/components/layout/MobileNav";
+import { MScreen, MList, MRow, MAvatar, MCard } from "@/components/mobile/ui";
 
 interface NavRowProps {
   href: string;
@@ -37,6 +42,7 @@ function NavRow({ href, icon: Icon, iconBg, iconColor, label, sub }: NavRowProps
 export default function MorePage() {
   const { user, can } = useAuth();
   const router = useRouter();
+  const isMobile = useIsMobile();
 
   const initials = user?.fullName
     ? user.fullName.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase()
@@ -54,6 +60,37 @@ export default function MorePage() {
       localStorage.removeItem("dlr_user");
       router.push("/login");
     });
+  }
+
+  if (isMobile) {
+    // Every page of the left menu that has no tab in the bottom bar
+    const inTabs = new Set(PHONE_TABS.map((t) => t.href));
+    const groups = nav
+      .map((g) => ({ ...g, items: g.items.filter((i) => !inTabs.has(i.href) && can(i.permission)) }))
+      .filter((g) => g.items.length > 0);
+    return (
+      <div className="flex flex-col">
+        <Topbar title="Më shumë" />
+        <MScreen>
+          <MCard>
+            <MRow href="/admin/system" leading={<MAvatar name={user?.fullName} tone="brand" />}
+              title={user?.fullName} subtitle={`${roleLabel[user?.role ?? ""] ?? user?.role} · ${user?.office?.name ?? "—"} · Cilësimet`} />
+          </MCard>
+          {groups.map((g) => (
+            <section key={g.label}>
+              <h2 className="mb-1.5 px-1 text-[12px] font-semibold uppercase tracking-wider text-gray-400">{g.label}</h2>
+              <MList>
+                {g.items.map((i) => <MRow key={i.href} href={i.href} leading={<MAvatar icon={i.icon} tone="brand" />} title={i.label} />)}
+              </MList>
+            </section>
+          ))}
+          <button type="button" onClick={logout}
+            className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-gray-200 bg-white text-[15px] font-semibold text-red-600 active:bg-red-50">
+            <LogOut size={18} /> Dilni
+          </button>
+        </MScreen>
+      </div>
+    );
   }
 
   return (

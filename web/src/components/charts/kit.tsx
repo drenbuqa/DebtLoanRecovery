@@ -95,7 +95,7 @@ export function InfoHint({ text }: { text: string }) {
   return (
     <span className="relative group inline-flex">
       <button type="button" aria-label="Si ta lexoj këtë grafik"
-        className="p-1 rounded-full text-gray-300 hover:text-brand-600 hover:bg-brand-50 focus:text-brand-600 focus:outline-none transition-colors">
+        className="p-1 max-md:p-2 max-md:-m-1 rounded-full text-gray-300 hover:text-brand-600 hover:bg-brand-50 focus:text-brand-600 focus:outline-none transition-colors">
         <Info size={13} />
       </button>
       <span role="tooltip"
@@ -117,16 +117,16 @@ export function ChartCard({
     <section
       className={`chart-rise bg-white rounded-2xl border border-gray-200/80 flex flex-col ${className}`}
       style={{ animationDelay: `${delay}ms`, boxShadow: "0 1px 2px rgba(16,24,40,0.04), 0 10px 28px -14px rgba(16,24,40,0.10)" }}>
-      <header className="px-5 pt-4 pb-3 flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
+      <header className="px-5 pt-4 pb-3 flex items-start justify-between gap-3 max-md:flex-wrap max-md:px-4">
+        <div className="flex items-start gap-3 min-w-0 max-md:flex-1">
           {icon && <div className="w-9 h-9 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">{icon}</div>}
           <div className="min-w-0">
             <h3 className="text-[14px] font-semibold text-gray-900 leading-tight">{title}</h3>
             {subtitle && <p className="text-[12px] text-gray-400 mt-0.5 leading-snug">{subtitle}</p>}
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {actions}
+        <div className="flex items-center gap-2 shrink-0 max-md:contents">
+          {actions && <div className="contents max-md:order-last max-md:block max-md:w-full">{actions}</div>}
           {right && <div className="text-right">{right}</div>}
           {info && <InfoHint text={info} />}
         </div>
@@ -158,7 +158,7 @@ export function SegmentToggle<T extends string>({ value, options, onChange }: {
         style={{ width: `calc((100% - 4px) / ${options.length})`, left: 2, transform: `translateX(${index * 100}%)` }} />
       {options.map((o) => (
         <button key={o.value} type="button" onClick={() => onChange(o.value)}
-          className={`relative z-10 px-3 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors ${o.value === value ? "text-gray-900" : "text-gray-500 hover:text-gray-700"}`}>
+          className={`relative z-10 px-3 py-1 max-md:py-2 max-md:text-[13px] text-[11.5px] font-medium whitespace-nowrap transition-colors ${o.value === value ? "text-gray-900" : "text-gray-500 hover:text-gray-700"}`}>
           {o.label}
         </button>
       ))}

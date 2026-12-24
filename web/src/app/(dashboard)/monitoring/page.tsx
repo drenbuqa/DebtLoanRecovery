@@ -13,10 +13,13 @@ import { useAuth } from "@/lib/auth";
 import { Select } from "@/components/ui/Select";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { Pagination } from "@/components/ui/Pagination";
+import { useIsMobile } from "@/lib/useIsMobile";
+import { fmtEuroCompact } from "@/components/charts/kit";
+import { MCard, MChip, MChips, MEmpty, MFilter, MList, MPager, MScreen, MSearch, MSkeleton, MStat, MStats, MTabs } from "@/components/mobile/ui";
 import {
   Eye, AlertTriangle, RefreshCw, ChevronRight,
   Users, TrendingUp, Search, Shield, LogIn, LogOut,
-  Key, Upload, CreditCard, FileEdit, UserCog,
+  Key, Upload, CreditCard, FileEdit, UserCog, X,
 } from "lucide-react";
 
 // ── Helpers ──────────────────────────────────────────────────
@@ -63,7 +66,7 @@ function OfficerCard({ o, onClick }: { o: any; onClick: () => void }) {
   return (
     <button
       onClick={onClick}
-      className="w-full bg-white rounded-xl border border-gray-200 px-4 py-3.5 text-left hover:border-brand-300 hover:shadow-sm transition-all group cursor-pointer"
+      className="w-full bg-white rounded-xl border border-gray-200 px-4 py-3.5 text-left max-md:rounded-2xl max-md:active:bg-gray-50 hover:border-brand-300 hover:shadow-sm transition-all group cursor-pointer"
       style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}
     >
       <div className="flex items-center gap-3 mb-3">
@@ -71,8 +74,8 @@ function OfficerCard({ o, onClick }: { o: any; onClick: () => void }) {
           <span className="text-gray-600 text-[11px] font-bold">{initials(o.fullName)}</span>
         </div>
         <div className="flex-1 min-w-0">
-          <div className="text-[13px] font-semibold text-gray-900 truncate leading-tight">{o.fullName}</div>
-          <div className="text-[11px] text-gray-400 truncate">{o.office?.name ?? "Pa zyrë"} · #{o.userCode ?? "—"}</div>
+          <div className="text-[13px] max-md:text-[15.5px] font-semibold text-gray-900 truncate leading-tight">{o.fullName}</div>
+          <div className="text-[11px] max-md:text-[12.5px] max-md:text-gray-500 text-gray-400 truncate">{o.office?.name ?? "Pa zyrë"} · #{o.userCode ?? "—"}</div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {hasOverdue && (
@@ -84,11 +87,11 @@ function OfficerCard({ o, onClick }: { o: any; onClick: () => void }) {
         </div>
       </div>
 
-      <div className="text-[16px] font-bold text-gray-900 tabular-nums mb-3">
+      <div className="text-[16px] max-md:text-[19px] font-bold text-gray-900 tabular-nums mb-3">
         {formatCurrency(o.portfolioBalance)}
       </div>
 
-      <div className="flex items-center gap-4 pt-2.5 border-t border-gray-50 text-[11px]">
+      <div className="flex items-center gap-4 pt-2.5 border-t border-gray-50 text-[11px] max-md:border-gray-100 max-md:text-[12.5px] max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1">
         <div>
           <span className="font-semibold text-gray-800">{o.activeCases}</span>
           <span className="text-gray-400 ml-1">klientë</span>
@@ -204,6 +207,48 @@ function AuditLogTab() {
   const hasFilters = !!(action || username || from || to);
 
   function resetFilters() { setAction(""); setUsername(""); setFrom(""); setTo(""); setPage(1); }
+
+  const isMobile = useIsMobile();
+  if (isMobile) return (
+    <>
+      <MSearch value={username} onChange={v => { setUsername(v); setPage(1); }} placeholder="Kërko përdorues…" />
+      <MChips>
+        <MFilter label="Veprimi" value={action} onChange={v => { setAction(v); setPage(1); }} options={ACTION_OPTIONS} />
+        {hasFilters && <MChip icon={X} onClick={resetFilters}>Pastro filtrat</MChip>}
+      </MChips>
+      <div className="grid grid-cols-2 gap-2.5">
+        <DatePicker value={from} onChange={v => { setFrom(v); setPage(1); }} placeholder="Nga data" />
+        <DatePicker value={to} onChange={v => { setTo(v); setPage(1); }} placeholder="Deri në datë" />
+      </div>
+      <div className="-mb-1 flex items-center justify-between px-1">
+        <span className="text-[13px] text-gray-500">{!isLoading && total > 0 && `${total.toLocaleString("sq-AL")} regjistrime`}</span>
+        <button type="button" aria-label="Rifresko" onClick={() => mutateAudit()} className="-mr-2 flex h-9 w-9 items-center justify-center text-gray-400">
+          <RefreshCw size={16} className={isValidating ? "animate-spin" : ""} />
+        </button>
+      </div>
+      {isLoading ? <MSkeleton rows={6} /> : logs.length === 0 ? (
+        <MCard><MEmpty icon={Shield} title="Nuk u gjetën regjistrime" /></MCard>
+      ) : (
+        <MList>
+          {logs.map((log: any) => (
+            <div key={log.id} className="px-4 py-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className={`inline-flex min-w-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11.5px] font-semibold ${actionColor(log.action)}`}>
+                  <ActionIcon action={log.action} />
+                  <span className="truncate">{log.action}</span>
+                </span>
+                <span className="shrink-0 text-[12px] tabular-nums text-gray-500">{fmtDateTime(log.occurredAt)}</span>
+              </div>
+              <div className="mt-1.5 text-[14px] font-semibold text-gray-900">{log.username ?? "—"}</div>
+              <div className="break-words text-[13px] leading-snug text-gray-600">{log.details ?? log.entity ?? "—"}</div>
+              {log.ipAddress && <div className="mt-0.5 font-mono text-[11.5px] text-gray-400">{log.ipAddress}</div>}
+            </div>
+          ))}
+        </MList>
+      )}
+      <MPager page={page} pages={pages} onPage={setPage} />
+    </>
+  );
 
   return (
     <div className="space-y-4">
@@ -325,6 +370,7 @@ export default function MonitoringPage() {
   const [search, setSearch]     = useState("");
   const [sortBy, setSortBy]     = useState<"cases" | "portfolio" | "activity" | "">("");
   const [refreshing, triggerRefresh] = useRefreshing();
+  const isMobile = useIsMobile();
 
   const { data: officers = [], isLoading, mutate } = useSWR(
     ["monitoring-officers", officeId],
@@ -361,6 +407,35 @@ export default function MonitoringPage() {
           subtitle="Shikoni aktivitetin dhe portofolin e secilit oficer"
         />
 
+        {isMobile ? (
+          <MScreen>
+            {isAdmin && (
+              <MTabs value={tab} onChange={setTab} options={[{ value: "officers", label: "Oficerët" }, { value: "audit", label: "Regjistri i Auditimit" }]} />
+            )}
+            {tab === "audit" ? <AuditLogTab /> : (<>
+              <MStats>
+                <MStat label="Oficerë aktiv" value={isLoading ? "—" : officers.length} />
+                <MStat label="Klientë aktiv" value={isLoading ? "—" : totalCases} />
+                <MStat label="Portofoli total" value={isLoading ? "—" : fmtEuroCompact(totalPortfolio)} />
+                <MStat label="Premtime të vonuara" value={isLoading ? "—" : totalOverdue} tone={totalOverdue > 0 ? "red" : undefined} />
+              </MStats>
+              <MSearch value={search} onChange={setSearch} placeholder="Kërko oficer…" />
+              <MChips>
+                <MFilter label="Zyra" value={officeId} onChange={setOfficeId} allLabel="Të gjitha zyret"
+                  options={officeList.map((o: any) => ({ value: o.id, label: o.name }))} />
+                <MFilter label="Rendit sipas" value={sortBy} onChange={v => setSortBy(v as any)} allLabel="Pa renditje"
+                  options={[
+                    { value: "portfolio", label: "Portofoli (më i madh)" },
+                    { value: "cases",     label: "Klientë aktivë (më shumë)" },
+                    { value: "activity",  label: "Aktivitete (më shumë)" },
+                  ]} />
+              </MChips>
+              {isLoading ? <MSkeleton rows={6} /> : filtered.length === 0
+                ? <MCard><MEmpty icon={Users} title="Nuk u gjetën oficerë" /></MCard>
+                : filtered.map(o => <OfficerCard key={o.id} o={o} onClick={() => router.push(`/monitoring/${o.id}`)} />)}
+            </>)}
+          </MScreen>
+        ) : (
         <div className="p-4 md:p-6">
           {/* Tab selector — only admins see Audit Log */}
           {isAdmin && (
@@ -491,6 +566,7 @@ export default function MonitoringPage() {
           )}
           </>)}
         </div>
+        )}
       </div>
     </AccessGuard>
   );

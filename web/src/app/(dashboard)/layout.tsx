@@ -58,14 +58,14 @@ function ConfidentialityModal({ user, onAccepted }: { user: any; onAccepted: () 
       className={`fixed inset-0 z-[9999] flex items-center justify-center p-4 transition-opacity duration-400 ${leaving ? "opacity-0" : "opacity-100"}`}
       style={{ background: "rgba(15,23,42,0.75)", backdropFilter: "blur(4px)" }}>
 
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col overflow-hidden"
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col overflow-hidden max-md:!max-h-[calc(100dvh-24px)]"
         style={{
           maxHeight: "calc(100vh - 48px)",
           boxShadow: "0 32px 80px rgba(0,0,0,0.25), 0 0 0 1px rgba(0,0,0,0.06)",
         }}>
 
         {/* Header */}
-        <div className="flex-shrink-0 px-8 pt-8 pb-6 border-b border-gray-100">
+        <div className="flex-shrink-0 px-8 pt-8 pb-6 max-md:px-5 max-md:pt-5 max-md:pb-4 border-b border-gray-100">
           <div className="flex items-start gap-4">
             <div className="w-12 h-12 rounded-2xl bg-brand-600 flex items-center justify-center shrink-0 shadow-sm">
               <ShieldCheck size={22} className="text-white" />
@@ -88,7 +88,7 @@ function ConfidentialityModal({ user, onAccepted }: { user: any; onAccepted: () 
         <div
           ref={bodyRef}
           onScroll={handleScroll}
-          className="flex-1 overflow-y-auto px-8 py-6 space-y-5"
+          className="flex-1 overflow-y-auto px-8 py-6 max-md:px-5 max-md:py-4 space-y-5"
           style={{ overscrollBehavior: "contain" }}>
 
           <p className="text-[13px] text-gray-700 leading-relaxed">
@@ -139,7 +139,7 @@ function ConfidentialityModal({ user, onAccepted }: { user: any; onAccepted: () 
         </div>
 
         {/* Footer */}
-        <div className="flex-shrink-0 px-8 py-6 border-t border-gray-100 bg-gray-50/50">
+        <div className="flex-shrink-0 px-8 py-6 max-md:px-4 max-md:py-4 border-t border-gray-100 bg-gray-50/50">
           {!scrolled && (
             <div className="flex items-center justify-center gap-1.5 mb-4 text-[12px] text-gray-400">
               <ChevronDown size={13} className="animate-bounce" />
@@ -185,7 +185,7 @@ function PageWrapper({ children }: { children: React.ReactNode }) {
 
 function InactivityWarning({ onDismiss }: { onDismiss: () => void }) {
   return (
-    <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[9998] flex items-center gap-3 px-5 py-3.5 bg-amber-600 text-white rounded-2xl shadow-xl"
+    <div className="fixed bottom-5 left-1/2 -translate-x-1/2 max-md:bottom-24 max-md:left-3 max-md:right-3 max-md:translate-x-0 max-md:px-4 z-[9998] flex items-center gap-3 px-5 py-3.5 bg-amber-600 text-white rounded-2xl shadow-xl"
       style={{ boxShadow: "0 8px 32px rgba(0,0,0,0.25)" }}>
       <Clock size={16} className="shrink-0" />
       <p className="text-[13px] font-semibold">Sesioni skadon në 5 minuta për mosaktivitet.</p>
@@ -233,10 +233,10 @@ function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <div className="flex h-screen overflow-hidden bg-[#F4F5F7]">
+      <div className="flex h-screen max-md:h-dvh overflow-hidden bg-[#F4F5F7]">
         <Sidebar />
         <div className="flex-1 flex flex-col overflow-hidden">
-          <main id="main-scroll" className="flex-1 overflow-y-auto mobile-nav-pad md:pb-0">
+          <main id="main-scroll" className="flex-1 overflow-y-auto max-md:overflow-x-hidden mobile-nav-pad md:pb-0">
             <PageWrapper>{children}</PageWrapper>
           </main>
         </div>

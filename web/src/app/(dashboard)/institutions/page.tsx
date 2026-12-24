@@ -1,6 +1,8 @@
 "use client";
 
 import { fmtDate } from "@/lib/date";
+import { MFab } from "@/components/mobile/ui";
+import { useIsMobile } from "@/lib/useIsMobile";
 import { useState, useMemo } from "react";
 import useSWR from "swr";
 import Topbar from "@/components/layout/Topbar";
@@ -120,6 +122,7 @@ function InstitutionsPageInner() {
   const [editInst, setEditInst] = useState<any>(null);
   const { toast } = useToast();
   const { can } = useAuth();
+  const isMobile = useIsMobile();
   const [confirmModal, openConfirm] = useConfirm();
 
   const [datePreset, setDatePreset] = useState<DatePreset>("month");
@@ -213,7 +216,7 @@ function InstitutionsPageInner() {
           />
           {can("institution:create") && (
             <button onClick={() => setShowCreate(true)}
-              className="ml-auto flex items-center gap-1.5 px-3 py-1.5 bg-brand-600 text-white rounded-lg text-[13px] font-medium hover:bg-brand-700 transition-colors shrink-0">
+              className="ml-auto flex items-center gap-1.5 px-3 py-1.5 bg-brand-600 text-white rounded-lg text-[13px] font-medium hover:bg-brand-700 transition-colors shrink-0 max-md:hidden">
               <Plus size={14} /> Shto Institucion
             </button>
           )}
@@ -390,16 +393,16 @@ function InstitutionsPageInner() {
                     {/* Header */}
                     <div className="flex items-center justify-between">
                       <div>
-                        <div className="text-[14px] font-semibold text-gray-900">{inst.name}</div>
-                        <div className="text-[11px] text-gray-400">{share.toFixed(1)}% e portofolit total</div>
+                        <div className="text-[15.5px] font-semibold text-gray-900">{inst.name}</div>
+                        <div className="text-[12.5px] text-gray-500">{share.toFixed(1)}% e portofolit total</div>
                       </div>
                       {can("institution:edit") && (
-                        <div className="flex items-center gap-1">
-                          <button onClick={() => setEditInst(inst)} className="p-1.5 text-gray-400 hover:text-brand-600 hover:bg-brand-50 rounded-lg transition-colors">
+                        <div className="-mr-2 flex shrink-0 items-center">
+                          <button onClick={() => setEditInst(inst)} aria-label={`Ndrysho ${inst.name}`} className="p-3 text-gray-400 hover:text-brand-600 hover:bg-brand-50 rounded-lg transition-colors">
                             <Pencil size={14} />
                           </button>
                           {can("institution:delete") && (
-                            <button onClick={() => deleteInst(inst)} className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
+                            <button onClick={() => deleteInst(inst)} aria-label={`Fshi ${inst.name}`} className="p-3 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
                               <Trash2 size={14} />
                             </button>
                           )}
@@ -421,16 +424,16 @@ function InstitutionsPageInner() {
                         { label: "Shkalla",        value: rate !== null ? `${rate.toFixed(1)}%` : "—", color: rateColor },
                       ].map((s) => (
                         <div key={s.label} className="bg-gray-50 rounded-lg px-3 py-2.5">
-                          <div className="text-[10px] text-gray-400 uppercase tracking-wide font-medium">{s.label}</div>
-                          <div className="text-[13px] font-semibold mt-0.5" style={{ color: s.color ?? "#111827" }}>{s.value}</div>
+                          <div className="text-[11.5px] text-gray-500 font-medium">{s.label}</div>
+                          <div className="text-[15px] font-semibold mt-0.5 tabular" style={{ color: s.color ?? "#111827" }}>{s.value}</div>
                         </div>
                       ))}
                     </div>
 
                     {/* Period activity */}
                     <div className="border-t border-gray-100 pt-2.5">
-                      <div className="text-[10px] text-gray-400 uppercase tracking-wide font-medium mb-2">{periodLabel}</div>
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="text-[11.5px] text-gray-500 font-medium mb-2">{periodLabel}</div>
+                      <div className="grid grid-cols-2 gap-x-2 gap-y-3">
                         {[
                           { label: "Arkëtuar",   value: inst.periodPaymentsValue > 0 ? formatCurrency(inst.periodPaymentsValue) : "—" },
                           { label: "Premtime",   value: inst.periodPromisesCount > 0 ? `${inst.periodPromisesCount}` : "—" },
@@ -439,8 +442,8 @@ function InstitutionsPageInner() {
                           { label: "Procedime Ligjore", value: (inst.legalProceedingsCount ?? 0) > 0 ? String(inst.legalProceedingsCount) : "—" },
                         ].map((s) => (
                           <div key={s.label} className="text-center">
-                            <div className="text-[10px] text-gray-400">{s.label}</div>
-                            <div className="text-[13px] font-semibold text-gray-800 mt-0.5">{s.value}</div>
+                            <div className="text-[11.5px] leading-tight text-gray-500">{s.label}</div>
+                            <div className="text-[14px] font-semibold text-gray-900 mt-0.5 tabular">{s.value}</div>
                           </div>
                         ))}
                       </div>
@@ -448,9 +451,11 @@ function InstitutionsPageInner() {
                   </div>
                 );
               })}
+              {isMobile && can("institution:create") && <MFab icon={Plus} label="Shto Institucion" onClick={() => setShowCreate(true)} />}
             </div>
           </>
         )}
+        {isMobile && !loading && list.length === 0 && can("institution:create") && <MFab icon={Plus} label="Shto Institucion" onClick={() => setShowCreate(true)} />}
       </div>
     </div>
   );

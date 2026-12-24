@@ -17,6 +17,7 @@ import {
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { ArrowUpRight, CalendarClock, AlertTriangle, ClockAlert, FileWarning, TrendingDown, TrendingUp } from "lucide-react";
+import { useIsMobile } from "@/lib/useIsMobile";
 import {
   AnimatedNumber, ChartSkeleton, EmptyChart, TONES, Tone, TooltipShell, fmtEuroCompact, fmtEuroFull, fmtInt,
   fmtPct, shortPersonName, useMounted, usePrefersReducedMotion,
@@ -66,6 +67,7 @@ export function MonthlyBarChart({ data, kind, tone = "emerald", loading, height 
   const id = useId().replace(/:/g, "");
   const reduced = usePrefersReducedMotion();
   const [wrap, width] = useWidth<HTMLDivElement>();
+  const isMobile = useIsMobile();
   const fmt = kind === "money" ? fmtEuroCompact : fmtInt;
   const fmtFull = kind === "money" ? fmtEuroFull : (v: number) => `${fmtInt(v)} pagesa`;
 
@@ -75,7 +77,7 @@ export function MonthlyBarChart({ data, kind, tone = "emerald", loading, height 
   const nonZero = data.filter((d) => d.value > 0);
   const avg = nonZero.length >= 3 ? nonZero.reduce((s, d) => s + d.value, 0) / nonZero.length : null;
   const max = Math.max(...data.map((d) => d.value));
-  const crowded = width < 560;
+  const crowded = isMobile ? data.length > 7 : width < 560;
 
   return (
     <div ref={wrap}>
@@ -117,7 +119,7 @@ export function MonthlyBarChart({ data, kind, tone = "emerald", loading, height 
         </BarChart>
       </ResponsiveContainer>
     </div>
-    <div className="flex items-center justify-between gap-3 px-3 pt-1 text-[11px] text-gray-400">
+    <div className="flex items-center justify-between gap-3 px-3 pt-1 text-[11px] text-gray-400 max-md:flex-wrap max-md:gap-y-1">
       <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: TONES[tone].mid }} />Muaji aktual (në vazhdim)</span>
       {avg !== null && <span className="flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed" style={{ borderColor: TONES[tone].mid }} />Mesatarja mujore <b className="text-gray-600">{fmt(avg)}</b></span>}
     </div>
@@ -137,11 +139,12 @@ export function OfficerBarChart({ rows, meId, kind, tone, loading, valueLabel }:
   const id = useId().replace(/:/g, "");
   const reduced = usePrefersReducedMotion();
   const [wrap, width] = useWidth<HTMLDivElement>();
+  const isMobile = useIsMobile();
   const fmt = kind === "money" ? fmtEuroCompact : fmtInt;
   const sorted = [...rows].sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
   const ROW = 36;
   const height = Math.max(180, sorted.length * ROW + 16);
-  const narrow = width < 440;
+  const narrow = isMobile || width < 440;
 
   if (loading) return <ChartSkeleton height={220} bars={8} />;
   if (sorted.length === 0) return <EmptyChart text="Nuk ka oficerë për t'u shfaqur" />;
@@ -302,10 +305,11 @@ export function OverdueMonitor({ data, loading, variant = "cards" }: {
   const reduced = usePrefersReducedMotion();
   const mounted = useMounted(120);
   const router = useRouter();
+  const isMobile = useIsMobile();
   const values = MONITOR_ITEMS.map((m) => ({ ...m, value: data?.[m.key] ?? 0 }));
   const max = Math.max(...values.map((v) => v.value), 1);
 
-  if (variant === "chart") {
+  if (variant === "chart" && !isMobile) {
     if (loading) return <ChartSkeleton height={260} bars={4} />;
     const Tick = (p: any) => {
       const item = values.find((v) => v.label === p.payload.value);

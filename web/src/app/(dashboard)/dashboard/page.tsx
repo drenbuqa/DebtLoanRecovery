@@ -5,6 +5,8 @@ import React, { useState } from "react";
 import useSWR from "swr";
 import { useRouter } from "next/navigation";
 import Topbar from "@/components/layout/Topbar";
+import { useIsMobile } from "@/lib/useIsMobile";
+import { MobileOfficerHome, MobileManagerHome, MobileViewerHome } from "./mobile";
 import { Table, Thead, Tbody, Th, Td, Tr } from "@/components/ui/Table";
 import { formatCurrency } from "@/lib/utils";
 import { cases as casesApi, payments as paymentsApi, performance as perfApi, activities as activitiesApi, reports as reportsApi } from "@/lib/api";
@@ -223,6 +225,7 @@ function CaseRow({ c, note, onClick }: { c: any; note?: string; onClick: () => v
 
 function OfficerDashboard({ user }: { user: any }) {
   const router = useRouter();
+  const isMobile = useIsMobile();
   const now    = new Date();
   const yr = now.getFullYear(); const mo = now.getMonth();
   const monthFrom = new Date(yr, mo, 1).toISOString().slice(0, 10);
@@ -274,6 +277,48 @@ function OfficerDashboard({ user }: { user: any }) {
   const hour = now.getHours();
   const greeting = hour < 12 ? "Mirëmëngjes" : hour < 17 ? "Mirëdita" : "Mirëmbrëma";
   const firstName = user?.fullName?.split(" ")[0] ?? "";
+
+  const reports: ReportDef[] = [
+          {
+            id: "my-clients",
+            icon: FolderOpen,
+            title: "Klientët e Mi",
+            desc: "Të gjithë klientët aktive të caktuar tek ju — me borxhin, statusin dhe oficerin",
+            run: async () => {
+              const blob = await reportsApi.downloadCaseStatusXlsx({ officerId: user.id });
+              triggerBlobDownload(blob, `DLR-Klientet-e-Mi-${new Date().toISOString().slice(0, 10)}.xlsx`);
+            },
+          },
+          {
+            id: "my-activities",
+            icon: Clock,
+            title: "Aktivitetet e Muajit",
+            desc: `Të gjitha aktivitetet tuaja në ${MONTHS[new Date().getMonth()]} ${new Date().getFullYear()}`,
+            run: async () => {
+              const now2 = new Date();
+              const mo2 = now2.getMonth(); const yr2 = now2.getFullYear();
+              const dateFrom = `${yr2}-${String(mo2 + 1).padStart(2, "0")}-01`;
+              const dateTo   = new Date(yr2, mo2 + 1, 0).toISOString().slice(0, 10);
+              const blob = await reportsApi.downloadActivityLogXlsx({ officerId: user.id, dateFrom, dateTo });
+              triggerBlobDownload(blob, `DLR-Aktivitetet-${MONTHS[mo2]}-${yr2}.xlsx`);
+            },
+          },
+        ];
+
+  if (isMobile) return (
+    <MobileOfficerHome
+      subtitle={`${greeting}, ${firstName} · ${fmtDate(now, "long")}`}
+      loading={loading || todayLoading}
+      active={activeCases} calls={callsThisMonth} collected={fmtShort(collectedThisMonth)}
+      followUps={todayRes?.meta?.total ?? 0}
+      today={{ rows: todayCases, loading: todayLoading }}
+      overdue={{ rows: overdueCases, loading: overdueLoading }}
+      broken={{ rows: brokenCases, loading: brokenLoading }}
+      soon={{ rows: soonCases, loading: soonLoading }}
+      money={fmtShort}
+      reports={reports}
+    />
+  );
 
   return (
     <div className="flex flex-col">
@@ -350,32 +395,7 @@ function OfficerDashboard({ user }: { user: any }) {
         </div>
 
         {/* Reports */}
-        <ReportsSection reports={[
-          {
-            id: "my-clients",
-            icon: FolderOpen,
-            title: "Klientët e Mi",
-            desc: "Të gjithë klientët aktive të caktuar tek ju — me borxhin, statusin dhe oficerin",
-            run: async () => {
-              const blob = await reportsApi.downloadCaseStatusXlsx({ officerId: user.id });
-              triggerBlobDownload(blob, `DLR-Klientet-e-Mi-${new Date().toISOString().slice(0, 10)}.xlsx`);
-            },
-          },
-          {
-            id: "my-activities",
-            icon: Clock,
-            title: "Aktivitetet e Muajit",
-            desc: `Të gjitha aktivitetet tuaja në ${MONTHS[new Date().getMonth()]} ${new Date().getFullYear()}`,
-            run: async () => {
-              const now2 = new Date();
-              const mo2 = now2.getMonth(); const yr2 = now2.getFullYear();
-              const dateFrom = `${yr2}-${String(mo2 + 1).padStart(2, "0")}-01`;
-              const dateTo   = new Date(yr2, mo2 + 1, 0).toISOString().slice(0, 10);
-              const blob = await reportsApi.downloadActivityLogXlsx({ officerId: user.id, dateFrom, dateTo });
-              triggerBlobDownload(blob, `DLR-Aktivitetet-${MONTHS[mo2]}-${yr2}.xlsx`);
-            },
-          },
-        ]} />
+        <ReportsSection reports={reports} />
 
       </div>
     </div>
@@ -386,6 +406,7 @@ function OfficerDashboard({ user }: { user: any }) {
 
 function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
   const router = useRouter();
+  const isMobile = useIsMobile();
   const now    = new Date();
   const yr = now.getFullYear(); const mo = now.getMonth();
   const monthFrom = new Date(yr, mo, 1).toISOString().slice(0, 10);
@@ -420,6 +441,57 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
 
   const subtitle = `Pasqyrë ${isAdmin ? "Administrator" : "Menaxher"} · ${MONTHS[mo]} ${yr}`;
 
+  const now2 = new Date();
+  const mo2 = now2.getMonth(); const yr2 = now2.getFullYear();
+  const monthFrom2 = `${yr2}-${String(mo2 + 1).padStart(2, "0")}-01`;
+  const monthTo2   = new Date(yr2, mo2 + 1, 0).toISOString().slice(0, 10);
+  const today2     = now2.toISOString().slice(0, 10);
+  const officeParam = officeId ? { officeId } : {};
+  const reports: ReportDef[] = [
+              {
+                id: "clients-all",
+                icon: FolderOpen,
+                title: isAdmin ? "Të gjithë Klientët Aktive" : "Klientët e Zyrës",
+                desc: isAdmin
+                  ? "Portofoli i plotë — borxhi, statusi, oficeri dhe kontaktet"
+                  : "Klientët aktive të zyrës suaj me borxhin, statusin dhe oficerin",
+                run: async () => {
+                  const blob = await reportsApi.downloadCaseStatusXlsx(officeParam);
+                  triggerBlobDownload(blob, `DLR-Lista-Klienteve-${today2}.xlsx`);
+                },
+              },
+              {
+                id: "payments-month",
+                icon: Banknote,
+                title: `Pagesat — ${MONTHS[mo2]} ${yr2}`,
+                desc: "Të gjitha pagesat e regjistruara këtë muaj",
+                run: async () => {
+                  const blob = await reportsApi.downloadCollectionsXlsx({ ...officeParam, dateFrom: monthFrom2, dateTo: monthTo2 });
+                  triggerBlobDownload(blob, `DLR-Pagesat-${MONTHS[mo2]}-${yr2}.xlsx`);
+                },
+              },
+              {
+                id: "overdue-clients",
+                icon: AlertTriangle,
+                title: "Klientët me Vonesë",
+                desc: "Klientët me premtim të kaluar pa pagesë — kërkojnë vëmendje urgjente",
+                run: async () => {
+                  const blob = await reportsApi.downloadOverdueClientsXlsx(officeParam);
+                  triggerBlobDownload(blob, `DLR-Klientet-me-Vonese-${today2}.xlsx`);
+                },
+              },
+              {
+                id: "activities-month",
+                icon: Clock,
+                title: `Aktivitetet — ${MONTHS[mo2]} ${yr2}`,
+                desc: isAdmin ? "Të gjitha aktivitetet e regjistruara këtë muaj" : "Aktivitetet e ekipit tuaj këtë muaj",
+                run: async () => {
+                  const blob = await reportsApi.downloadActivityLogXlsx({ ...officeParam, dateFrom: monthFrom2, dateTo: monthTo2 });
+                  triggerBlobDownload(blob, `DLR-Aktivitetet-${MONTHS[mo2]}-${yr2}.xlsx`);
+                },
+              },
+            ];
+
   if (error) return (
     <div className="flex flex-col">
       <Topbar title="Ballina" subtitle={subtitle} />
@@ -428,6 +500,18 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
         <button onClick={() => mutate()} className="underline ml-1">Riprovo</button>
       </div>
     </div>
+  );
+
+  if (isMobile) return (
+    <MobileManagerHome
+      isAdmin={isAdmin} subtitle={subtitle} loading={loading} stats={stats} offices={stats?.officeStats ?? []}
+      activities={{ rows: activities, loading: actsLoading }}
+      overdue={{ rows: overdueCases, loading: overdueLoading }}
+      payments={recentPayments}
+      money={fmtShort} ago={timeAgo}
+      activityLabel={(type) => ACT_LABEL[type] ?? formatEnum(type)}
+      reports={reports}
+    />
   );
 
   return (
@@ -565,60 +649,7 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
         </Section>
 
         {/* Reports */}
-        {(() => {
-          const now2 = new Date();
-          const mo2 = now2.getMonth(); const yr2 = now2.getFullYear();
-          const monthFrom2 = `${yr2}-${String(mo2 + 1).padStart(2, "0")}-01`;
-          const monthTo2   = new Date(yr2, mo2 + 1, 0).toISOString().slice(0, 10);
-          const today2     = now2.toISOString().slice(0, 10);
-          const officeParam = officeId ? { officeId } : {};
-          return (
-            <ReportsSection reports={[
-              {
-                id: "clients-all",
-                icon: FolderOpen,
-                title: isAdmin ? "Të gjithë Klientët Aktive" : "Klientët e Zyrës",
-                desc: isAdmin
-                  ? "Portofoli i plotë — borxhi, statusi, oficeri dhe kontaktet"
-                  : "Klientët aktive të zyrës suaj me borxhin, statusin dhe oficerin",
-                run: async () => {
-                  const blob = await reportsApi.downloadCaseStatusXlsx(officeParam);
-                  triggerBlobDownload(blob, `DLR-Lista-Klienteve-${today2}.xlsx`);
-                },
-              },
-              {
-                id: "payments-month",
-                icon: Banknote,
-                title: `Pagesat — ${MONTHS[mo2]} ${yr2}`,
-                desc: "Të gjitha pagesat e regjistruara këtë muaj",
-                run: async () => {
-                  const blob = await reportsApi.downloadCollectionsXlsx({ ...officeParam, dateFrom: monthFrom2, dateTo: monthTo2 });
-                  triggerBlobDownload(blob, `DLR-Pagesat-${MONTHS[mo2]}-${yr2}.xlsx`);
-                },
-              },
-              {
-                id: "overdue-clients",
-                icon: AlertTriangle,
-                title: "Klientët me Vonesë",
-                desc: "Klientët me premtim të kaluar pa pagesë — kërkojnë vëmendje urgjente",
-                run: async () => {
-                  const blob = await reportsApi.downloadOverdueClientsXlsx(officeParam);
-                  triggerBlobDownload(blob, `DLR-Klientet-me-Vonese-${today2}.xlsx`);
-                },
-              },
-              {
-                id: "activities-month",
-                icon: Clock,
-                title: `Aktivitetet — ${MONTHS[mo2]} ${yr2}`,
-                desc: isAdmin ? "Të gjitha aktivitetet e regjistruara këtë muaj" : "Aktivitetet e ekipit tuaj këtë muaj",
-                run: async () => {
-                  const blob = await reportsApi.downloadActivityLogXlsx({ ...officeParam, dateFrom: monthFrom2, dateTo: monthTo2 });
-                  triggerBlobDownload(blob, `DLR-Aktivitetet-${MONTHS[mo2]}-${yr2}.xlsx`);
-                },
-              },
-            ]} />
-          );
-        })()}
+        <ReportsSection reports={reports} />
 
       </div>
     </div>
@@ -629,6 +660,7 @@ function ManagerDashboard({ user, isAdmin }: { user: any; isAdmin: boolean }) {
 
 function ViewerDashboard() {
   const router = useRouter();
+  const isMobile = useIsMobile();
   const now = new Date();
   const yr = now.getFullYear(); const mo = now.getMonth();
 
@@ -636,6 +668,11 @@ function ViewerDashboard() {
     "viewer-dashboard",
     () => casesApi.dashboardStats(),
     { revalidateOnFocus: true },
+  );
+
+  if (isMobile) return (
+    <MobileViewerHome subtitle={`${MONTHS[mo]} ${yr}`} loading={loading} stats={stats} money={fmtShort}
+      error={error ? (error.message ?? String(error)) : undefined} retry={() => mutate()} />
   );
 
   if (error) return (

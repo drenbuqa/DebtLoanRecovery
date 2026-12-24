@@ -3,6 +3,7 @@
 import { fmtDate } from "@/lib/date";
 import React, { useEffect, useState, useRef, useMemo } from "react";
 import useSWR from "swr";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import Topbar from "@/components/layout/Topbar";
 import { useFormErrors } from "@/lib/form";
@@ -14,8 +15,8 @@ import { RefreshCw, Scale, Plus, X, Search, Pencil } from "lucide-react";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@/components/ui/Modal";
 import { Pagination } from "@/components/ui/Pagination";
 import { useRefreshing } from "@/lib/useRefreshing";
-import { DatePresetPicker, DatePreset, presetToRange } from "@/components/ui/DatePresetPicker";
-import { MobileFilterSheet } from "@/components/ui/MobileFilterSheet";
+import { DatePresetPicker, DatePreset } from "@/components/ui/DatePresetPicker";
+import { MBadge, MCard, MChips, MEmpty, MError, MFab, MPager, MScreen, MSearch, MSkeleton, MTabs, type Tone } from "@/components/mobile/ui";
 import { useIsMobile } from "@/lib/useIsMobile";
 import { formatEnum } from "@/lib/utils";
 import { DatePicker } from "@/components/ui/DatePicker";
@@ -246,7 +247,56 @@ function NewProceedingModal({ onClose, onCreated }: { onClose: () => void; onCre
   );
 }
 
+// ── Phone: one court proceeding ──────────────────────────────
+const STATUS_TONE: Record<string, Tone> = { INITIATED: "gray", IN_PROGRESS: "amber", JUDGMENT: "red", ENFORCEMENT: "amber", CLOSED: "gray" };
+
+function ProceedingCard({ lp, showOfficer, onClick, onEdit }: { lp: any; showOfficer: boolean; onClick: () => void; onEdit: () => void }) {
+  const day = (d: any) => d ? fmtDate(new Date(d), "short") : "—";
+  const numbers = [
+    lp.legalCaseNumber && `C.nr. ${lp.legalCaseNumber.replace(/^c\.?\s*nr\.?\s*/i, "")}`,
+    lp.legalCaseNumberP && `P.nr. ${lp.legalCaseNumberP.replace(/^p\.?\s*nr\.?\s*/i, "")}`,
+  ].filter(Boolean).join(" · ");
+  const judgment = lp.judgmentAmount != null ? formatCurrency(Number(lp.judgmentAmount)) : null;
+  return (
+    <MCard onClick={onClick} className="px-4 py-3.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="line-clamp-2 break-words text-[15.5px] font-semibold leading-snug text-gray-900">{lp.case?.loan?.borrower?.fullName ?? "—"}</div>
+          <div className="mt-0.5 break-all text-[12.5px] text-gray-500">
+            <span className="font-mono">{lp.case?.loan?.loanNumber ?? "—"}</span>
+            {lp.case?.loan?.institution?.shortName ? ` · ${lp.case.loan.institution.shortName}` : ""}
+          </div>
+        </div>
+        <button type="button" onClick={(e) => { e.stopPropagation(); onEdit(); }} aria-label="Ndrysho procedimin"
+          className="-mr-2 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-400 active:bg-gray-100">
+          <Pencil size={16} />
+        </button>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <MBadge tone={STATUS_TONE[lp.status] ?? "gray"}>{STATUS_LABELS[lp.status] ?? formatEnum(lp.status)}</MBadge>
+        {judgment && <MBadge tone="blue">Vendimi {judgment}</MBadge>}
+      </div>
+      {(lp.court || numbers) && (
+        <div className="mt-2 text-[13px] leading-snug text-gray-700">
+          {lp.court && <div>{lp.court}</div>}
+          {numbers && <div className="break-all font-mono text-[12px] text-gray-500">{numbers}</div>}
+        </div>
+      )}
+      <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-gray-100 pt-2.5">
+        {[["Inicimi", lp.initiationDate], ["Seanca", lp.hearingDate], ["Seanca tjetër", lp.nextHearingDate]].map(([label, value]) => (
+          <div key={label as string}>
+            <div className="text-[11.5px] text-gray-500">{label}</div>
+            <div className="text-[12.5px] font-semibold tabular text-gray-800">{day(value)}</div>
+          </div>
+        ))}
+      </div>
+      {showOfficer && lp.case?.assignedOfficer?.fullName && <div className="mt-2 text-[12.5px] text-gray-500">Zyrtari: {lp.case.assignedOfficer.fullName}</div>}
+    </MCard>
+  );
+}
+
 export default function LegalPage() {
+  const router = useRouter();
   const isMobile = useIsMobile();
   const { can, user, scopedToSelf, scopedToOffice } = useAuth();
   const { toast } = useToast();
@@ -357,53 +407,41 @@ export default function LegalPage() {
       )}
       <Topbar title="Procedime Gjyqësore" subtitle={scopedToSelf ? "Klientët tuaja në procedim gjyqësor" : "Procedime aktive dhe të mbyllura"} />
 
+      {isMobile ? (
+        <MScreen>
+          <MSearch value={searchQuery} onChange={setSearchQuery} placeholder="Emër, nr. kredie ose gjykatë…" />
+          <MTabs value={statusFilter} onChange={setStatusFilter} options={filterOptions.map((o) => ({ value: o.key, label: o.label }))} />
+          <MChips>
+            <DatePresetPicker label="Periudha" value={datePreset} customRange={datePreset === "custom" ? { from: dateFrom, to: dateTo } : undefined}
+              onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); }} />
+          </MChips>
+          <div className="-mb-1 flex items-center justify-between px-1">
+            <span className="text-[13px] text-gray-500">{meta && `${meta.total} procedime`}</span>
+            <button type="button" aria-label="Rifresko" onClick={() => triggerRefresh(() => { mutate(); })} className="-mr-2 flex h-9 w-9 items-center justify-center text-gray-400">
+              <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
+            </button>
+          </div>
+
+          {error && <MError message={error?.message ?? String(error)} onRetry={() => mutate()} />}
+          {loading ? <MSkeleton rows={5} /> : filtered.length === 0 ? (
+            <MCard className="pb-4">
+              <MEmpty icon={Scale} title="Nuk ka procedime gjyqësore" text="Klientët e eskaluara në veprim gjyqësor do të shfaqen këtu." />
+              {search && <div className="px-4"><ClientSearchFallback query={search} what="procedime" /></div>}
+            </MCard>
+          ) : (
+            <>
+              {filtered.map((lp: any) => (
+                <ProceedingCard key={lp.id} lp={lp} showOfficer={!scopedToSelf}
+                  onClick={() => router.push(`/cases/${lp.case?.id}?tab=Juridike`)} onEdit={() => openEdit(lp)} />
+              ))}
+              {meta && <MPager page={meta.page} pages={meta.pages} onPage={setPage} />}
+            </>
+          )}
+          {can("legal:create") && <MFab icon={Plus} label="Procedim i Ri" onClick={() => setShowNew(true)} />}
+        </MScreen>
+      ) : (<>
       <div className="sticky top-14 z-10 bg-[#F4F5F7] px-4 md:px-6 pt-4 pb-3">
         {/* Filter bar */}
-        {isMobile ? (
-          <div className="space-y-2">
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Kërko emër, mbiemër, nr. kredie ose gjykatë…"
-                  className="w-full pl-9 pr-3 py-2 text-[14px] border border-gray-200 rounded-xl bg-white focus:outline-none focus:border-brand-400" />
-              </div>
-              {can("legal:create") && (
-                <button onClick={() => setShowNew(true)}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-brand-600 text-white rounded-xl text-[12px] font-medium shrink-0 whitespace-nowrap">
-                  <Plus size={13} /> Regjistro
-                </button>
-              )}
-            </div>
-            <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-0.5">
-              <MobileFilterSheet groups={[
-                {
-                  key: "statusFilter",
-                  label: "Statusi",
-                  value: statusFilter,
-                  onChange: (v) => { setStatusFilter(v); },
-                  allLabel: "Të gjitha",
-                  options: filterOptions.filter((o) => o.key !== "").map((o) => ({ value: o.key, label: o.label })),
-                },
-                {
-                  key: "datePreset",
-                  label: "Periudha",
-                  value: datePreset,
-                  onChange: (v) => { const p = v as DatePreset; setDatePreset(p); const r = p ? presetToRange(p) : { from: "", to: "" }; setDateFrom(r.from); setDateTo(r.to); },
-                  allLabel: "Të gjitha datat",
-                  options: [
-                    { value: "today",      label: "Sot" },
-                    { value: "yesterday",  label: "Dje" },
-                    { value: "this_week",  label: "Kjo Javë" },
-                    { value: "last_week",  label: "Java e Kaluar" },
-                    { value: "this_month", label: "Ky Muaj" },
-                    { value: "last_month", label: "Muaji i Kaluar" },
-                  ],
-                },
-              ]} />
-            </div>
-          </div>
-        ) : (
           <div className="space-y-2">
             <div className="flex items-center gap-2">
               <div className="relative flex-1 max-w-xs">
@@ -434,7 +472,6 @@ export default function LegalPage() {
               ))}
             </div>
           </div>
-        )}
       </div>
       <div className="px-4 md:px-6 pb-6 space-y-5">
 
@@ -559,6 +596,7 @@ export default function LegalPage() {
         </Card>
 
       </div>
+      </>)}
 
       {/* ── Edit Legal Proceeding modal ── */}
       {editLp && (

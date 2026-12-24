@@ -1,5 +1,10 @@
 "use client";
 
+import { useIsMobile } from "@/lib/useIsMobile";
+import { ActivityRow } from "@/components/mobile/ActivityRow";
+import { CaseCard } from "@/components/mobile/CaseCard";
+import { MCard, MChips, MEmpty, MError, MFilter, MList, MPager, MScreen, MSearch, MSkeleton, MStat, MStats, MTabs } from "@/components/mobile/ui";
+import { fmtEuroCompact } from "@/components/charts/kit";
 import { fmtDate, fmtTime, fmtWeekdayDate } from "@/lib/date";
 import { useEffect, useMemo, useState } from "react";
 import { useRefreshing } from "@/lib/useRefreshing";
@@ -195,6 +200,7 @@ export default function OfficerDetailPage() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [refreshing, triggerRefresh] = useRefreshing();
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     const t = setTimeout(() => { setSearch(searchInput.trim()); setPage(1); }, 300);
@@ -238,11 +244,64 @@ export default function OfficerDetailPage() {
     setTab(key); setPicked(period); setStatus(newStatus); setSearchInput(""); setSearch(""); setPage(1);
   }
 
+  // Activities under one header per day, for the phone list
+  const days: Record<string, any[]> = {};
+  if (isMobile && isActivities) for (const a of rows as any[]) (days[fmtDayHeader(a.occurredAt ?? new Date())] ??= []).push(a);
+
   return (
     <AccessGuard permission="page:monitoring">
       <div className="min-h-screen bg-gray-50">
-        <Topbar title={officer?.fullName ?? "Monitorimi"} subtitle={officer?.office?.name ?? ""} />
+        <Topbar title={officer?.fullName ?? "Monitorimi"} subtitle={officer?.office?.name ?? ""} onBack={() => router.push("/monitoring")} />
 
+        {isMobile ? (
+          <MScreen>
+            {error && <MError message={`Ka ndodhur një gabim: ${error.message ?? String(error)}`} onRetry={() => { mutateDetail(); mutateList(); }} />}
+            {isLoading && <MSkeleton />}
+            {stats && (<>
+              <MStats>
+                <MStat label="Klientë aktiv" value={stats.activeCases} onClick={() => openTab("", ALL_TIME, "ACTIVE")} />
+                <MStat label="Portofoli total" value={fmtEuroCompact(stats.portfolioBalance)} onClick={() => openTab("", ALL_TIME, "ACTIVE")} />
+                <MStat label="Premtime hapura" value={stats.promisesPending} onClick={() => openTab("all_promises", ALL_TIME)} />
+                <MStat label="Premtime vonuara" value={stats.promisesLate} tone={stats.promisesLate > 0 ? "red" : undefined} onClick={() => openTab("vonesa", ALL_TIME)} />
+                <MStat label="Premtime dështuara" value={stats.promisesFailed} tone={stats.promisesFailed > 0 ? "red" : undefined} onClick={() => openTab("premtime_thyera", ALL_TIME)} />
+                <MStat label="Premtime të mbajtura" value={stats.promisesKept} />
+                <MStat label="Aktivitete (muaj)" value={stats.activitiesThisMonth} onClick={() => openTab("activities")} />
+              </MStats>
+
+              <MSearch value={searchInput} onChange={setSearchInput} placeholder={isActivities ? "Kërko në aktivitete…" : "Emri, mbiemri, nr. kredisë…"} />
+              <MTabs value={tab} onChange={(key) => openTab(key)} options={TABS.map((t) => ({ value: t.key, label: t.label }))} />
+              <MChips>
+                <DatePresetPicker label="Periudha" value={pickerValue}
+                  customRange={pickerValue === "custom" ? { from: dateFrom, to: dateTo } : undefined}
+                  onChange={(preset, r) => { setPicked({ preset, from: r.from, to: r.to }); setPage(1); }} />
+                {!isActivities && <MFilter label="Statusi" value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={STATUS_OPTIONS} />}
+              </MChips>
+              <div className="-mb-1 flex items-center justify-between px-1">
+                <span className="text-[13px] text-gray-500">{!listLoading && `${total.toLocaleString("sq-AL")} ${isActivities ? "aktivitete" : "klient"}`}</span>
+                <button type="button" aria-label="Rifresko" onClick={() => triggerRefresh(() => { mutateDetail(); mutateList(); })} className="-mr-2 flex h-9 w-9 items-center justify-center text-gray-400">
+                  <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
+                </button>
+              </div>
+
+              {listLoading ? <MSkeleton rows={6} /> : rows.length === 0 ? (
+                <MCard><MEmpty icon={isActivities ? Activity : Users} title={isActivities ? "Nuk ka aktivitete të regjistruara" : "Nuk u gjetën klient për këtë periudhë"} /></MCard>
+              ) : isActivities ? Object.entries(days).map(([day, items]) => (
+                <div key={day} className="flex flex-col gap-2">
+                  <div className="px-1 pt-1 text-[13px] font-semibold text-gray-500">{day}</div>
+                  <MList>
+                    {items.map((a: any) => (
+                      <ActivityRow key={a.id} a={a}
+                        type={TYPE_META[a.activityType] ?? { icon: Clock, label: a.activityType?.replace(/_/g, " ") ?? "—", color: "text-gray-500", bg: "bg-gray-100" }}
+                        outcome={a.outcome ? (OUTCOME_META[a.outcome] ?? { label: a.outcome, color: "text-gray-500", bg: "bg-gray-100" }) : null}
+                        onClick={() => a.case?.id && router.push(`/cases/${a.case.id}`)} />
+                    ))}
+                  </MList>
+                </div>
+              )) : rows.map((c: any) => <CaseCard key={c.id} c={c} view={tab} onClick={() => router.push(`/cases/${c.id}`)} />)}
+              {!listLoading && <MPager page={page} pages={pages} onPage={setPage} />}
+            </>)}
+          </MScreen>
+        ) : (
         <div className="p-4 md:p-6">
           {/* Breadcrumb */}
           <div className="flex items-center gap-2 mb-5 text-[13px]">
@@ -364,6 +423,7 @@ export default function OfficerDetailPage() {
             </>
           )}
         </div>
+        )}
       </div>
     </AccessGuard>
   );

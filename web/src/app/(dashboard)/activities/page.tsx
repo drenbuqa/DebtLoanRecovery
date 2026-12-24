@@ -10,10 +10,11 @@ import { useAuth } from "@/lib/auth";
 import { useRefreshing } from "@/lib/useRefreshing";
 import { useToast } from "@/components/ui/Toast";
 import { Select } from "@/components/ui/Select";
-import { DatePresetPicker, DatePreset, presetToRange } from "@/components/ui/DatePresetPicker";
+import { DatePresetPicker, DatePreset } from "@/components/ui/DatePresetPicker";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { useIsMobile } from "@/lib/useIsMobile";
-import { MobileFilterSheet } from "@/components/ui/MobileFilterSheet";
+import { ActivityRow } from "@/components/mobile/ActivityRow";
+import { MCard, MChip, MChips, MEmpty, MError, MFab, MFilter, MList, MPager, MScreen, MSearch, MSkeleton } from "@/components/mobile/ui";
 import { Table, Thead, Tbody, Th, Td, Tr } from "@/components/ui/Table";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@/components/ui/Modal";
 import {
@@ -498,71 +499,64 @@ export default function ActivitiesPage() {
         );
       })()}
 
+      {isMobile ? (
+        <MScreen>
+          <MSearch value={searchQuery} onChange={setSearchQuery} placeholder="Emër, nr. kredie ose shënim…" />
+          <MChips>
+            <DatePresetPicker label="Periudha" value={actDatePreset} customRange={actDatePreset === "custom" ? { from: actDateFrom, to: actDateTo } : undefined}
+              onChange={(p, r) => { setActDatePreset(p); setActDateFrom(r.from); setActDateTo(r.to); }} />
+            <MFilter label="Lloji" value={typeFilter} onChange={setTypeFilter}
+              options={ACTIVITY_FILTER_GROUPS.filter((g) => g.key !== "").map((g) => ({ value: g.key, label: g.label }))} />
+            {!scopedToSelf && (
+              <MFilter label="Oficeri" value={officerFilter} onChange={setOfficerFilter} allLabel="Të gjithë"
+                options={officers.map((o: any) => ({ value: o.id, label: o.fullName }))} />
+            )}
+            <MChip icon={FileSpreadsheet} onClick={exportToExcel} disabled={exporting || loading}>
+              {exporting ? "Duke eksportuar…" : "Excel"}
+            </MChip>
+          </MChips>
+
+          <div className="-mb-1 flex items-center justify-between px-1">
+            <span className="text-[13px] text-gray-500">{!loading && `${total.toLocaleString()} ${total === 1 ? "aktivitet" : "aktivitete"}`}</span>
+            <button type="button" aria-label="Rifresko" onClick={() => triggerRefresh(() => { mutate(); })} className="-mr-2 flex h-9 w-9 items-center justify-center text-gray-400">
+              <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
+            </button>
+          </div>
+
+          {error && <MError message={error?.message ?? String(error)} onRetry={() => mutate()} />}
+
+          {loading ? (
+            <MSkeleton rows={7} />
+          ) : filtered.length === 0 ? (
+            <MCard className="pb-4">
+              <MEmpty icon={Activity} title="Nuk u gjetën aktivitete"
+                text={(typeFilter || actDateFrom || actDateTo || officerFilter || search) ? "Provoni të ndryshoni filtrat ose kërkimin." : "Aktivitetet regjistrohen nga oficerët gjatë punës me klientët."} />
+              {search && <div className="px-4"><ClientSearchFallback query={search} what="aktivitete" /></div>}
+            </MCard>
+          ) : (
+            <>
+              {grouped.map(({ day, items }) => (
+                <div key={day} className="flex flex-col gap-2">
+                  <div className="px-1 pt-1 text-[13px] font-semibold text-gray-500">{day}</div>
+                  <MList>
+                    {items.map((a, i) => (
+                      <ActivityRow key={a.id ?? i} a={a}
+                        type={TYPE_META[a.activityType] ?? { icon: Clock, label: a.activityType, color: "text-gray-500", bg: "bg-gray-100" }}
+                        outcome={a.outcome ? (OUTCOME_META[a.outcome] ?? { label: a.outcome, color: "text-gray-500", bg: "bg-gray-100" }) : null}
+                        onClick={() => a.case?.id && router.push(`/cases/${a.case.id}`)} />
+                    ))}
+                  </MList>
+                </div>
+              ))}
+              <MPager page={page} pages={pages} onPage={setPage} />
+            </>
+          )}
+
+          {can("field-visit:create") && <MFab icon={Plus} label="Regjistro Aktivitet" onClick={openLogModal} />}
+        </MScreen>
+      ) : (<>
       <div className="sticky top-14 z-10 bg-[#F4F5F7] px-4 md:px-6 pt-4 pb-3">
         {/* ── Filters ─────────────────────────────────────────────────────── */}
-        {isMobile ? (
-          <div className="space-y-2">
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                <input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Kërko emër, mbiemër, nr. kredie ose shënim…"
-                  className="w-full pl-9 pr-3 py-2 text-[14px] border border-gray-200 rounded-xl bg-white focus:outline-none focus:border-brand-400"
-                />
-              </div>
-              {can("field-visit:create") && (
-                <button onClick={openLogModal}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-brand-600 text-white rounded-xl text-[12px] font-medium shrink-0 whitespace-nowrap">
-                  <Plus size={13} /> Regjistro
-                </button>
-              )}
-            </div>
-            <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-0.5">
-              <MobileFilterSheet
-                groups={[
-                  {
-                    key: "typeFilter",
-                    label: "Lloji",
-                    value: typeFilter,
-                    onChange: setTypeFilter,
-                    options: ACTIVITY_FILTER_GROUPS.filter((g) => g.key !== "").map((g) => ({ value: g.key, label: g.label })),
-                  },
-                  {
-                    key: "actDatePreset",
-                    label: "Periudha",
-                    value: actDatePreset,
-                    onChange: (v) => {
-                      const p = v as DatePreset;
-                      setActDatePreset(p);
-                      const r = p ? presetToRange(p) : { from: "", to: "" };
-                      setActDateFrom(r.from);
-                      setActDateTo(r.to);
-                    },
-                    allLabel: "Të gjitha datat",
-                    options: [
-                      { value: "today",      label: "Sot" },
-                      { value: "yesterday",  label: "Dje" },
-                      { value: "week",       label: "Kjo Javë" },
-                      { value: "last_week",  label: "Java e Kaluar" },
-                      { value: "month",      label: "Ky Muaj" },
-                      { value: "last_month", label: "Muaji i Kaluar" },
-                    ],
-                  },
-                  ...(!scopedToSelf ? [{
-                    key: "officerFilter",
-                    label: "Oficeri",
-                    value: officerFilter,
-                    onChange: setOfficerFilter,
-                    allLabel: "Të gjithë",
-                    options: officers.map((o: any) => ({ value: o.id, label: o.fullName })),
-                  }] : []),
-                ]}
-              />
-            </div>
-          </div>
-        ) : (
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <div className="relative flex-1 max-w-xs">
@@ -620,7 +614,6 @@ export default function ActivitiesPage() {
               </div>
             </div>
           </div>
-        )}
       </div>
       <div className="px-4 md:px-6 pb-6 space-y-4">
 
@@ -736,6 +729,7 @@ export default function ActivitiesPage() {
           </div>
         )}
       </div>
+      </>)}
     </div>
   );
 }

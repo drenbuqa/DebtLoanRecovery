@@ -15,6 +15,7 @@ import {
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@/components/ui/Modal";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { downloadExcel } from "@/lib/exportExcel";
+import { useIsMobile } from "@/lib/useIsMobile";
 
 // ── Constants ──────────────────────────────────────────────────
 
@@ -251,6 +252,7 @@ function BalanceModal({ userId, userName, current, onClose, onDone }: {
 // ── Staff row ──────────────────────────────────────────────────
 
 function StaffRow({ item, onManage }: { item: any; onManage: (item: any) => void }) {
+  const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const b = item.balance;
   const initials = item.user.fullName.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase();
@@ -263,7 +265,7 @@ function StaffRow({ item, onManage }: { item: any; onManage: (item: any) => void
       style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
 
       {/* Main row */}
-      <div className="flex items-center gap-5 px-5 py-4">
+      <div className="flex items-center gap-5 px-5 py-4 max-md:gap-3 max-md:px-3.5 max-md:py-3">
 
         {/* Avatar */}
         <div className="w-11 h-11 rounded-xl bg-brand-100 flex items-center justify-center shrink-0">
@@ -271,11 +273,14 @@ function StaffRow({ item, onManage }: { item: any; onManage: (item: any) => void
         </div>
 
         {/* Name + office */}
-        <div className="min-w-0 w-44 shrink-0">
+        <div className="min-w-0 w-44 shrink-0 max-md:w-auto max-md:flex-1">
           <div className="text-[14px] font-semibold text-gray-900 truncate">{item.user.fullName}</div>
           <div className="text-[12px] text-gray-400 mt-0.5 truncate">
             {item.user.office?.name ?? "—"} · #{item.user.userCode}
           </div>
+          {isMobile && (b.hasBalance
+            ? <div className="mt-0.5 text-[12.5px] text-gray-600"><b className="text-brand-700">{b.balance}</b> disponueshme · {b.usedAnnual} shfrytëzuara</div>
+            : <div className="mt-0.5 text-[12.5px] font-medium text-amber-700">Pa bilans të konfiguruar</div>)}
         </div>
 
         {/* Balance bar — takes all remaining space */}
@@ -318,7 +323,7 @@ function StaffRow({ item, onManage }: { item: any; onManage: (item: any) => void
         {/* Actions */}
         <div className="flex items-center gap-2 shrink-0">
           <button onClick={() => onManage(item)}
-            className="flex items-center gap-1.5 h-8 px-3 rounded-lg border border-gray-200 text-[12px] font-medium text-gray-600 hover:text-brand-600 hover:border-brand-300 hover:bg-brand-50 transition-colors"
+            className="flex items-center gap-1.5 h-8 px-3 rounded-lg border border-gray-200 text-[12px] font-medium text-gray-600 hover:text-brand-600 hover:border-brand-300 hover:bg-brand-50 transition-colors max-md:h-10 max-md:w-10 max-md:justify-center max-md:px-0"
             title="Menaxho bilancin">
             <Settings size={13} />
             <span className="hidden lg:inline">Menaxho</span>
@@ -326,7 +331,7 @@ function StaffRow({ item, onManage }: { item: any; onManage: (item: any) => void
 
           {b.hasBalance && (
             <button onClick={() => setOpen(o => !o)}
-              className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 transition-colors">
+              className="w-8 h-8 max-md:h-10 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 transition-colors">
               {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
           )}
@@ -336,7 +341,7 @@ function StaffRow({ item, onManage }: { item: any; onManage: (item: any) => void
       {/* Expanded details */}
       {open && b.hasBalance && (
         <div className="border-t border-gray-100 px-5 py-4 bg-gray-50">
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4 max-md:gap-2">
             {[
               { label: "Bilanci Fillestar",  val: `${b.initialDays}`,  unit: "ditë" },
               { label: "Të Akumuluara",      val: `+${b.accrued}`,     unit: "ditë" },
@@ -374,6 +379,7 @@ type Tab = "pending" | "staff";
 
 export default function LeaveAdminPage() {
   const { can }   = useAuth();
+  const isMobile  = useIsMobile();
   const router    = useRouter();
   const { toast } = useToast();
 
@@ -536,7 +542,7 @@ export default function LeaveAdminPage() {
           </div>
 
           {/* Content */}
-          <div className="p-4 md:p-5">
+          <div className="p-4 md:p-5 max-md:p-3">
             {loading ? (
               <div className="space-y-3">
                 {[1, 2, 3].map(i => (
@@ -565,7 +571,7 @@ export default function LeaveAdminPage() {
               ) : pending.length === 0 ? null : (
                 <div className="space-y-3">
                   {pending.map(r => (
-                    <div key={r.id} className="flex items-center gap-4 px-4 py-4 border border-gray-200 rounded-xl hover:border-gray-300 transition-colors bg-white"
+                    <div key={r.id} className="flex items-center gap-4 px-4 py-4 border border-gray-200 rounded-xl hover:border-gray-300 transition-colors bg-white max-md:flex-wrap max-md:items-start max-md:gap-3 max-md:px-3.5"
                       style={{ boxShadow: "0 1px 2px rgba(0,0,0,0.03)" }}>
 
                       {/* Avatar */}
@@ -597,16 +603,16 @@ export default function LeaveAdminPage() {
                       </div>
 
                       {/* Actions */}
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0 max-md:w-full">
                         <button
-                          onClick={() => leaveApi.reviewRequest(r.id, false).then(() => { load(); toast("Kërkesa u refuzua", "warning"); }).catch((e: any) => toast(e.message ?? "Gabim gjatë refuzimit", "error"))}
-                          className="w-8 h-8 flex items-center justify-center rounded-lg border border-red-200 text-red-500 hover:bg-red-50 transition-colors"
+                          onClick={() => { if (isMobile && !window.confirm(`Refuzo kërkesën e ${r.user.fullName}?`)) return; leaveApi.reviewRequest(r.id, false).then(() => { load(); toast("Kërkesa u refuzua", "warning"); }).catch((e: any) => toast(e.message ?? "Gabim gjatë refuzimit", "error")); }}
+                          className="w-8 h-8 flex items-center justify-center rounded-lg border border-red-200 text-red-500 hover:bg-red-50 transition-colors max-md:h-11 max-md:w-auto max-md:flex-1 max-md:gap-1.5 max-md:rounded-xl max-md:text-[14px] max-md:font-semibold"
                           title="Refuzo">
-                          <X size={14} />
+                          <X size={14} /> <span className="md:hidden">Refuzo</span>
                         </button>
                         <button
                           onClick={() => setReviewing(r)}
-                          className="flex items-center gap-1.5 h-8 px-3 text-[12px] font-semibold bg-brand-600 hover:bg-brand-700 text-white rounded-lg transition-colors">
+                          className="flex items-center gap-1.5 h-8 px-3 text-[12px] font-semibold bg-brand-600 hover:bg-brand-700 text-white rounded-lg transition-colors max-md:h-11 max-md:flex-1 max-md:justify-center max-md:rounded-xl max-md:text-[14px]">
                           Shqyrto
                         </button>
                       </div>
@@ -625,7 +631,7 @@ export default function LeaveAdminPage() {
                   </div>
                   <div className="space-y-2">
                     {approved.map(r => (
-                      <div key={r.id} className="flex items-center gap-4 px-4 py-3.5 border border-gray-200 rounded-xl bg-white hover:border-gray-300 transition-colors"
+                      <div key={r.id} className="flex items-center gap-4 px-4 py-3.5 border border-gray-200 rounded-xl bg-white hover:border-gray-300 transition-colors max-md:flex-wrap max-md:gap-3 max-md:px-3.5"
                         style={{ boxShadow: "0 1px 2px rgba(0,0,0,0.03)" }}>
                         <div className="w-9 h-9 rounded-xl bg-emerald-50 flex items-center justify-center shrink-0 text-emerald-700 text-[11px] font-bold">
                           {r.user.fullName.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase()}
@@ -646,7 +652,7 @@ export default function LeaveAdminPage() {
                         <button
                           onClick={() => { if (window.confirm(`Anulo pushimin e aprovuar të ${r.user.fullName}? Nëse është pushim vjetor, ditët rikthehen automatikisht.`)) handleAdminCancel(r.id); }}
                           disabled={cancelling === r.id}
-                          className="flex items-center gap-1.5 h-8 px-3 text-[12px] font-medium border border-red-200 text-red-500 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50 shrink-0">
+                          className="flex items-center gap-1.5 h-8 px-3 text-[12px] font-medium border border-red-200 text-red-500 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50 shrink-0 max-md:h-10 max-md:w-full max-md:justify-center max-md:rounded-xl max-md:text-[13.5px]">
                           {cancelling === r.id ? "Duke anuluar…" : <><X size={12} /> Anulo</>}
                         </button>
                       </div>

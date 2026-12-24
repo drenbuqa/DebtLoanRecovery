@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
+import { MBadge, MCard, MChips, MEmpty, MError, MFab, MScreen, MSkeleton, MStat, MStats } from "@/components/mobile/ui";
+import { useIsMobile } from "@/lib/useIsMobile";
 import { useToast } from "@/components/ui/Toast";
 import { useFormErrors } from "@/lib/form";
 import Topbar from "@/components/layout/Topbar";
@@ -103,6 +105,7 @@ function StatCell({ icon: Icon, label, value, sub }: { icon: any; label: string;
 function OfficesPageInner() {
   const { can } = useAuth();
   const { toast } = useToast();
+  const isMobile = useIsMobile();
   const [refreshing, triggerRefresh] = useRefreshing();
   const [offices, setOffices] = useState<any[]>([]);
   const [perf, setPerf] = useState<any[]>([]);
@@ -153,6 +156,60 @@ function OfficesPageInner() {
 
       <Topbar title="Zyret" subtitle="Pasqyrë e performancës në të gjitha zyret e arkëtimit" />
 
+      {isMobile ? (
+        <MScreen>
+          <MChips>
+            <DatePresetPicker label="Periudha" value={datePreset} presets={PERFORMANCE_PRESETS}
+              onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); }} />
+          </MChips>
+          <MStats>
+            <MStat label="Borxhi Total" value={fmtShort(totalOutstanding)} sub={`${totalActive} klientë aktivë`} />
+            <MStat label="I Mbledhur" value={fmtShort(totalCollected)} sub={periodLabel} tone="green" />
+            <MStat label="Zyra · Oficerë" value={`${merged.length} · ${totalOfficers}`} />
+            <MStat label="Aktivitete" value={totalActivities} sub={`${totalPromises} premtime aktive`} />
+          </MStats>
+          {loadError && <MError message={loadError} onRetry={load} />}
+          {loading ? <MSkeleton rows={6} /> : merged.length === 0 ? (
+            <MCard><MEmpty icon={MapPin} title="Nuk ka zyra ende" text="Shtoni zyrën tuaj të parë për të filluar gjurmimin e performancës." /></MCard>
+          ) : merged.map((o) => {
+            const share = totalCollected > 0 ? ((o.collected ?? 0) / totalCollected) * 100 : 0;
+            return (
+              <MCard key={o.id} className="px-4 py-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 truncate text-[16px] font-semibold text-gray-900">{o.name}</div>
+                  <MBadge tone={o.isActive !== false ? "green" : "gray"}>{o.code}</MBadge>
+                </div>
+                <div className="mt-3 grid grid-cols-3 gap-x-2 gap-y-3">
+                  {[
+                    { label: "Klientë", value: `${o.activeCases ?? 0} / ${o.totalCases ?? o.caseCount ?? 0}` },
+                    { label: "Borxhi", value: fmtShort(o.outstanding ?? 0) },
+                    { label: "I mbledhur", value: fmtShort(o.collected ?? 0) },
+                    { label: "Oficerë", value: o.officerCount ?? o.userCount ?? 0 },
+                    { label: "Premtime", value: o.pendingPromises ?? 0 },
+                    { label: "Aktivitete", value: o.activities ?? 0 },
+                  ].map((x) => (
+                    <div key={x.label} className="min-w-0">
+                      <div className="text-[12px] leading-tight text-gray-500">{x.label}</div>
+                      <div className="truncate text-[15px] font-semibold text-gray-900 tabular">{x.value}</div>
+                    </div>
+                  ))}
+                </div>
+                {totalCollected > 0 && (
+                  <div className="mt-3">
+                    <div className="mb-1 flex justify-between text-[12px] text-gray-500">
+                      <span>Pjesa e arkëtimeve</span><span className="font-semibold text-gray-700">{share.toFixed(1)}%</span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-gray-100">
+                      <div className="h-full rounded-full bg-brand-500" style={{ width: `${Math.min(share, 100)}%` }} />
+                    </div>
+                  </div>
+                )}
+              </MCard>
+            );
+          })}
+          {can("office:create") && <MFab icon={Plus} label="Shto Zyrë" onClick={() => setShowAdd(true)} />}
+        </MScreen>
+      ) : (
       <div className="p-4 md:p-6 space-y-5">
 
         {/* Period selector + refresh */}
@@ -286,6 +343,7 @@ function OfficesPageInner() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

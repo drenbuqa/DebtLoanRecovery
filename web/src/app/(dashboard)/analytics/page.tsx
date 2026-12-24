@@ -192,7 +192,7 @@ function BranchComparisonChart({ data, rangeLabel, loading, isAdmin }: {
       {loading ? (
         <div className="p-5">
           {/* Column headers */}
-          <div className="grid gap-6 mb-4" style={{ gridTemplateColumns: "120px 1fr 1fr" }}>
+          <div className="grid gap-6 mb-4 max-md:!gap-3 max-md:![grid-template-columns:5.5rem_1fr_1fr]" style={{ gridTemplateColumns: "120px 1fr 1fr" }}>
             <div />
             <div className="h-2 bg-gray-100 animate-pulse rounded mx-auto w-20" />
             <div className="h-2 bg-gray-100 animate-pulse rounded mx-auto w-20" />
@@ -218,7 +218,7 @@ function BranchComparisonChart({ data, rangeLabel, loading, isAdmin }: {
       ) : (
         <div className="p-5">
           {/* Column headers */}
-          <div className="grid gap-6 mb-4" style={{ gridTemplateColumns: "120px 1fr 1fr" }}>
+          <div className="grid gap-6 mb-4 max-md:!gap-3 max-md:![grid-template-columns:5.5rem_1fr_1fr]" style={{ gridTemplateColumns: "120px 1fr 1fr" }}>
             <div />
             <div className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide text-center">Klientë Aktive</div>
             <div className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide text-center">Arkëtime</div>
@@ -229,7 +229,7 @@ function BranchComparisonChart({ data, rangeLabel, loading, isAdmin }: {
               const collPct  = maxCollections > 0 ? (r.collectionsThisMonth / maxCollections) * 100 : 0;
               const isHov = hovered === r.id;
               return (
-                <div key={r.id} className="grid gap-6 items-center transition-colors"
+                <div key={r.id} className="grid gap-6 items-center transition-colors max-md:!gap-3 max-md:![grid-template-columns:5.5rem_1fr_1fr]"
                   style={{ gridTemplateColumns: "120px 1fr 1fr" }}
                   onMouseEnter={(e) => { setHovered(r.id); const rect = e.currentTarget.getBoundingClientRect(); setTooltip({ x: rect.left + rect.width / 2, y: rect.top, name: r.name, activeCases: r.activeCases, collected: r.collectionsThisMonth }); }}
                   onMouseLeave={() => { setHovered(null); setTooltip(null); }}>

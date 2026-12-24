@@ -5,9 +5,23 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
-import { ChevronDown, HelpCircle, X } from "lucide-react";
+import { ChevronDown, HelpCircle, LocateFixed, Search, X } from "lucide-react";
 import { useAuth } from "@/lib/auth";
-import { GENERAL_TOPICS, HelpTopic, forRole, helpFor } from "@/lib/help";
+import { useIsMobile } from "@/lib/useIsMobile";
+import { can, type Permission } from "@/lib/permissions";
+import { GENERAL_TOPICS, HelpTopic, forRole, helpFor, searchHelp } from "@/lib/help";
+import { findControl, spotlight } from "@/lib/helpSpotlight";
+
+/** Which permission a page needs, so the search never shows help for a page the role cannot open. */
+const PAGE_PERMISSION: Record<string, Permission> = {
+  "/dashboard": "page:dashboard", "/cases": "page:cases", "/cases/[id]": "page:cases",
+  "/activities": "page:activities", "/payments": "page:payments", "/agreements": "page:agreements",
+  "/legal": "page:legal", "/institutions": "page:institutions", "/reports": "page:reports",
+  "/analytics": "page:analytics", "/performance": "page:performance", "/monitoring": "page:monitoring",
+  "/monitoring/[id]": "page:monitoring", "/hr": "page:hr", "/leave": "page:leave",
+  "/leave/admin": "leave:admin", "/import": "page:import", "/admin/users": "page:admin:users",
+  "/admin/reference": "page:admin:offices", "/admin/system": "page:settings",
+};
 
 /** **text** → bold (button and field names). */
 function Rich({ text }: { text: string }) {
@@ -19,24 +33,55 @@ function Rich({ text }: { text: string }) {
   );
 }
 
-function Topic({ topic, open, onToggle, onZoom }: {
-  topic: HelpTopic; open: boolean; onToggle: () => void; onZoom: (src: string) => void;
-}) {
-  // A screenshot that is missing is simply not shown
+/** A picture of the part of the screen to look at. Phones get the phone picture. */
+function Picture({ name, alt, onZoom }: { name: string; alt: string; onZoom: (src: string) => void }) {
+  const isMobile = useIsMobile();
+  // Some pictures exist only for the computer; a picture that is missing is simply not shown
+  const [fallback, setFallback] = useState(false);
   const [broken, setBroken] = useState(false);
+  if (broken) return null;
+  const src = isMobile && !fallback ? `/help/phone/${name}.jpg` : `/help/${name}.jpg`;
+  return (
+    <button onClick={() => onZoom(src)} className="block w-full" title="Zmadho foton">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt={alt} loading="lazy"
+        onError={() => (isMobile && !fallback ? setFallback(true) : setBroken(true))}
+        className="mx-auto max-h-[420px] max-w-full rounded-lg border border-gray-200" />
+    </button>
+  );
+}
+
+function Topic({ topic, where, open, onToggle, onZoom, onShow }: {
+  topic: HelpTopic; where?: string; open: boolean; onToggle: () => void;
+  onZoom: (src: string) => void; onShow?: (el: HTMLElement) => void;
+}) {
+  const isMobile = useIsMobile();
+  const body = isMobile && topic.phone ? { ...topic, ...topic.phone } : topic;
+  const images = topic.img ? [topic.img].flat() : [];
+  // Offered only when the control is really on the page right now
+  const [target, setTarget] = useState<HTMLElement>();
+  useEffect(() => {
+    if (!open || !onShow || !topic.show) return;
+    const frame = requestAnimationFrame(() => setTarget(findControl(topic.show!)));
+    return () => cancelAnimationFrame(frame);
+  }, [open, onShow, topic]);
+
   return (
     <div className="border border-gray-200 rounded-xl overflow-hidden">
       <button onClick={onToggle} aria-expanded={open}
         className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-gray-50 transition-colors">
-        <span className="text-[13px] font-semibold text-gray-800 leading-snug">{topic.q}</span>
+        <span className="min-w-0">
+          {where && <span className="block text-[11px] font-medium text-brand-600">{where}</span>}
+          <span className="block text-[13px] max-md:text-[14.5px] font-semibold text-gray-800 leading-snug">{topic.q}</span>
+        </span>
         <ChevronDown size={15} className={`shrink-0 text-gray-400 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
       {open && (
-        <div className="px-4 pb-4 pt-1 space-y-3 text-[13px] text-gray-600 leading-relaxed">
-          {topic.steps && (
+        <div className="px-4 pb-4 pt-1 space-y-3 text-[13px] max-md:text-[14.5px] text-gray-600 leading-relaxed">
+          {body.steps && (
             <ol className="space-y-2">
-              {topic.steps.map((step, i) => (
+              {body.steps.map((step, i) => (
                 <li key={i} className="flex gap-2.5">
                   <span className="w-5 h-5 rounded-full bg-brand-50 text-brand-700 text-[11px] font-bold flex items-center justify-center shrink-0 mt-px">{i + 1}</span>
                   <span><Rich text={step} /></span>
@@ -44,19 +89,23 @@ function Topic({ topic, open, onToggle, onZoom }: {
               ))}
             </ol>
           )}
-          {topic.list && (
+          {body.list && (
             <ul className="space-y-1.5 list-disc pl-4 marker:text-gray-300">
-              {topic.list.map((item, i) => <li key={i}><Rich text={item} /></li>)}
+              {body.list.map((item, i) => <li key={i}><Rich text={item} /></li>)}
             </ul>
           )}
-          {topic.text && <p><Rich text={topic.text} /></p>}
-          {topic.img && !broken && (
-            <button onClick={() => onZoom(`/help/${topic.img}.jpg`)} className="block w-full" title="Zmadho foton">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/help/${topic.img}.jpg`} alt={topic.q} loading="lazy" onError={() => setBroken(true)}
-                className="w-full rounded-lg border border-gray-200" />
-              <span className="block text-[11px] text-gray-400 mt-1">Klikoni foton për ta zmadhuar</span>
+          {body.text && <p><Rich text={body.text} /></p>}
+          {target && onShow && (
+            <button onClick={() => onShow(target)}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 py-2 max-md:py-3 text-[13px] max-md:text-[14.5px] font-semibold text-white hover:bg-brand-700 transition-colors">
+              <LocateFixed size={15} /> Trego në faqe
             </button>
+          )}
+          {images.length > 0 && (
+            <div className="space-y-2">
+              {images.map((name) => <Picture key={name} name={name} alt={topic.q} onZoom={onZoom} />)}
+              <p className="text-[11px] text-gray-400">{isMobile ? "Prekni" : "Klikoni"} foton për ta zmadhuar</p>
+            </div>
           )}
         </div>
       )}
@@ -67,10 +116,16 @@ function Topic({ topic, open, onToggle, onZoom }: {
 function Panel({ onClose }: { onClose: () => void }) {
   const pathname = usePathname();
   const { user } = useAuth();
-  const page = helpFor(pathname, user?.role);
-  const general = forRole(GENERAL_TOPICS, user?.role);
+  const role = user?.role;
+  const page = helpFor(pathname, role);
+  const general = forRole(GENERAL_TOPICS, role);
   const [openKey, setOpenKey] = useState<string | null>(page ? "page-0" : null);
   const [zoom, setZoom] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+
+  const results = query.trim()
+    ? searchHelp(query, role, (path) => (path === "/leave" && role === "ADMIN") ? false : can(role, PAGE_PERMISSION[path]))
+    : null;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -82,37 +137,58 @@ function Panel({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [zoom, onClose]);
 
-  const section = (prefix: string, topics: HelpTopic[]) => topics.map((t, i) => (
-    <Topic key={`${prefix}-${i}`} topic={t} open={openKey === `${prefix}-${i}`} onZoom={setZoom}
-      onToggle={() => setOpenKey(openKey === `${prefix}-${i}` ? null : `${prefix}-${i}`)} />
-  ));
+  // The same function on every render, so a topic looks for its control only once
+  const [show] = useState(() => (el: HTMLElement) => { onClose(); window.setTimeout(() => spotlight(el), 50); });
+
+  const topicFor = (key: string, topic: HelpTopic, where?: string, canShow = true) => (
+    <Topic key={key} topic={topic} where={where} open={openKey === key} onZoom={setZoom}
+      onShow={canShow ? show : undefined}
+      onToggle={() => setOpenKey(openKey === key ? null : key)} />
+  );
 
   return createPortal(
-    <div className="fixed inset-0 z-[9000]">
+    <div data-help-panel className="fixed inset-0 z-[9000]">
       <div className="absolute inset-0 bg-gray-900/30" onClick={onClose} />
       <aside role="dialog" aria-label="Ndihmë"
         className="absolute inset-y-0 right-0 w-full sm:w-[440px] bg-white shadow-2xl flex flex-col">
-        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-gray-100 shrink-0">
-          <div>
-            <p className="text-[11px] font-semibold text-brand-600 uppercase tracking-wider">Ndihmë</p>
-            <h2 className="text-[17px] font-bold text-gray-900">{page?.title ?? "Si të përdorni DLR"}</h2>
+        <div className="px-5 pt-4 pb-3 max-md:pt-[calc(1rem+env(safe-area-inset-top))] border-b border-gray-100 shrink-0 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-semibold text-brand-600 uppercase tracking-wider">Ndihmë</p>
+              <h2 className="text-[17px] font-bold text-gray-900">{page?.title ?? "Si të përdorni DLR"}</h2>
+            </div>
+            <button onClick={onClose} title="Mbyll" className="p-1.5 max-md:p-2.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100">
+              <X size={18} />
+            </button>
           </div>
-          <button onClick={onClose} title="Mbyll" className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100">
-            <X size={18} />
-          </button>
+          <div className="relative">
+            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input value={query} onChange={(e) => { setQuery(e.target.value); setOpenKey(null); }}
+              placeholder="Çfarë doni të bëni? p.sh. pagesë"
+              className="w-full rounded-lg border border-gray-200 bg-gray-50 py-2 pl-9 pr-3 text-[13px] focus:border-brand-400 focus:bg-white focus:outline-none" />
+          </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
-          {page && (
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 max-md:pb-10 space-y-5">
+          {results ? (
             <div className="space-y-2">
-              <p className="text-[13px] text-gray-600 leading-relaxed mb-3">{page.intro}</p>
-              {section("page", page.topics)}
+              {results.length === 0 && <p className="text-[13px] text-gray-500">Nuk u gjet asgjë. Provoni një fjalë tjetër, p.sh. “premtim” ose “Excel”.</p>}
+              {results.map((r) => topicFor(`find-${r.where}-${r.topic.q}`, r.topic, r.where, r.where === page?.title || r.where === "Për gjithë faqen"))}
             </div>
+          ) : (
+            <>
+              {page && (
+                <div className="space-y-2">
+                  <p className="text-[13px] text-gray-600 leading-relaxed mb-3">{page.intro}</p>
+                  {page.topics.map((t, i) => topicFor(`page-${i}`, t))}
+                </div>
+              )}
+              <div className="space-y-2">
+                <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Për gjithë faqen</p>
+                {general.map((t, i) => topicFor(`general-${i}`, t))}
+              </div>
+            </>
           )}
-          <div className="space-y-2">
-            <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Për gjithë faqen</p>
-            {section("general", general)}
-          </div>
         </div>
       </aside>
 

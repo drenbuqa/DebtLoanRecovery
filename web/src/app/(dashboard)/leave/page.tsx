@@ -13,6 +13,7 @@ import {
   Wallet, History,
 } from "lucide-react";
 import { DatePicker } from "@/components/ui/DatePicker";
+import { useIsMobile } from "@/lib/useIsMobile";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@/components/ui/Modal";
 
 // ── Constants ──────────────────────────────────────────────────
@@ -100,7 +101,7 @@ function BalanceCard({ balance }: { balance: any }) {
       style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
 
       {/* Top row */}
-      <div className="px-6 py-5 grid grid-cols-2 md:grid-cols-4 gap-5 border-b border-gray-100">
+      <div className="px-6 py-5 grid grid-cols-2 md:grid-cols-4 gap-5 border-b border-gray-100 max-md:px-4 max-md:py-4">
         <div>
           <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-1">Disponueshme</div>
           <div className="text-[36px] font-bold text-brand-700 leading-none tabular">
@@ -126,7 +127,7 @@ function BalanceCard({ balance }: { balance: any }) {
       </div>
 
       {/* Progress + meta */}
-      <div className="px-6 py-4 space-y-3">
+      <div className="px-6 py-4 space-y-3 max-md:px-4">
         <div className="flex items-center justify-between text-[12px] text-gray-500 mb-1.5">
           <span>{balance.usedAnnual} ditë shfrytëzuara</span>
           <span>{totalEarned} ditë totale të fituara</span>
@@ -159,7 +160,7 @@ function BalanceCard({ balance }: { balance: any }) {
 
       {/* June warning */}
       {showJuneWarning && (
-        <div className="mx-6 mb-4 flex items-start gap-2.5 px-4 py-3 bg-red-50 border border-red-200 rounded-xl">
+        <div className="mx-6 max-md:mx-4 mb-4 flex items-start gap-2.5 px-4 py-3 bg-red-50 border border-red-200 rounded-xl">
           <AlertTriangle size={14} className="text-red-500 shrink-0 mt-0.5" />
           <div className="text-[12px] text-red-700 leading-relaxed">
             <strong>Kujdes — Rregulli i Qershorit:</strong> Bilancet mbi 9 ditë nuk transferohen pas Qershorit.
@@ -169,7 +170,7 @@ function BalanceCard({ balance }: { balance: any }) {
       )}
 
       {/* Info row */}
-      <div className="px-6 py-3 bg-gray-50 border-t border-gray-100 flex items-center gap-2 text-[11px] text-gray-400">
+      <div className="px-6 py-3 bg-gray-50 border-t border-gray-100 flex items-center gap-2 text-[11px] text-gray-400 max-md:px-4">
         <Info size={12} className="shrink-0" />
         <span>Vetëm Pushimi Vjetor zbritet nga bilanci. Pushimi i Sëmurë dhe Pa Pagë regjistrohen si shënime.</span>
       </div>
@@ -239,7 +240,7 @@ function RequestModal({ balance, onClose, onSuccess }: { balance: any; onClose: 
         </div>
 
         {/* Full day / half day */}
-        <div className="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-xl">
+        <div className="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-xl keep-cols">
           {[{ v: false, l: "Ditë të plota" }, { v: true, l: "Gjysmë dite (0.5)" }].map(o => (
             <button key={String(o.v)} type="button" onClick={() => setHalfDay(o.v)}
               className={`py-2 rounded-lg text-[12px] font-semibold transition-all ${halfDay === o.v ? "bg-white text-brand-700 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}>
@@ -257,7 +258,7 @@ function RequestModal({ balance, onClose, onSuccess }: { balance: any; onClose: 
             </div>
             <div>
               <label className="block text-[12px] font-semibold text-gray-700 mb-1.5">Gjysma e ditës</label>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2 keep-cols">
                 {([["MORNING", "Paradite"], ["AFTERNOON", "Pasdite"]] as const).map(([v, l]) => (
                   <button key={v} type="button" onClick={() => setDayPart(v)}
                     className={`py-2.5 rounded-xl border-2 text-[13px] font-semibold transition-all ${dayPart === v ? "border-brand-500 bg-brand-50 text-brand-700" : "border-gray-200 text-gray-600 hover:border-gray-300"}`}>
@@ -344,7 +345,8 @@ function YearGroup({
   onCancel: (id: string) => void;
   isCurrentYear: boolean;
 }) {
-  const [open, setOpen] = useState(isCurrentYear);
+  const isMobile = useIsMobile();
+  const [open, setOpen] = useState(isCurrentYear || (isMobile && rows.some(r => r.status === "PENDING")));
 
   const annualDays  = rows.filter(r => r.leaveType === "ANNUAL"  && r.status === "APPROVED").reduce((s, r) => s + r.workingDays, 0);
   const sickDays    = rows.filter(r => r.leaveType === "SICK"    && r.status === "APPROVED").reduce((s, r) => s + r.workingDays, 0);
@@ -408,7 +410,7 @@ function YearGroup({
                   <LeaveTypeBadge type={r.leaveType} />
                   <StatusBadge status={r.status} />
                 </div>
-                <div className="flex items-center gap-1.5 mt-1.5 text-[12px] text-gray-700 font-medium">
+                <div className="flex items-center gap-1.5 mt-1.5 text-[12px] text-gray-700 font-medium max-md:flex-wrap max-md:text-[13.5px]">
                   <span>{fmtDate(r.startDate, "dayMonth")}</span>
                   <span className="text-gray-300">→</span>
                   <span>{fmtDate(r.endDate, "dayMonth")}</span>
@@ -432,7 +434,7 @@ function YearGroup({
                 {r.status === "PENDING" && (
                   <button
                     onClick={() => onCancel(r.id)}
-                    className="text-[11px] font-medium text-red-500 hover:text-red-700 transition-colors"
+                    className="text-[11px] font-medium text-red-500 hover:text-red-700 transition-colors max-md:-mr-3 max-md:px-3 max-md:py-2 max-md:text-[13px]"
                   >
                     Anulo
                   </button>
@@ -484,7 +486,7 @@ function HistorySection({
       style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
 
       {/* Header */}
-      <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+      <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 max-md:flex-wrap max-md:gap-3 max-md:px-4">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center">
             <History size={14} className="text-gray-500" />
@@ -500,7 +502,7 @@ function HistorySection({
         </div>
         {canRequest && (
           <button onClick={onNewRequest}
-            className="flex items-center gap-2 h-9 px-4 bg-brand-600 hover:bg-brand-700 text-white text-[13px] font-semibold rounded-xl transition-colors">
+            className="flex items-center gap-2 h-9 px-4 bg-brand-600 hover:bg-brand-700 text-white text-[13px] font-semibold rounded-xl transition-colors max-md:h-11 max-md:w-full max-md:justify-center max-md:text-[14.5px]">
             <Plus size={14} />
             Kërko Pushim
           </button>

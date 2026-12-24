@@ -48,8 +48,8 @@
   .modal-panel {
     max-width: 100% !important;
     width: 100% !important;
-    border-radius: 20px 20px 0 0 !important;
-    max-height: 88vh !important;
+    border-radius: 24px 24px 0 0 !important;
+    max-height: 92dvh !important;
     animation: sheet-in 0.28s cubic-bezier(0.32, 0.72, 0, 1) forwards;
     margin: 0 !important;
     padding-bottom: 0 !important;
@@ -67,20 +67,51 @@
     height: 4px;
     background: #cbd5e1;
     border-radius: 2px;
-    margin: 12px auto 4px;
+    margin: 10px auto 2px;
+  }
+  .modal-panel > div:first-child {
+    flex-shrink: 0;
   }
   /* Scrollable content — re-enable vertical pan so form content scrolls */
   .modal-panel > div:not(:first-child):not(:last-child) {
     flex: 1 1 auto;
     min-height: 0;
+    max-height: none !important;
     overflow-y: auto;
+    overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     touch-action: pan-y !important;
+    padding-left: 20px;
+    padding-right: 20px;
   }
-  /* Footer always visible — clears the nav bar + safe area */
+  /* Footer always visible, clear of the home indicator */
   .modal-panel > div:last-child {
     flex-shrink: 0;
-    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .modal-close-btn {
+    width: 36px !important;
+    height: 36px !important;
+    border-radius: 999px !important;
+    background: #f3f4f6;
+  }
+  /* Forms inside sheets: one field per row, readable labels, finger-sized fields */
+  .modal-panel .grid.grid-cols-2:not(.keep-cols) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .modal-panel label {
+    font-size: 13px !important;
+    color: #4b5563 !important;
+    text-transform: none !important;
+    letter-spacing: 0 !important;
+  }
+  .modal-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
+    min-height: 44px;
+    border-radius: 12px;
+  }
+  .modal-panel textarea {
+    min-height: 96px;
+    border-radius: 12px;
   }
 }
 
@@ -106,6 +137,11 @@ body:has(.modal-backdrop) {
 }
 .animate-page-in {
   animation: page-in 0.15s ease-out forwards;
+}
+/* Phones: once the page has faded in, the animation must let go of it. While it holds on
+   (fill "forwards"), pop-ups inside the page are drawn under the bottom menu. */
+@media (max-width: 767px) {
+  .animate-page-in { animation-fill-mode: none; }
 }
 
 @theme {
@@ -275,7 +311,7 @@ body:has(.modal-backdrop) {
 /* Main scroll area: leave room for the fixed bottom nav + iPhone safe area */
 @media (max-width: 767px) {
   .mobile-nav-pad {
-    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -303,6 +339,23 @@ body:has(.modal-backdrop) {
 .modal-close-btn:hover {
   background-color: #f3f4f6;
   color: #374151;
+}
+
+/* ── Phones ────────────────────────────────────────────────── */
+@media (max-width: 767px) {
+  body {
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Below 16px iOS zooms into a field when it is tapped */
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  /* Keep the page still behind a bottom sheet */
+  body:has(.m-sheet) #main-scroll {
+    overflow: hidden;
+  }
 }
 
 /* Mobile: tables inside overflow-x-auto containers get a minimum width */

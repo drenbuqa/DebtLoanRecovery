@@ -11,14 +11,14 @@ import { formatCurrency, formatEnum } from "@/lib/utils";
 import { payments as paymentsApi, cases as casesApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useRefreshing } from "@/lib/useRefreshing";
-import { RefreshCw, CreditCard, Search, X, FileSpreadsheet, Plus, Pencil, Trash2 } from "lucide-react";
+import { RefreshCw, CreditCard, Search, X, FileSpreadsheet, Plus, Pencil, Trash2, MoreVertical } from "lucide-react";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@/components/ui/Modal";
 import { Pagination } from "@/components/ui/Pagination";
 import { useToast } from "@/components/ui/Toast";
 import { downloadExcel } from "@/lib/exportExcel";
 import { DatePicker } from "@/components/ui/DatePicker";
-import { DatePresetPicker, DatePreset, presetToRange } from "@/components/ui/DatePresetPicker";
-import { MobileFilterSheet } from "@/components/ui/MobileFilterSheet";
+import { DatePresetPicker, DatePreset } from "@/components/ui/DatePresetPicker";
+import { MActionSheet, MCard, MChip, MChips, MEmpty, MError, MFab, MList, MPager, MScreen, MSearch, MSkeleton, MStat, MStats } from "@/components/mobile/ui";
 import { useIsMobile } from "@/lib/useIsMobile";
 import { ClientSearchFallback } from "@/components/ClientSearchFallback";
 
@@ -223,40 +223,24 @@ function VoidPaymentModal({ payment, onClose, onVoided }: { payment: any; onClos
 }
 
 
-function PaymentCard({ p, onClick, scopedToSelf, onEdit, onDelete }: { p: any; onClick: () => void; scopedToSelf: boolean; onEdit?: () => void; onDelete?: () => void }) {
-  const borrower = p.case?.loan?.borrower;
-  const name = borrower ? `${borrower.fullName}` : "—";
-  const date = fmtDate(new Date(p.paymentDate), "dayMonthLong");
+// ── Phone: one payment ───────────────────────────────────────
+function PaymentRow({ p, onClick, showOfficer, onMore }: { p: any; onClick: () => void; showOfficer: boolean; onMore?: () => void }) {
   return (
-    <div onClick={onClick} className="bg-white rounded-2xl border border-gray-200 p-4 active:bg-gray-50 cursor-pointer">
-      <div className="flex items-start justify-between gap-2 mb-3">
-        <div className="min-w-0">
-          <div className="text-[14px] font-semibold text-gray-900 truncate">{name}</div>
-          <div className="text-[11px] text-gray-400 font-mono mt-0.5">{p.case?.loan?.loanNumber ?? "—"}</div>
-        </div>
-        <div className="flex items-center gap-1 shrink-0">
-          <span className="text-[15px] font-bold text-gray-900 tabular">{formatCurrency(Number(p.amount))}</span>
-          {onEdit && (
-            <button onClick={(e) => { e.stopPropagation(); onEdit(); }}
-              className="p-1.5 text-gray-300 hover:text-brand-500 transition-colors rounded" title="Ndrysho">
-              <Pencil size={13} />
-            </button>
-          )}
-          {onDelete && (
-            <button onClick={(e) => { e.stopPropagation(); onDelete(); }}
-              className="p-1.5 text-gray-300 hover:text-red-500 transition-colors rounded" title="Fshi">
-              <Trash2 size={13} />
-            </button>
-          )}
+    <div role="button" onClick={onClick} className="flex items-center gap-3 px-4 py-3 active:bg-gray-50">
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[15px] font-semibold text-gray-900">{p.case?.loan?.borrower?.fullName ?? "—"}</div>
+        <div className="mt-0.5 truncate text-[12.5px] text-gray-500">
+          <span className="font-mono">{p.case?.loan?.loanNumber ?? "—"}</span>
+          {showOfficer && p.officer?.fullName ? ` · ${p.officer.fullName}` : ""}
         </div>
       </div>
-      <div className="h-px bg-gray-100 mb-3" />
-      <div className="flex items-center gap-3 text-[12px] text-gray-400">
-        <span>{date}</span>
-        {!scopedToSelf && p.officer?.fullName && (
-          <><span className="w-1 h-1 rounded-full bg-gray-200" /><span>{p.officer.fullName}</span></>
-        )}
-      </div>
+      <span className="shrink-0 text-[15.5px] font-bold tabular text-gray-900">{formatCurrency(Number(p.amount))}</span>
+      {onMore && (
+        <button type="button" onClick={(e) => { e.stopPropagation(); onMore(); }} aria-label="Veprime për pagesën"
+          className="-mr-2 flex h-10 w-8 shrink-0 items-center justify-center text-gray-400">
+          <MoreVertical size={17} />
+        </button>
+      )}
     </div>
   );
 }
@@ -273,6 +257,7 @@ export default function PaymentsPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [editTarget, setEditTarget] = useState<any>(null);
+  const [menuTarget, setMenuTarget] = useState<any>(null);
   const [deleteTarget, setDeleteTarget] = useState<any>(null);
 
   const canEdit = user?.role === "ADMIN" || user?.role === "MANAGER";
@@ -377,6 +362,70 @@ export default function PaymentsPage() {
       )}
       <Topbar title="Pagesa" subtitle={loading ? "Duke ngarkuar…" : subtitle} />
 
+      {isMobile ? (
+        <MScreen>
+          <MStats>
+            <MStat label={scopedToSelf ? "Arkëtimet e Mia Sot" : "Arkëtime Sot"} value={stats ? formatCurrency(stats.todayTotal ?? 0) : "—"} />
+            <MStat label="Këtë Muaj" tone="green" value={stats ? formatCurrency(stats.monthTotal ?? 0) : "—"} />
+          </MStats>
+          <MSearch value={searchQuery} onChange={setSearchQuery} placeholder="Emër, mbiemër ose nr. kredie…" />
+          <MChips>
+            <DatePresetPicker label="Periudha" value={datePreset} customRange={datePreset === "custom" ? { from: dateFrom, to: dateTo } : undefined}
+              onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); }} />
+            <MChip icon={FileSpreadsheet} onClick={exportToExcel} disabled={exporting || loading}>
+              {exporting ? "Duke eksportuar…" : "Excel"}
+            </MChip>
+          </MChips>
+
+          <div className="-mb-1 flex items-center justify-between px-1">
+            <span className="text-[13px] text-gray-500">{!loading && `${total.toLocaleString()} transaksion${total !== 1 ? "e" : ""}`}</span>
+            <button type="button" aria-label="Rifresko" onClick={() => triggerRefresh(() => { mutate(); })} className="-mr-2 flex h-9 w-9 items-center justify-center text-gray-400">
+              <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
+            </button>
+          </div>
+
+          {error && <MError message={error?.message ?? String(error)} onRetry={() => mutate()} />}
+
+          {loading ? (
+            <MSkeleton rows={7} />
+          ) : filtered.length === 0 && !paging ? (
+            <MCard className="pb-4">
+              <MEmpty icon={CreditCard} title="Nuk u gjetën pagesa"
+                text={dateFrom || dateTo ? "Provoni të ndryshoni intervalin e datave." : "Pagesat e regjistruara ndaj klientëve do të shfaqen këtu."} />
+              {search && <div className="px-4"><ClientSearchFallback query={search} what="pagesa" /></div>}
+            </MCard>
+          ) : (
+            <div className={`flex flex-col gap-3 ${paging ? "pointer-events-none opacity-50" : ""}`}>
+              {Object.entries(filtered.reduce((days: Record<string, any[]>, p: any) => {
+                const day = fmtDate(new Date(p.paymentDate), "long");
+                (days[day] ??= []).push(p);
+                return days;
+              }, {} as Record<string, any[]>)).map(([day, items]) => (
+                <div key={day} className="flex flex-col gap-2">
+                  <div className="px-1 pt-1 text-[13px] font-semibold text-gray-500">{day}</div>
+                  <MList>
+                    {(items as any[]).map((p) => (
+                      <PaymentRow key={p.id} p={p} showOfficer={!scopedToSelf}
+                        onClick={() => p.case?.id && router.push(`/cases/${p.case.id}`)}
+                        onMore={canEdit ? () => setMenuTarget(p) : undefined} />
+                    ))}
+                  </MList>
+                </div>
+              ))}
+              <MPager page={page} pages={pages} onPage={setPage} busy={paging} />
+            </div>
+          )}
+
+          <MFab icon={Plus} label="Regjistro Pagesë" onClick={() => setShowAddPayment(true)} />
+          <MActionSheet open={!!menuTarget} onClose={() => setMenuTarget(null)}
+            title={menuTarget ? formatCurrency(Number(menuTarget.amount)) : undefined}
+            subtitle={menuTarget?.case?.loan?.borrower?.fullName}
+            actions={menuTarget ? [
+              { label: "Ndrysho pagesën", icon: Pencil, onClick: () => setEditTarget(menuTarget) },
+              { label: "Fshi pagesën", icon: Trash2, onClick: () => setDeleteTarget(menuTarget), danger: true },
+            ] : []} />
+        </MScreen>
+      ) : (<>
       <div className="p-3 md:p-6 pb-0">
 
         {/* Stats */}
@@ -408,37 +457,6 @@ export default function PaymentsPage() {
       </div>
       <div className="sticky top-14 z-10 bg-[#F4F5F7] px-3 md:px-6 py-3">
         {/* Filter bar */}
-        {isMobile ? (
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-              <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Kërko emër, mbiemër ose nr. kredie…"
-                className="w-full pl-9 pr-3 py-2 text-[14px] border border-gray-200 rounded-xl bg-white focus:outline-none focus:border-brand-400" />
-            </div>
-            <button onClick={() => setShowAddPayment(true)}
-              className="flex items-center gap-1.5 px-3 py-2 bg-brand-600 text-white rounded-xl text-[12px] font-medium shrink-0 whitespace-nowrap">
-              <Plus size={13} /> Regjistro
-            </button>
-            <MobileFilterSheet groups={[
-              {
-                key: "datePreset",
-                label: "Periudha",
-                value: datePreset,
-                onChange: (v) => { const p = v as DatePreset; setDatePreset(p); const r = p ? presetToRange(p) : { from: "", to: "" }; setDateFrom(r.from); setDateTo(r.to); },
-                allLabel: "Të gjitha datat",
-                options: [
-                  { value: "today",      label: "Sot" },
-                  { value: "yesterday",  label: "Dje" },
-                  { value: "week",       label: "Kjo Javë" },
-                  { value: "last_week",  label: "Java e Kaluar" },
-                  { value: "month",      label: "Ky Muaj" },
-                  { value: "last_month", label: "Muaji i Kaluar" },
-                ],
-              },
-            ]} />
-          </div>
-        ) : (
           <div className="flex items-center gap-2 flex-wrap">
             <div className="relative flex-1 max-w-xs">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
@@ -448,49 +466,10 @@ export default function PaymentsPage() {
             </div>
             <DatePresetPicker label="Periudha" value={datePreset} customRange={datePreset === "custom" ? { from: dateFrom, to: dateTo } : undefined} onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); }} />
           </div>
-        )}
       </div>
       <div className="px-3 md:px-6 pb-3 md:pb-6 space-y-4 md:space-y-5">
 
-        {isMobile ? (
-          /* ── Mobile card list ── */
-          <div className="space-y-2.5">
-            {error && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-[13px] text-red-700">
-                {error?.message ?? String(error)} — <button onClick={() => mutate()} className="underline">Riprovo</button>
-              </div>
-            )}
-            {loading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="bg-white rounded-2xl border border-gray-200 p-4 animate-pulse space-y-3">
-                  <div className="flex justify-between"><div className="h-4 w-32 bg-gray-100 rounded" /><div className="h-5 w-20 bg-gray-100 rounded" /></div>
-                  <div className="h-px bg-gray-100" />
-                  <div className="h-3 w-40 bg-gray-100 rounded" />
-                </div>
-              ))
-            ) : filtered.length === 0 && !paging ? (
-              <div className="bg-white rounded-2xl border border-gray-200 flex flex-col items-center justify-center py-16 gap-4">
-                <CreditCard size={22} className="text-gray-400" />
-                <div className="text-[13px] font-semibold text-gray-700">Nuk u gjetën pagesa</div>
-                {search && <ClientSearchFallback query={search} what="pagesa" />}
-              </div>
-            ) : (
-              <div className={`transition-opacity duration-150 ${paging ? "opacity-50 pointer-events-none" : ""}`}>
-                {filtered.map((p) => (
-                  <PaymentCard key={p.id} p={p} scopedToSelf={scopedToSelf}
-                    onClick={() => p.case?.id && router.push(`/cases/${p.case.id}`)}
-                    onEdit={canEdit ? () => setEditTarget(p) : undefined}
-                    onDelete={canEdit ? () => setDeleteTarget(p) : undefined}
-                  />
-                ))}
-                {pages > 1 && (
-                  <Pagination page={page} pages={pages} paging={paging} scrollId="main-scroll" onPage={setPage} showCount={false} className="pt-1 pb-2" />
-                )}
-              </div>
-            )}
-          </div>
-        ) : (
-          /* ── Desktop table ── */
+          {/* ── Desktop table ── */}
           <Card padding="none">
             <div className="px-5 pt-4 pb-3 border-b border-gray-100 flex items-center justify-between">
               <div>
@@ -613,9 +592,9 @@ export default function PaymentsPage() {
               </div>
             )}
           </Card>
-        )}
 
       </div>
+      </>)}
     </div>
   );
 }

@@ -3,7 +3,9 @@
 import { fmtDate } from "@/lib/date";
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Bell, X, FolderOpen, AlertCircle, CheckSquare, Scale, ChevronRight, CalendarDays } from "lucide-react";
+import { Search, Bell, X, FolderOpen, AlertCircle, CheckSquare, Scale, ChevronRight, ChevronLeft, CalendarDays } from "lucide-react";
+import { useIsMobile } from "@/lib/useIsMobile";
+import { Sheet } from "@/components/mobile/Sheet";
 import { cases as casesApi, notifications as notificationsApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import HelpButton from "@/components/layout/Help";
@@ -13,6 +15,8 @@ interface TopbarProps {
   title: string;
   subtitle?: string;
   children?: React.ReactNode;
+  /** Phones only: shows a back arrow before the title. */
+  onBack?: () => void;
 }
 
 // ── Client search (shared by desktop + mobile) ───────────────
@@ -254,9 +258,11 @@ function NotificationsPanel() {
   const ref                           = useRef<HTMLDivElement>(null);
   const router                        = useRouter();
   const { user, scopedToSelf }        = useAuth();
+  const isMobile                      = useIsMobile();
 
   useEffect(() => {
     function handler(e: MouseEvent) {
+      if (isMobile) return; // the phone sheet closes itself
       if (ref.current && !ref.current.contains(e.target as Node)) {
         setOpen(o => {
           if (o) { notificationsApi.markAllRead().catch(() => {}); setUnreadCount(0); }
@@ -266,7 +272,7 @@ function NotificationsPanel() {
     }
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
-  }, []);
+  }, [isMobile]);
 
   // Poll unread count every 60 s so badge stays fresh; also read localStorage for unseen alerts
   useEffect(() => {
@@ -332,7 +338,8 @@ function NotificationsPanel() {
   return (
     <div ref={ref} className="relative">
       <button onClick={toggle}
-        className="relative w-9 h-9 flex items-center justify-center rounded-xl text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors">
+        aria-label="Njoftimet"
+        className="relative w-9 h-9 max-md:w-10 max-md:h-10 flex items-center justify-center rounded-xl text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors">
         <Bell size={18} />
         {unreadCount > 0 ? (
           <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] bg-red-500 rounded-full text-[9px] text-white font-bold flex items-center justify-center px-1 ring-2 ring-white">
@@ -343,16 +350,12 @@ function NotificationsPanel() {
         ) : null}
       </button>
 
-      {open && (
-        <div className="absolute top-full right-0 mt-1.5 w-80 bg-white border border-gray-200 rounded-xl shadow-xl z-50 overflow-hidden">
-          <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
-            <span className="text-[13px] font-semibold text-gray-900">Njoftimet</span>
-          </div>
-
+      {open && (() => {
+        const content = (<>
           {loading ? (
             <div className="px-4 py-6 text-[12px] text-gray-400 text-center">Duke ngarkuar…</div>
           ) : (
-            <div className="divide-y divide-gray-50 max-h-96 overflow-y-auto">
+            <div className="divide-y divide-gray-50 max-h-96 max-md:max-h-none overflow-y-auto">
 
               {/* Personal notifications — unread items get a blue dot + subtle bg */}
               {notifs.slice(0, 10).map(n => {
@@ -438,8 +441,21 @@ function NotificationsPanel() {
               )}
             </div>
           )}
-        </div>
-      )}
+        </>);
+        if (isMobile) return (
+          <Sheet open onClose={() => { notificationsApi.markAllRead().catch(() => {}); setUnreadCount(0); setOpen(false); }} title="Njoftimet">
+            {content}
+          </Sheet>
+        );
+        return (
+          <div className="absolute top-full right-0 mt-1.5 w-80 bg-white border border-gray-200 rounded-xl shadow-xl z-50 overflow-hidden">
+            <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
+              <span className="text-[13px] font-semibold text-gray-900">Njoftimet</span>
+            </div>
+            {content}
+          </div>
+        );
+      })()}
     </div>
   );
 }
@@ -455,8 +471,8 @@ function MobileSearchOverlay({ onClose }: { onClose: () => void }) {
   function go(id: string) { router.push(`/cases/${id}`); onClose(); }
 
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col" style={{ background: "rgba(0,0,0,0.45)", backdropFilter: "blur(4px)" }}>
-      <div className="bg-white flex flex-col" style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}>
+    <div className="fixed inset-0 z-[120] flex flex-col bg-white">
+      <div className="bg-white flex flex-col min-h-0 flex-1" style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}>
         <div className="flex items-center gap-3 px-4 h-14 shrink-0">
           <div className="flex-1 flex items-center gap-2.5 bg-gray-100 rounded-xl px-3 py-2.5">
             <Search size={15} className="text-gray-400 shrink-0" />
@@ -467,7 +483,7 @@ function MobileSearchOverlay({ onClose }: { onClose: () => void }) {
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && results.length) go(results[0].id); }}
               placeholder="Kërko emër, mbiemër ose nr. kredie…"
-              className="flex-1 text-[15px] text-gray-900 placeholder:text-gray-400 bg-transparent outline-none"
+              className="flex-1 min-w-0 text-[15px] text-gray-900 placeholder:text-gray-400 bg-transparent outline-none focus:!shadow-none"
             />
             {query && (
               <button onClick={() => setQuery("")} className="text-gray-400 active:text-gray-600 shrink-0">
@@ -480,7 +496,7 @@ function MobileSearchOverlay({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <div className="h-px bg-gray-100" />
-        <div className="max-h-[70vh] overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
           {query.trim() && !ready ? (
             <div className="px-4 py-6 text-[13px] text-gray-400 text-center">Shkruani të paktën {SEARCH_MIN_CHARS} shkronja…</div>
           ) : loading && results.length === 0 ? (
@@ -520,11 +536,11 @@ function MobileSearchOverlay({ onClose }: { onClose: () => void }) {
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-[14px] font-semibold text-gray-900 leading-snug break-words"><HighlightedName text={name} query={query} /></div>
-                      <div className="text-[12px] text-gray-400 mt-0.5 break-all">
+                      <div className="text-[12px] text-gray-400 mt-0.5 break-words">
                         <span className="font-mono"><HighlightedName text={m.loanNumber} query={query} /></span>
                         {m.bank && <span> · {m.bank}</span>}
                         {m.personalId && <span> · ID <HighlightedName text={m.personalId} query={query} /></span>}
-                        {m.officer && <span> · Zyrtari: {m.officer}</span>}
+                        {m.officer && <span className="block">Zyrtari: {m.officer}</span>}
                       </div>
                     </div>
                     <span className={`text-[10px] font-bold px-2 py-1 rounded-lg uppercase shrink-0 ${STATUS_BADGE[c.status] ?? "bg-gray-100 text-gray-500"}`}>
@@ -553,13 +569,12 @@ function MobileSearchOverlay({ onClose }: { onClose: () => void }) {
           )}
         </div>
       </div>
-      <div className="flex-1" onClick={onClose} />
     </div>
   );
 }
 
 // ── Topbar ───────────────────────────────────────────────────
-export default function Topbar({ title, subtitle, children }: TopbarProps) {
+export default function Topbar({ title, subtitle, children, onBack }: TopbarProps) {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
   return (
@@ -581,18 +596,27 @@ export default function Topbar({ title, subtitle, children }: TopbarProps) {
       </header>
 
       {/* ── Mobile topbar ── */}
-      <header className="md:hidden flex h-14 bg-white border-b border-gray-200 items-center px-4 gap-2 sticky top-0 z-30">
-        <div className="flex-1 min-w-0">
-          <h1 className="text-[15px] font-semibold text-gray-900 leading-none truncate">{title}</h1>
-          {subtitle && <p className="text-[11px] text-gray-400 mt-0.5 truncate">{subtitle}</p>}
+      <header className="md:hidden sticky top-0 z-30 shrink-0 border-b border-gray-200 bg-white/95 backdrop-blur"
+        style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}>
+        <div className="flex h-14 items-center gap-1 pl-4 pr-2">
+          {onBack && (
+            <button type="button" onClick={onBack} aria-label="Mbrapa"
+              className="-ml-3 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-gray-700 active:bg-gray-100">
+              <ChevronLeft size={22} />
+            </button>
+          )}
+          <div className="flex-1 min-w-0">
+            <h1 className="truncate text-[18px] font-bold leading-tight text-gray-900">{title}</h1>
+            {subtitle && <p className="truncate text-[12px] leading-tight text-gray-500">{subtitle}</p>}
+          </div>
+          {children && <div className="flex items-center gap-1.5 shrink-0">{children}</div>}
+          <button type="button" onClick={() => setMobileSearchOpen(true)} aria-label="Kërko klient"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-gray-500 active:bg-gray-100">
+            <Search size={19} />
+          </button>
+          <NotificationsPanel />
+          <HelpButton className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-gray-500 active:bg-gray-100" />
         </div>
-        {children && <div className="flex items-center gap-1.5 shrink-0">{children}</div>}
-        <button onClick={() => setMobileSearchOpen(true)}
-          className="w-9 h-9 flex items-center justify-center rounded-xl text-gray-500 hover:bg-gray-100 active:bg-gray-100 transition-colors shrink-0">
-          <Search size={18} />
-        </button>
-        <NotificationsPanel />
-        <HelpButton />
       </header>
     </>
   );

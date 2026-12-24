@@ -4,6 +4,8 @@ import { MONTHS_FULL, MONTHS_SHORT, fmtDate } from "@/lib/date";
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, CalendarDays, ChevronDown, X } from "lucide-react";
+import { useIsMobile } from "@/lib/useIsMobile";
+import { Sheet } from "@/components/mobile/Sheet";
 
 interface DatePickerProps {
   value: string; // "YYYY-MM-DD"
@@ -45,6 +47,7 @@ export function DatePicker({ value, onChange, placeholder = "Select date", class
   const ref = useRef<HTMLDivElement>(null);      // trigger wrapper
   const panelRef = useRef<HTMLDivElement>(null); // portal panel
   const today = new Date();
+  const isMobile = useIsMobile();
   const selected = parseDate(value);
 
   const [viewYear, setViewYear] = useState(selected?.getFullYear() ?? today.getFullYear());
@@ -62,7 +65,7 @@ export function DatePicker({ value, onChange, placeholder = "Select date", class
         setView("day");
       }
     }
-    if (open) {
+    if (open && !isMobile) {
       document.addEventListener("mousedown", handler);
       function onScroll() {
         if (ref.current) updatePanelStyle(ref.current.getBoundingClientRect());
@@ -74,7 +77,7 @@ export function DatePicker({ value, onChange, placeholder = "Select date", class
       };
     }
     return () => document.removeEventListener("mousedown", handler);
-  }, [open]);
+  }, [open, isMobile]);
 
   function updatePanelStyle(rect: DOMRect) {
     const panelH = 310;
@@ -167,7 +170,7 @@ export function DatePicker({ value, onChange, placeholder = "Select date", class
         type="button"
         disabled={disabled}
         onClick={openCalendar}
-        className={`w-full h-[34px] flex items-center justify-between gap-2 px-3 text-[13px] rounded-lg border transition-all text-left
+        className={`max-md:h-11 max-md:rounded-xl max-md:text-[15px] w-full h-[34px] flex items-center justify-between gap-2 px-3 text-[13px] rounded-lg border transition-all text-left
           ${open
             ? "border-brand-400 shadow-[0_0_0_3px_rgba(167,139,250,0.15)] bg-white"
             : "border-gray-200 bg-white hover:border-gray-300"
@@ -183,7 +186,7 @@ export function DatePicker({ value, onChange, placeholder = "Select date", class
               role="button"
               tabIndex={-1}
               onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); onChange(""); }}
-              className="w-4 h-4 flex items-center justify-center rounded text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+              className="max-md:hidden w-4 h-4 flex items-center justify-center rounded text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
             >
               <X size={11} />
             </span>
@@ -192,29 +195,30 @@ export function DatePicker({ value, onChange, placeholder = "Select date", class
         </span>
       </button>
 
-      {/* Dropdown — rendered in a portal so it escapes modal overflow clipping */}
-      {open && typeof document !== "undefined" && createPortal(
-        <div ref={panelRef} style={panelStyle} data-date-picker-panel="true" className="bg-white border border-gray-200 rounded-xl shadow-2xl p-3">
-
+      {/* Dropdown — rendered in a portal so it escapes modal overflow clipping.
+          On phones the same calendar opens in a bottom sheet. */}
+      {(() => {
+        if (!open || typeof document === "undefined") return null;
+        const calendar = (<>
           {/* ── DAY VIEW ── */}
           {view === "day" && (
             <>
               {/* Nav */}
               <div className="flex items-center justify-between mb-3">
                 <button type="button" onClick={prevMonth}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors">
+                  className="max-md:w-11 max-md:h-11 w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors">
                   <ChevronLeft size={14} />
                 </button>
                 <button
                   type="button"
                   onClick={() => setView("month")}
-                  className="flex items-center gap-1 text-[13px] font-semibold text-gray-800 hover:text-brand-700 transition-colors px-1 py-0.5 rounded-md hover:bg-gray-50"
+                  className="max-md:h-11 max-md:text-[16px] flex items-center gap-1 text-[13px] font-semibold text-gray-800 hover:text-brand-700 transition-colors px-1 py-0.5 rounded-md hover:bg-gray-50"
                 >
                   {MONTHS_FULL[viewMonth]} {viewYear}
                   <ChevronDown size={11} className="text-gray-400" />
                 </button>
                 <button type="button" onClick={nextMonth}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors">
+                  className="max-md:w-11 max-md:h-11 w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors">
                   <ChevronRight size={14} />
                 </button>
               </div>
@@ -222,7 +226,7 @@ export function DatePicker({ value, onChange, placeholder = "Select date", class
               {/* Day headers */}
               <div className="grid grid-cols-7 mb-1">
                 {DAYS.map(d => (
-                  <div key={d} className="text-center text-[10px] font-semibold text-gray-400 py-0.5">{d}</div>
+                  <div key={d} className="max-md:text-[12px] text-center text-[10px] font-semibold text-gray-400 py-0.5">{d}</div>
                 ))}
               </div>
 
@@ -235,7 +239,7 @@ export function DatePicker({ value, onChange, placeholder = "Select date", class
                   const dis = isBeforeMin(day);
                   return (
                     <button key={i} type="button" onClick={() => pickDay(day)} disabled={dis}
-                      className={`w-full aspect-square flex items-center justify-center text-[12px] rounded-lg transition-colors
+                      className={`max-md:aspect-auto max-md:h-11 max-md:text-[15px] w-full aspect-square flex items-center justify-center text-[12px] rounded-lg transition-colors
                         ${dis
                           ? "text-gray-300 cursor-not-allowed"
                           : sel
@@ -255,12 +259,12 @@ export function DatePicker({ value, onChange, placeholder = "Select date", class
                 <button type="button" onClick={() => {
                   onChange(toValue(today.getFullYear(), today.getMonth(), today.getDate()));
                   close();
-                }} className="text-[12px] text-brand-600 hover:text-brand-700 font-medium transition-colors">
+                }} className="max-md:h-11 max-md:px-3 max-md:text-[15px] text-[12px] text-brand-600 hover:text-brand-700 font-medium transition-colors">
                   Sot
                 </button>
                 {value && (
                   <button type="button" onClick={() => { onChange(""); close(); }}
-                    className="text-[12px] text-gray-400 hover:text-gray-600 transition-colors">
+                    className="max-md:h-11 max-md:px-3 max-md:text-[15px] text-[12px] text-gray-400 hover:text-gray-600 transition-colors">
                     Pastro
                   </button>
                 )}
@@ -273,19 +277,19 @@ export function DatePicker({ value, onChange, placeholder = "Select date", class
             <>
               <div className="flex items-center justify-between mb-3">
                 <button type="button" onClick={prevYear}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors">
+                  className="max-md:w-11 max-md:h-11 w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors">
                   <ChevronLeft size={14} />
                 </button>
                 <button
                   type="button"
                   onClick={() => setView("year")}
-                  className="flex items-center gap-1 text-[13px] font-semibold text-gray-800 hover:text-brand-700 transition-colors px-1 py-0.5 rounded-md hover:bg-gray-50"
+                  className="max-md:h-11 max-md:text-[16px] flex items-center gap-1 text-[13px] font-semibold text-gray-800 hover:text-brand-700 transition-colors px-1 py-0.5 rounded-md hover:bg-gray-50"
                 >
                   {viewYear}
                   <ChevronDown size={11} className="text-gray-400" />
                 </button>
                 <button type="button" onClick={nextYear}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors">
+                  className="max-md:w-11 max-md:h-11 w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors">
                   <ChevronRight size={14} />
                 </button>
               </div>
@@ -296,7 +300,7 @@ export function DatePicker({ value, onChange, placeholder = "Select date", class
                   const isThisMonth = i === today.getMonth() && viewYear === today.getFullYear();
                   return (
                     <button key={m} type="button" onClick={() => pickMonth(i)}
-                      className={`py-2 rounded-lg text-[12px] font-medium transition-colors
+                      className={`max-md:py-3.5 max-md:text-[15px] py-2 rounded-lg text-[12px] font-medium transition-colors
                         ${isCurrent
                           ? "bg-brand-600 text-white"
                           : isThisMonth
@@ -316,14 +320,14 @@ export function DatePicker({ value, onChange, placeholder = "Select date", class
             <>
               <div className="flex items-center justify-between mb-3">
                 <button type="button" onClick={prevDecade}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors">
+                  className="max-md:w-11 max-md:h-11 w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors">
                   <ChevronLeft size={14} />
                 </button>
                 <span className="text-[13px] font-semibold text-gray-800">
                   {ds} – {ds + 9}
                 </span>
                 <button type="button" onClick={nextDecade}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors">
+                  className="max-md:w-11 max-md:h-11 w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors">
                   <ChevronRight size={14} />
                 </button>
               </div>
@@ -335,7 +339,7 @@ export function DatePicker({ value, onChange, placeholder = "Select date", class
                   const outOfDecade = y < ds || y > ds + 9;
                   return (
                     <button key={y} type="button" onClick={() => pickYear(y)}
-                      className={`py-2 rounded-lg text-[12px] font-medium transition-colors
+                      className={`max-md:py-3.5 max-md:text-[15px] py-2 rounded-lg text-[12px] font-medium transition-colors
                         ${isSelectedYear
                           ? "bg-brand-600 text-white"
                           : isThisYear
@@ -351,10 +355,19 @@ export function DatePicker({ value, onChange, placeholder = "Select date", class
               </div>
             </>
           )}
-
-        </div>,
-        document.body
-      )}
+        </>);
+        if (isMobile) return (
+          <Sheet open onClose={close} title="Zgjidhni datën">
+            <div ref={panelRef} className="px-4 py-3">{calendar}</div>
+          </Sheet>
+        );
+        return createPortal(
+          <div ref={panelRef} style={panelStyle} data-date-picker-panel="true" className="bg-white border border-gray-200 rounded-xl shadow-2xl p-3">
+            {calendar}
+          </div>,
+          document.body
+        );
+      })()}
     </div>
   );
 }

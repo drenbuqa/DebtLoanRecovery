@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Topbar from "@/components/layout/Topbar";
 import { users as usersApi, offices as officesApi } from "@/lib/api";
-import { RefreshCw, Plus, UserCheck, UserX, Edit2, Key, X, Search, Users } from "lucide-react";
+import { RefreshCw, Plus, UserCheck, UserX, Edit2, Key, X, Search, Users, MoreVertical } from "lucide-react";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@/components/ui/Modal";
 import { useFormErrors, validate } from "@/lib/form";
 import { AccessGuard } from "@/components/AccessGuard";
@@ -13,7 +13,7 @@ import { useRefreshing } from "@/lib/useRefreshing";
 import { useToast } from "@/components/ui/Toast";
 import { Select } from "@/components/ui/Select";
 import { useIsMobile } from "@/lib/useIsMobile";
-import { MobileFilterSheet } from "@/components/ui/MobileFilterSheet";
+import { MActionSheet, MAvatar, MBadge, MCard, MChips, MEmpty, MError, MFab, MFilter, MList, MScreen, MSearch, MSkeleton, MTabs } from "@/components/mobile/ui";
 
 const ROLE_STYLES: Record<string, string> = {
   ADMIN:   "bg-gray-800 text-white",
@@ -253,6 +253,7 @@ function UsersAdminPageInner() {
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const isMobile = useIsMobile();
+  const [menuUser, setMenuUser] = useState<any>(null);
 
   const activeCount   = data.filter((u) => u.isActive).length;
   const inactiveCount = data.filter((u) => !u.isActive).length;
@@ -278,41 +279,62 @@ function UsersAdminPageInner() {
 
       <Topbar title="Përdoruesit & Aksesi" subtitle="Menaxhoni llogaritë, rolet dhe caktimet e zyrave" />
 
+      {isMobile ? (
+        <MScreen>
+          <MSearch value={searchQuery} onChange={setSearchQuery} placeholder="Kërko përdoruesin…" />
+          <MTabs value={filter} onChange={setFilter} options={[
+            { value: "active", label: "Aktiv", count: activeCount },
+            { value: "all", label: "Të gjithë", count: data.length },
+            { value: "inactive", label: "Joaktiv", count: inactiveCount },
+          ]} />
+          <MChips>
+            <MFilter label="Roli" value={roleFilter} onChange={setRoleFilter} allLabel="Të gjithë rolet"
+              options={Object.entries(ROLE_LABEL).map(([value, label]) => ({ value, label: label as string }))} />
+          </MChips>
+
+          {error && <MError message={error} onRetry={load} />}
+          {loading ? <MSkeleton rows={7} /> : filtered.length === 0 ? (
+            <MCard><MEmpty icon={Users} title="Nuk u gjetën përdorues" text="Provoni të ndryshoni kërkimin ose krijoni një përdorues të ri." /></MCard>
+          ) : (
+            <MList>
+              {filtered.map((u) => (
+                <div key={u.id} className={`flex items-center gap-3 px-4 py-3 ${u.isActive ? "" : "opacity-60"}`}>
+                  <MAvatar name={u.fullName} tone="brand" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[15px] font-semibold text-gray-900">{u.fullName}</div>
+                    <div className="truncate text-[12.5px] text-gray-500">@{u.username}{u.office ? ` · ${u.office.name}` : ""}</div>
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      <span className={`rounded-full px-2 py-0.5 text-[11.5px] font-semibold leading-tight ${ROLE_STYLES[u.role] ?? "bg-gray-100 text-gray-500"}`}>{ROLE_LABEL[u.role] ?? u.role}</span>
+                      {u.isActive
+                        ? <MBadge tone={u.totpEnabled ? "green" : "amber"}>{u.totpEnabled ? "MFA ✓" : "MFA ✗"}</MBadge>
+                        : <MBadge>Joaktiv</MBadge>}
+                    </div>
+                  </div>
+                  {(can("user:reset-password") || can("user:edit") || can("user:deactivate")) && (
+                    <button type="button" onClick={() => setMenuUser(u)} aria-label={`Veprime për ${u.fullName}`}
+                      className="-mr-2 flex h-11 w-10 shrink-0 items-center justify-center text-gray-400">
+                      <MoreVertical size={18} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </MList>
+          )}
+          {can("user:create") && <MFab icon={Plus} label="Përdorues i Ri" onClick={() => setModal("create")} />}
+          <MActionSheet open={!!menuUser} onClose={() => setMenuUser(null)} title={menuUser?.fullName} subtitle={menuUser ? `@${menuUser.username}` : undefined}
+            actions={menuUser ? [
+              ...(can("user:edit") ? [{ label: "Ndrysho përdoruesin", icon: Edit2, onClick: () => openEdit(menuUser) }] : []),
+              ...(can("user:reset-password") ? [{ label: "Rivendos fjalëkalimin", icon: Key, onClick: () => openReset(menuUser) }] : []),
+              ...(can("user:deactivate") ? [menuUser.isActive
+                ? { label: "Çaktivizo", icon: UserX, danger: true, onClick: () => deactivate(menuUser) }
+                : { label: "Riaktivizo", icon: UserCheck, onClick: () => reactivate(menuUser) }] : []),
+            ] : []} />
+        </MScreen>
+      ) : (
       <div className="p-4 md:p-6 space-y-4">
 
         {/* Filter bar */}
         <div className="space-y-3">
-          {isMobile ? (
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Kërko përdoruesin…"
-                  className="w-full pl-9 pr-3 py-2 text-[14px] border border-gray-200 rounded-xl bg-white focus:outline-none focus:border-brand-400" />
-              </div>
-              {can("user:create") && (
-                <button onClick={() => setModal("create")}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-brand-600 text-white rounded-xl text-[12px] font-medium shrink-0 whitespace-nowrap">
-                  <Plus size={13} /> Shto
-                </button>
-              )}
-              <MobileFilterSheet groups={[
-                {
-                  key: "role",
-                  label: "Roli",
-                  value: roleFilter,
-                  onChange: setRoleFilter,
-                  allLabel: "Të gjithë rolet",
-                  options: [
-                    { value: "ADMIN",   label: "Administrator" },
-                    { value: "MANAGER", label: "Menaxher" },
-                    { value: "OFFICER", label: "Oficer" },
-                    { value: "VIEWER",  label: "Vëzhgues" },
-                  ],
-                },
-              ]} />
-            </div>
-          ) : (
             <div className="flex items-center gap-2 flex-wrap">
               <div className="relative flex-1 max-w-xs">
                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
@@ -340,7 +362,6 @@ function UsersAdminPageInner() {
                 </button>
               )}
             </div>
-          )}
           <div className="flex border-b border-gray-200">
             {([["active", "Aktiv", activeCount], ["all", "Të gjithë", data.length], ["inactive", "Joaktiv", inactiveCount]] as const).map(([val, label, count]) => (
               <button key={val} onClick={() => setFilter(val)}
@@ -445,6 +466,7 @@ function UsersAdminPageInner() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

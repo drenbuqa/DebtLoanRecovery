@@ -10,6 +10,8 @@ import { formatCurrency } from "@/lib/utils";
 import { performance as perfApi, offices as officesApi } from "@/lib/api";
 import { RefreshCw, Maximize2, X } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+import { useIsMobile } from "@/lib/useIsMobile";
+import { MAvatar, MCard, MSectionTitle } from "@/components/mobile/ui";
 import { AccessGuard } from "@/components/AccessGuard";
 import { Select } from "@/components/ui/Select";
 import { DatePresetPicker, DatePreset, presetToRange, PERFORMANCE_PRESETS } from "@/components/ui/DatePresetPicker";
@@ -43,10 +45,10 @@ function FullscreenModal({ title, onClose, children }: {
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-md:z-[130] max-md:items-end max-md:p-0"
       style={{ backgroundColor: "rgba(0,0,0,0.55)", backdropFilter: "blur(4px)" }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="bg-white rounded-2xl w-full max-h-[90vh] flex flex-col overflow-hidden"
+      <div className="bg-white rounded-2xl w-full max-h-[90vh] flex flex-col overflow-hidden max-md:rounded-b-none max-md:max-h-[88dvh] max-md:pb-[env(safe-area-inset-bottom)]"
         style={{ maxWidth: 860, boxShadow: "0 24px 64px rgba(0,0,0,0.25)" }}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 shrink-0">
           <div>
@@ -54,7 +56,7 @@ function FullscreenModal({ title, onClose, children }: {
             <p className="text-[11px] text-gray-400 mt-0.5">Të gjithë oficerët</p>
           </div>
           <button onClick={onClose}
-            className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors">
+            className="p-1.5 max-md:p-2.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors">
             <X size={15} />
           </button>
         </div>
@@ -70,10 +72,10 @@ function FullscreenModal({ title, onClose, children }: {
 
 function RoleToggle({ role, onChange }: { role: "primary" | "secondary"; onChange: (r: "primary" | "secondary") => void }) {
   return (
-    <div className="flex items-center gap-0.5 bg-gray-100 rounded-lg p-0.5 shrink-0">
+    <div className="flex items-center gap-0.5 bg-gray-100 rounded-lg p-0.5 shrink-0 max-md:w-full">
       {(["primary", "secondary"] as const).map((r) => (
         <button key={r} onClick={() => onChange(r)}
-          className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${
+          className={`px-2.5 py-1 max-md:flex-1 max-md:py-2 max-md:text-[13px] rounded-md text-[11px] font-medium transition-all ${
             role === r ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"
           }`}>
           {r === "primary" ? "Primar" : "Sekondar"}
@@ -92,16 +94,16 @@ function ChartCard({
   return (
     <div className={`chart-rise bg-white rounded-2xl border border-gray-200/80 overflow-hidden ${className}`}
       style={{ boxShadow: "0 1px 2px rgba(16,24,40,0.04), 0 10px 28px -14px rgba(16,24,40,0.10)" }}>
-      <div className="px-5 pt-4 pb-3 flex items-center justify-between gap-3">
+      <div className="px-5 pt-4 pb-3 flex items-center justify-between gap-3 max-md:flex-wrap max-md:px-4">
         <div className="min-w-0 flex-1">
           <h3 className="text-[14px] font-semibold text-gray-900">{title}</h3>
           {subtitle && <p className="text-[11.5px] text-gray-400 mt-0.5">{subtitle}</p>}
         </div>
-        {actions && <div className="shrink-0">{actions}</div>}
+        {actions && <div className="shrink-0 max-md:order-last max-md:w-full">{actions}</div>}
         <div className="flex items-center gap-2 shrink-0">
           {onExpand && (
             <button onClick={onExpand} title="Shiko të gjithë oficerët"
-              className="p-1 rounded-md text-gray-300 hover:text-gray-600 hover:bg-gray-100 transition-colors">
+              className="p-1 max-md:p-2.5 rounded-md text-gray-300 hover:text-gray-600 hover:bg-gray-100 transition-colors">
               <Maximize2 size={13} />
             </button>
           )}
@@ -550,15 +552,15 @@ function OfficePerformanceChart({ rows, loading, dateFrom, dateTo }: {
         <div className="py-10 text-center text-[12.5px] text-gray-400">Nuk ka të dhëna</div>
       ) : (
         <div>
-          <div className="grid px-5 pb-2 pt-3 border-b border-gray-100 text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide gap-x-4"
+          <div className="grid px-5 pb-2 pt-3 border-b border-gray-100 text-[10.5px] font-semibold text-gray-400 uppercase tracking-wide gap-x-4 max-md:px-4 max-md:gap-x-3 max-md:![grid-template-columns:5.5rem_1fr_3.5rem_3.5rem]"
             style={{ gridTemplateColumns: "7rem 1fr auto auto" }}>
-            <span>Zyra</span><span>Arkëtime</span><span className="text-right">Shuma</span><span className="text-right">Premtime %</span>
+            <span>Zyra</span><span>Arkëtime</span><span className="text-right">Shuma</span><span className="text-right"><span className="max-md:hidden">Premtime </span>%</span>
           </div>
           {rows.map((r) => {
             const rate = r.due > 0 ? Math.round((r.kept / r.due) * 100) : null;
             const rateColor = rate === null ? "#9ca3af" : rate >= 70 ? "#059669" : rate >= 40 ? "#d97706" : "#dc2626";
             return (
-              <div key={r.name} className="grid items-center px-5 py-3 hover:bg-gray-50 transition-colors gap-x-4 cursor-default"
+              <div key={r.name} className="grid items-center px-5 py-3 hover:bg-gray-50 transition-colors gap-x-4 cursor-default max-md:px-4 max-md:gap-x-3 max-md:![grid-template-columns:5.5rem_1fr_3.5rem_3.5rem]"
                 style={{ gridTemplateColumns: "7rem 1fr auto auto" }}
                 onMouseEnter={(e) => { const rect = e.currentTarget.getBoundingClientRect(); setTooltip({ x: rect.left + rect.width / 2, y: rect.top, name: r.name, collected: r.collected, officers: r.officers, rate }); }}
                 onMouseLeave={() => setTooltip(null)}>
@@ -590,10 +592,49 @@ function OfficePerformanceChart({ rows, loading, dateFrom, dateTo }: {
 // ── Full officer table ─────────────────────────────────────────────────────────
 
 function OfficerTable({ officers }: { officers: any[] }) {
+  const isMobile = useIsMobile();
   const [role, setRole] = useState<"primary" | "secondary">("primary");
   const rows = [...officers]
     .map((o) => ({ ...o, stats: o[role] }))
     .sort((a, b) => b.stats.collectedAmount - a.stats.collectedAmount);
+
+  if (isMobile) return (
+    <>
+      <MSectionTitle title="Të gjithë Oficerët" hint="Statistika të detajuara për çdo oficer" />
+      <RoleToggle role={role} onChange={setRole} />
+      {rows.length === 0 && <MCard><p className="py-8 text-center text-[14px] text-gray-500">Nuk ka të dhëna për periudhën e zgjedhur</p></MCard>}
+      {rows.map((o) => {
+        const s = o.stats;
+        const pct = s.collectionRate !== null ? `${s.collectionRate}%` : s.activeCases > 0 && s.collectedAmount === 0 ? "0%" : "—";
+        return (
+          <MCard key={o.id} className="px-4 py-3.5">
+            <div className="flex items-center gap-3">
+              <MAvatar name={o.fullName} tone="brand" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[15px] font-semibold text-gray-900">{o.fullName}</div>
+                <div className="text-[12.5px] text-gray-500">{o.office?.name ?? "—"}</div>
+              </div>
+              <div className="text-right">
+                <div className="text-[16px] font-bold tabular text-gray-900">{formatCurrency(s.collectedAmount)}</div>
+                <div className="text-[12px] text-gray-500">I Mbledhur · {pct}</div>
+              </div>
+            </div>
+            <div className="mt-3 grid grid-cols-3 gap-x-2 gap-y-2.5 border-t border-gray-100 pt-3">
+              {[
+                ["Klient Aktive", s.activeCases], ["Telefonata", s.calls], ["Vizita", s.visits],
+                ["Premtime", s.promises], ["Shuma e Premtimit", formatCurrency(s.promiseAmount)], ["Portofoli", formatCurrency(s.portfolio ?? 0)],
+              ].map(([label, value]) => (
+                <div key={label as string} className="min-w-0">
+                  <div className="truncate text-[11.5px] text-gray-500">{label}</div>
+                  <div className="truncate text-[13.5px] font-semibold tabular text-gray-800">{value}</div>
+                </div>
+              ))}
+            </div>
+          </MCard>
+        );
+      })}
+    </>
+  );
 
   return (
     <div className="chart-rise bg-white rounded-2xl border border-gray-200/80 overflow-hidden"

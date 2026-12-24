@@ -11,6 +11,9 @@ function useMounted() {
 }
 import { ChevronDown, Check, Calendar, ChevronLeft } from "lucide-react";
 import { DatePicker } from "./DatePicker";
+import { useIsMobile } from "@/lib/useIsMobile";
+import { Sheet } from "@/components/mobile/Sheet";
+import { MOptions } from "@/components/mobile/ui";
 
 export type DatePreset = "" | "today" | "yesterday" | "week" | "last_week" | "month" | "last_month" | "3months" | "6months" | "12months" | "24months" | "year" | "last_year" | "custom";
 
@@ -129,6 +132,7 @@ interface Props {
 
 export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, label, className = "", customRange }: Props) {
   const mounted = useMounted();
+  const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"list" | "custom">("list");
   const [customFrom, setCustomFrom] = useState("");
@@ -190,7 +194,7 @@ export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, l
         setMode("list");
       }
     }
-    if (open) {
+    if (open && !isMobile) {
       document.addEventListener("mousedown", handler);
       document.body.style.overflow = "hidden";
     }
@@ -198,7 +202,7 @@ export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, l
       document.removeEventListener("mousedown", handler);
       document.body.style.overflow = "";
     };
-  }, [open]);
+  }, [open, isMobile]);
 
   const dropdown = open ? (
     <div ref={dropdownRef} style={dropdownStyle}
@@ -266,22 +270,54 @@ export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, l
       <button
         type="button"
         onClick={handleOpen}
-        style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 400 }}
-        className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-all bg-white text-left cursor-pointer
+        style={{ fontFamily: "inherit", fontSize: isMobile ? 13.5 : 13, fontWeight: isMobile ? 500 : 400 }}
+        className={`max-md:h-9 max-md:gap-1.5 max-md:rounded-full max-md:px-3.5 max-md:whitespace-nowrap flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-all bg-white text-left cursor-pointer
           ${open
             ? "border-brand-400 shadow-[0_0_0_3px_rgba(167,139,250,0.15)]"
             : "border-gray-200 hover:border-gray-300"
-          }`}
+          }${value ? " max-md:border-brand-200 max-md:bg-brand-50" : ""}`}
       >
         <Calendar size={13} className="text-gray-400 shrink-0" />
         <span className="flex items-center gap-1">
-          {label && <span style={{ color: "#9ca3af" }}>{label} ·</span>}
-          <span style={{ color: "#6b7280" }}>{buttonLabel}</span>
+          {label && !isMobile && <span style={{ color: "#9ca3af" }}>{label} ·</span>}
+          <span style={{ color: isMobile ? (value ? "#6d28d9" : "#374151") : "#6b7280" }}>{isMobile && !value && label ? label : buttonLabel}</span>
         </span>
         <ChevronDown size={13} className={`text-gray-400 shrink-0 transition-transform duration-150 ${open ? "rotate-180" : ""}`} />
       </button>
 
-      {mounted && createPortal(dropdown, document.body)}
+      {!isMobile && mounted && createPortal(dropdown, document.body)}
+
+      {isMobile && (
+        <Sheet open={open} onClose={() => { setOpen(false); setMode("list"); }} title={mode === "custom" ? "Zgjedh datën" : label ?? "Periudha"}>
+          {mode === "list" ? (
+            <MOptions value={value}
+              options={[...presets.map((p) => ({ value: p.key as string, label: p.label })), { value: "custom", label: "Zgjedh datën" }]}
+              onPick={(key) => {
+                if (key === "custom") { enterCustomMode(); return; }
+                onChange(key as DatePreset, presetToRange(key as DatePreset));
+                setOpen(false);
+              }} />
+          ) : (
+            <div className="space-y-3 px-5 py-4">
+              <button type="button" onClick={() => setMode("list")} className="flex h-9 items-center gap-1 text-[14px] text-gray-500">
+                <ChevronLeft size={15} /> Mbrapa
+              </button>
+              <div>
+                <label className="mb-1.5 block text-[13px] font-medium text-gray-600">Nga</label>
+                <DatePicker value={customFrom} onChange={setCustomFrom} placeholder="Zgjidh datën" />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-[13px] font-medium text-gray-600">Deri</label>
+                <DatePicker value={customTo} onChange={setCustomTo} placeholder="Zgjidh datën" minDate={customFrom || undefined} />
+              </div>
+              <button type="button" onClick={applyCustom} disabled={!customFrom || !customTo || customFrom > customTo}
+                className="h-12 w-full rounded-xl bg-brand-600 text-[15px] font-semibold text-white disabled:opacity-40">
+                Apliko
+              </button>
+            </div>
+          )}
+        </Sheet>
+      )}
     </div>
   );
 }

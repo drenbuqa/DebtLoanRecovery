@@ -17,10 +17,11 @@ import {
 
 // ── Nav config ─────────────────────────────────────────────────
 
-type NavItem = { href: string; label: string; icon: any; permission: Permission };
+export type NavItem = { href: string; label: string; icon: any; permission: Permission };
 type NavGroup = { label: string; items: NavItem[] };
 
-const nav: NavGroup[] = [
+/** Also the source of the phone menu ("Më shumë"), so no page can be missing there. */
+export const nav: NavGroup[] = [
   {
     label: "Pasqyrë",
     items: [

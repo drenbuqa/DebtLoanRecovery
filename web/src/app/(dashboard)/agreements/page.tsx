@@ -3,6 +3,7 @@
 import { fmtDate } from "@/lib/date";
 import React, { useEffect, useState, useMemo } from "react";
 import useSWR from "swr";
+import { useRouter } from "next/navigation";
 import Topbar from "@/components/layout/Topbar";
 import { Card } from "@/components/ui/Card";
 import { Table, Thead, Tbody, Th, Td, Tr } from "@/components/ui/Table";
@@ -13,9 +14,9 @@ import { useRefreshing } from "@/lib/useRefreshing";
 import { RefreshCw, FileText, Search, Plus, X } from "lucide-react";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@/components/ui/Modal";
 import { Pagination } from "@/components/ui/Pagination";
-import { MobileFilterSheet } from "@/components/ui/MobileFilterSheet";
+import { MBadge, MCard, MChips, MEmpty, MError, MFab, MPager, MScreen, MSearch, MSkeleton, MTabs, type Tone } from "@/components/mobile/ui";
 import { useIsMobile } from "@/lib/useIsMobile";
-import { DatePresetPicker, DatePreset, presetToRange, TREND_PRESETS } from "@/components/ui/DatePresetPicker";
+import { DatePresetPicker, DatePreset, TREND_PRESETS } from "@/components/ui/DatePresetPicker";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { useFormErrors } from "@/lib/form";
 import { useToast } from "@/components/ui/Toast";
@@ -187,7 +188,47 @@ function nextDueInstallment(installments: any[]) {
   return pending.sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime())[0];
 }
 
+// ── Phone: one agreement ─────────────────────────────────────
+const STATUS_TONE: Record<string, Tone> = { ACTIVE: "green", COMPLETED: "gray", BROKEN: "red", CANCELLED: "red" };
+
+function AgreementCard({ a, onClick }: { a: any; onClick: () => void }) {
+  const paid = a.installments?.filter((i: any) => i.status === "PAID").length ?? 0;
+  const total = a.installments?.length ?? a.installmentCount;
+  const late = a.installments?.filter((i: any) => i.status === "OVERDUE").length ?? 0;
+  const next = nextDueInstallment(a.installments);
+  return (
+    <MCard onClick={onClick} className="px-4 py-3.5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="line-clamp-2 break-words text-[15.5px] font-semibold leading-snug text-gray-900">{a.case?.loan?.borrower?.fullName ?? "—"}</div>
+          <div className="mt-0.5 break-all font-mono text-[12px] text-gray-500">{a.case?.loan?.loanNumber ?? "—"} · {a.agreementReference}</div>
+        </div>
+        <MBadge tone={STATUS_TONE[a.status] ?? "gray"}>{STATUS_LABELS[a.status] ?? formatEnum(a.status)}</MBadge>
+      </div>
+
+      <div className="mt-3 flex items-baseline justify-between gap-3">
+        <span className="text-[18px] font-bold tabular text-gray-900">{formatCurrency(Number(a.totalAmount))}</span>
+        <span className="text-[12.5px] text-gray-500">{paid} nga {total} këste</span>
+      </div>
+      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-gray-100">
+        <div className="h-full rounded-full bg-emerald-500" style={{ width: `${total ? (paid / total) * 100 : 0}%` }} />
+      </div>
+
+      <div className="mt-2.5 flex items-center justify-between gap-3 text-[13px]">
+        {late > 0
+          ? <MBadge tone="red">{late} këst{late !== 1 ? "e" : ""} me vonesë</MBadge>
+          : <span className="text-gray-500">Kësti i ardhshëm</span>}
+        <span className={late > 0 ? "font-semibold text-red-600" : "font-semibold text-gray-800"}>
+          {next ? `${fmtDate(new Date(next.dueDate), "long")}${next.amount ? ` · ${formatCurrency(Number(next.amount))}` : ""}` : "—"}
+        </span>
+      </div>
+      {a.notes && <p className="mt-2 line-clamp-2 border-t border-gray-100 pt-2 text-[13px] leading-snug text-gray-500">{a.notes}</p>}
+    </MCard>
+  );
+}
+
 export default function AgreementsPage() {
+  const router = useRouter();
   const isMobile = useIsMobile();
   const { user, scopedToSelf, scopedToOffice, can } = useAuth();
   const { toast } = useToast();
@@ -241,46 +282,38 @@ export default function AgreementsPage() {
       {showNew && <NewAgreementModal onClose={() => setShowNew(false)} onCreated={() => { setShowNew(false); mutate(); toast("Marrëveshja u krijua"); }} />}
       <Topbar title="Marrëveshjet" subtitle={scopedToSelf ? "Marrëveshjet tuaja aktive të ripagimit" : "Marrëveshjet e ripagimit dhe oraret e kësteve"} />
 
+      {isMobile ? (
+        <MScreen>
+          <MSearch value={searchQuery} onChange={setSearchQuery} placeholder="Emër, mbiemër ose nr. kredie…" />
+          <MTabs value={statusFilter} onChange={setStatusFilter} options={filterOptions.map((o) => ({ value: o.key, label: o.label }))} />
+          <MChips>
+            <DatePresetPicker label="Periudha" value={datePreset} customRange={datePreset === "custom" ? { from: dateFrom, to: dateTo } : undefined} presets={TREND_PRESETS}
+              onChange={(p, r) => { setDatePreset(p); setDateFrom(r.from); setDateTo(r.to); }} />
+          </MChips>
+          <div className="-mb-1 flex items-center justify-between px-1">
+            <span className="text-[13px] text-gray-500">{meta && `${meta.total} marrëveshje`}</span>
+            <button type="button" aria-label="Rifresko" onClick={() => triggerRefresh(() => { mutate(); })} className="-mr-2 flex h-9 w-9 items-center justify-center text-gray-400">
+              <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
+            </button>
+          </div>
+
+          {error && <MError message={error?.message ?? String(error)} onRetry={() => mutate()} />}
+          {loading ? <MSkeleton rows={5} /> : filtered.length === 0 ? (
+            <MCard className="pb-4">
+              <MEmpty icon={FileText} title="Nuk u gjetën marrëveshje" text="Marrëveshjet e ripagimit të krijuara për klientët do të shfaqen këtu." />
+              {search && <div className="px-4"><ClientSearchFallback query={search} what="marrëveshje" /></div>}
+            </MCard>
+          ) : (
+            <>
+              {filtered.map((a: any) => <AgreementCard key={a.id} a={a} onClick={() => router.push(`/cases/${a.case?.id}?tab=Marrëveshjet`)} />)}
+              {meta && <MPager page={meta.page} pages={meta.pages} onPage={setPage} />}
+            </>
+          )}
+          {can("agreement:create") && <MFab icon={Plus} label="Marrëveshje e Re" onClick={() => setShowNew(true)} />}
+        </MScreen>
+      ) : (<>
       <div className="sticky top-14 z-10 bg-[#F4F5F7] px-4 md:px-6 pt-4 pb-3">
         {/* Filter bar */}
-        {isMobile ? (
-          <div className="space-y-2">
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Kërko emër, mbiemër ose nr. kredie…"
-                  className="w-full pl-9 pr-3 py-2 text-[14px] border border-gray-200 rounded-xl bg-white focus:outline-none focus:border-brand-400" />
-              </div>
-              {can("agreement:create") && (
-                <button onClick={() => setShowNew(true)}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-brand-600 text-white rounded-xl text-[12px] font-medium shrink-0 whitespace-nowrap">
-                  <Plus size={13} /> Regjistro
-                </button>
-              )}
-            </div>
-            <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-0.5">
-              <MobileFilterSheet groups={[
-                {
-                  key: "statusFilter",
-                  label: "Statusi",
-                  value: statusFilter,
-                  onChange: (v) => { setStatusFilter(v); },
-                  allLabel: "Të gjitha",
-                  options: filterOptions.filter((o) => o.key !== "").map((o) => ({ value: o.key, label: o.label })),
-                },
-                {
-                  key: "datePreset",
-                  label: "Periudha",
-                  value: datePreset,
-                  onChange: (v) => { const p = v as DatePreset; setDatePreset(p); const r = p ? presetToRange(p) : { from: "", to: "" }; setDateFrom(r.from); setDateTo(r.to); },
-                  allLabel: "Të gjitha datat",
-                  options: TREND_PRESETS.filter(p => p.key !== "").map(p => ({ value: p.key, label: p.label })),
-                },
-              ]} />
-            </div>
-          </div>
-        ) : (
           <div className="space-y-3">
             <div className="flex items-center gap-2 flex-wrap">
               <div className="relative flex-1 max-w-xs">
@@ -311,7 +344,6 @@ export default function AgreementsPage() {
               ))}
             </div>
           </div>
-        )}
       </div>
       <div className="px-4 md:px-6 pb-6 space-y-5">
 
@@ -438,6 +470,8 @@ export default function AgreementsPage() {
         </Card>
 
       </div>
+      </>)}
+
     </div>
   );
 }

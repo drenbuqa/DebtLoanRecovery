@@ -1,5 +1,7 @@
 "use client";
 
+import { useIsMobile } from "@/lib/useIsMobile";
+import { MAvatar, MList, MRow, MScreen } from "@/components/mobile/ui";
 import { useState } from "react";
 import Topbar from "@/components/layout/Topbar";
 import { useAuth } from "@/lib/auth";
@@ -277,7 +279,7 @@ function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () 
                   return (
                     <button key={p.key} type="button"
                       onClick={() => { setDateFrom(r.from); setDateTo(r.to); setResult(null); }}
-                      className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium border transition-colors ${
+                      className={`px-2.5 py-1 max-md:px-3.5 max-md:py-2 max-md:text-[13px] rounded-lg text-[11.5px] font-medium border transition-colors ${
                         active
                           ? "bg-brand-600 text-white border-brand-600"
                           : "bg-white text-gray-600 border-gray-200 hover:border-gray-300 hover:bg-gray-50"
@@ -376,6 +378,7 @@ function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () 
 
 function ReportsPageInner() {
   const [activeReport, setActiveReport] = useState<typeof REPORTS[0] | null>(null);
+  const isMobile = useIsMobile();
 
   return (
     <div className="flex flex-col">
@@ -383,6 +386,18 @@ function ReportsPageInner() {
 
       {activeReport && <RunModal report={activeReport} onClose={() => setActiveReport(null)} />}
 
+      {isMobile ? (
+        <MScreen>
+          <MList>
+            {REPORTS.map((r) => (
+              <MRow key={r.code} onClick={() => setActiveReport(r)} chevron
+                leading={<MAvatar icon={r.icon} tone="brand" />}
+                title={<span className="whitespace-normal">{r.name}</span>}
+                subtitle={<span className="block whitespace-normal">{r.desc}</span>} />
+            ))}
+          </MList>
+        </MScreen>
+      ) : (
       <div className="p-4 md:p-6 space-y-5">
         <div>
           <h2 className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-3">Raportet e Disponueshme</h2>
@@ -410,6 +425,7 @@ function ReportsPageInner() {
         </div>
 
       </div>
+      )}
     </div>
   );
 }

@@ -23,7 +23,8 @@ import { useAuth } from "@/lib/auth";
 import { useToast } from "@/components/ui/Toast";
 import { useRefreshing } from "@/lib/useRefreshing";
 import { useIsMobile } from "@/lib/useIsMobile";
-import { MobileFilterSheet } from "@/components/ui/MobileFilterSheet";
+import { CaseCard } from "@/components/mobile/CaseCard";
+import { MCard, MChip, MChips, MEmpty, MError, MFab, MFilter, MPager, MScreen, MSearch, MSkeleton, MTabs } from "@/components/mobile/ui";
 
 // ── Archive Case Modal ────────────────────────────────────────
 function DeleteCaseModal({ caseId, onClose, onDeleted }: { caseId: string; onClose: () => void; onDeleted: () => void }) {
@@ -324,55 +325,6 @@ function CreateCaseModal({ onClose, onCreated }: { onClose: () => void; onCreate
 }
 
 
-// ── Mobile case card ─────────────────────────────────────────
-function CaseCard({ c, onClick, view }: { c: any; onClick: () => void; view: string }) {
-  const debtor = c.loan?.borrower ? `${c.loan.borrower.fullName}` : "—";
-  const showFollowUp = !!c.nextActionDate;
-  const nextAction = showFollowUp
-    ? fmtDate(new Date(c.nextActionDate), "dayMonthLong")
-    : null;
-  const isOverdue = showFollowUp && new Date(c.nextActionDate) < new Date();
-  const promiseTab = PROMISE_TAB_VIEWS.includes(view);
-  const lp = c.latestPromise;
-  const promiseText = lp ? fmtDate(new Date(lp.promiseDate), "dayMonthLong") : null;
-  const promiseLate = !!lp && new Date(lp.promiseDate) < new Date(new Date().toISOString().slice(0, 10));
-
-  return (
-    <div onClick={onClick} className="bg-white rounded-2xl border border-gray-200 p-4 active:bg-gray-50 transition-colors cursor-pointer"
-      style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
-      <div className="flex items-start justify-between gap-2 mb-3">
-        <div className="min-w-0">
-          <div className="text-[14px] font-semibold text-gray-900 truncate">{debtor}</div>
-          <div className="text-[11px] text-gray-400 font-mono mt-0.5">
-            {c.loan?.loanNumber ?? "—"} · {c.loan?.institution?.shortName ?? "—"}
-          </div>
-        </div>
-      </div>
-      <div className="h-px bg-gray-100 mb-3" />
-      <div className="grid grid-cols-3 gap-2">
-        <div>
-          <div className="text-[9px] text-gray-400 uppercase tracking-wide font-medium mb-0.5">Borxhi</div>
-          <div className="text-[13px] font-bold text-gray-900 tabular">
-            {formatCurrency(Number(c.loan?.currentOutstandingBalance ?? 0))}
-          </div>
-        </div>
-        <div>
-          <div className="text-[9px] text-gray-400 uppercase tracking-wide font-medium mb-0.5">{promiseTab ? "Premtimi" : "Ndjekja e Radhës"}</div>
-          {promiseTab ? (
-            <div className={`text-[13px] font-bold ${promiseLate ? "text-red-500" : promiseText ? "text-gray-700" : "text-gray-300"}`}>
-              {promiseText ?? "—"}
-            </div>
-          ) : (
-            <div className={`text-[13px] font-bold ${isOverdue ? "text-red-500" : nextAction ? "text-gray-700" : "text-gray-300"}`}>
-              {nextAction ?? "—"}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function CasesPageInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -535,110 +487,49 @@ function CasesPageInner() {
 
       {/* ── Mobile layout ── */}
       {isMobile ? (
-        <div className="p-3 space-y-2.5">
-          {/* Row 1: search + new case button */}
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-              <input
-                className="w-full pl-9 pr-3 py-2 text-[14px] border border-gray-200 rounded-xl bg-white focus:outline-none focus:border-brand-400"
-                placeholder="Kërko emër, mbiemër ose nr. kredie…"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-              />
-            </div>
-            {can("case:create") && (
-              <button onClick={() => setShowCreate(true)}
-                className="flex items-center gap-1.5 px-3 py-2 bg-brand-600 text-white rounded-xl text-[12px] font-medium shrink-0 whitespace-nowrap">
-                <Plus size={13} /> Regjistro
-              </button>
-            )}
-          </div>
-
-          {/* Row 2: filter chips (scrollable) */}
-          <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-0.5">
-            <MobileFilterSheet
-              groups={[
-                {
-                  key: "stageStatus",
-                  label: "Statusi",
-                  value: stageStatus,
-                  onChange: applyStageStatus,
-                  options: [
-                    { value: "status:ACTIVE",     label: "Aktive" },
-                    { value: "status:LEGAL",      label: "Juridike" },
-                    { value: "status:SUSPENDED",  label: "Pezulluar" },
-                    { value: "status:CLOSED",     label: "Mbyllur" },
-                    { value: "status:ANKES",      label: "Ankesë" },
-                    { value: "status:AKTGJYKIM",  label: "Aktgjykim" },
-                  ],
-                },
-                {
-                  key: "view",
-                  label: "Shikimi",
-                  value: view,
-                  onChange: (v) => { setView(v); setPage(1); },
-                  allLabel: "Të gjitha",
-                  options: VIEWS.filter((v) => v.key !== "").map((v) => ({ value: v.key, label: v.label })),
-                },
-              ]}
-            />
-          </div>
+        <MScreen>
+          <MSearch value={searchInput} onChange={setSearchInput} placeholder="Emër, mbiemër ose nr. kredie…" />
+          <MTabs value={view} onChange={(v) => { setView(v); setPage(1); }} options={VIEWS.map((v) => ({ value: v.key, label: v.label }))} />
+          <MChips>
+            <DatePresetPicker label="Periudha" value={pickerValue} customRange={{ from: pickedFrom, to: pickedTo }}
+              onChange={(p, r) => { setPeriodTouched(true); setDatePreset(p); setPickedFrom(r.from); setPickedTo(r.to); setPage(1); }} />
+            <MFilter label="Statusi" value={stageStatus} onChange={applyStageStatus}
+              options={STATUS_OPTIONS.map((o) => ({ value: `status:${o.value}`, label: o.label }))} />
+            <MChip icon={FileSpreadsheet} onClick={exportToExcel} disabled={exporting || loading}>
+              {exporting ? "Duke eksportuar…" : "Excel"}
+            </MChip>
+          </MChips>
 
           {showScopeHint && (
-            <div className="text-[12px] text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-1.5">
-              Në këtë shikim kërkimi shfaq vetëm klientët tuaj. Zgjidhni "Të gjitha" për të gjithë DLR.
+            <div className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">
+              Në këtë shikim kërkimi shfaq vetëm klientët tuaj. Zgjidhni "Të gjitha" për të kërkuar në të gjithë DLR.
             </div>
           )}
 
-          {/* Count + refresh */}
-          <div className="flex items-center justify-between px-0.5">
-            <span className="text-[12px] text-gray-400">{meta.total.toLocaleString()} klient</span>
-            <button onClick={() => triggerRefresh(() => { mutate(); })} className="p-1.5 text-gray-400">
-              <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+          <div className="-mb-1 flex items-center justify-between px-1">
+            <span className="text-[13px] text-gray-500">{!loading && `${meta.total.toLocaleString()} klient`}</span>
+            <button type="button" aria-label="Rifresko" onClick={() => triggerRefresh(() => { mutate(); })} className="-mr-2 flex h-9 w-9 items-center justify-center text-gray-400">
+              <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
             </button>
           </div>
 
-          {/* Cards or states */}
           {error ? (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-[13px] text-red-700">
-              {error?.message ?? String(error)} <button onClick={() => mutate()} className="underline ml-2">Riprovo</button>
-            </div>
+            <MError message={error?.message ?? String(error)} onRetry={() => mutate()} />
           ) : loading ? (
-            <div className="space-y-3">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="bg-white rounded-2xl border border-gray-200 p-4 animate-pulse space-y-3">
-                  <div className="flex justify-between"><div className="h-4 w-32 bg-gray-100 rounded" /><div className="h-5 w-12 bg-gray-100 rounded-full" /></div>
-                  <div className="h-px bg-gray-100" />
-                  <div className="grid grid-cols-3 gap-2">
-                    {[0,1,2].map(j => <div key={j} className="space-y-1"><div className="h-2 w-10 bg-gray-100 rounded" /><div className="h-4 w-16 bg-gray-100 rounded" /></div>)}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <MSkeleton rows={6} />
           ) : data.length === 0 && !paging ? (
-            <div className="bg-white rounded-2xl border border-gray-200 flex flex-col items-center justify-center py-16 gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-gray-100 flex items-center justify-center">
-                <Briefcase size={22} className="text-gray-400" />
-              </div>
-              <div className="text-center">
-                <div className="text-[13px] font-semibold text-gray-700 mb-1">Nuk u gjetën klient</div>
-                <div className="text-[12px] text-gray-400">Provoni të ndryshoni filtrat.</div>
-              </div>
-            </div>
+            <MCard><MEmpty icon={Briefcase} title="Nuk u gjetën klient" text="Provoni të ndryshoni periudhën ose filtrat." /></MCard>
           ) : (
-            <div className={`space-y-2.5 transition-opacity duration-150 ${paging ? "opacity-50 pointer-events-none" : "opacity-100"}`}>
-              {data.map((c) => (
+            <div className={`flex flex-col gap-2.5 ${paging ? "pointer-events-none opacity-50" : ""}`}>
+              {data.map((c: any) => (
                 <CaseCard key={c.id} c={c} view={view} onClick={() => router.push(`/cases/${c.id}`)} />
               ))}
-              {meta.pages > 1 && !paging && (
-                <div className="pt-1 pb-2 flex justify-center">
-                  <Pagination page={page} pages={meta.pages} paging={paging} scrollId="main-scroll" onPage={setPage} showCount={false} />
-                </div>
-              )}
+              <MPager page={page} pages={meta.pages} onPage={setPage} busy={paging} />
             </div>
           )}
-        </div>
+
+          {can("case:create") && <MFab icon={Plus} label="Klient i Ri" onClick={() => setShowCreate(true)} />}
+        </MScreen>
       ) : (
 
       /* ── Desktop layout ── */

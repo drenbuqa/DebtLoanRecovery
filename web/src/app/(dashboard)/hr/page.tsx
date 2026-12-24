@@ -3,6 +3,8 @@
 import { fmtDate } from "@/lib/date";
 import { useEffect, useRef, useState } from "react";
 import Topbar from "@/components/layout/Topbar";
+import { useIsMobile } from "@/lib/useIsMobile";
+import { MFab } from "@/components/mobile/ui";
 import { hrDocuments as hrApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useConfirm } from "@/components/ui/ConfirmModal";
@@ -127,6 +129,7 @@ function DocCard({ doc, canDelete, onDelete }: {
   const [deleting, setDeleting] = useState(false);
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState<string | null>(null);
+  const isMobile = useIsMobile();
 
   async function handleDelete() {
     setDeleting(true);
@@ -144,6 +147,26 @@ function DocCard({ doc, canDelete, onDelete }: {
       setOpening(false);
     }
   }
+
+  if (isMobile) return (
+    <div className="flex items-center gap-3 px-4 py-3">
+      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${bg}`}>
+        {opening ? <Loader2 size={18} className="animate-spin text-gray-400" /> : <Icon size={18} className={color} />}
+      </span>
+      <button type="button" onClick={handleOpen} disabled={opening} className="min-w-0 flex-1 text-left">
+        <span className="block break-words text-[15px] font-semibold leading-snug text-gray-900">{doc.title}</span>
+        {doc.description && <span className="block text-[13px] leading-snug text-gray-600 line-clamp-2">{doc.description}</span>}
+        <span className="block text-[12px] text-gray-500">{fmtSize(doc.fileSize)} · {fmtDate(doc.uploadedAt, "long")}</span>
+        {openError && <span className="block text-[12px] text-red-600">{openError}</span>}
+      </button>
+      <button type="button" onClick={handleOpen} disabled={opening} aria-label="Hap dokumentin"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-brand-600 active:bg-brand-50"><Eye size={18} /></button>
+      {canDelete && (
+        <button type="button" onClick={handleDelete} disabled={deleting} aria-label="Fshi dokumentin"
+          className="-ml-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-400 active:bg-red-50 active:text-red-600"><Trash2 size={17} /></button>
+      )}
+    </div>
+  );
 
   return (
     <div className="bg-white rounded-2xl border border-gray-200 p-5 flex items-start gap-4 hover:shadow-sm transition-all group"
@@ -208,6 +231,7 @@ function DocCard({ doc, canDelete, onDelete }: {
 export default function HrPage() {
   const { can } = useAuth();
   const { toast } = useToast();
+  const isMobile = useIsMobile();
   const [docs, setDocs]           = useState<any[]>([]);
   const [loading, setLoading]     = useState(true);
   const [showUpload, setShowUpload] = useState(false);
@@ -247,7 +271,7 @@ export default function HrPage() {
       />
 
       <div className="p-4 md:p-6 space-y-4">
-        {can("hr-document:upload") && (
+        {can("hr-document:upload") && !isMobile && (
           <div className="flex justify-end">
             <button
               onClick={() => setShowUpload(true)}
@@ -288,7 +312,7 @@ export default function HrPage() {
             )}
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className={isMobile ? "divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-200/80 bg-white" : "space-y-3"}>
             {docs.map(doc => (
               <DocCard
                 key={doc.id}
@@ -299,6 +323,8 @@ export default function HrPage() {
             ))}
           </div>
         )}
+
+        {isMobile && can("hr-document:upload") && docs.length > 0 && <MFab icon={Plus} label="Shto Dokument" onClick={() => setShowUpload(true)} />}
       </div>
 
       {confirmModal}

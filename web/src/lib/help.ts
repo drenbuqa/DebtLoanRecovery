@@ -5,17 +5,25 @@
  *  - Say only what the website really does. When a screen or a rule changes, change the text here too.
  *  - Button and field names are written exactly as on screen, between ** ** (shown in bold).
  *  - `roles` limits a question to those roles; without it everyone sees it.
- *  - `img` is a file in public/help/, taken with scripts/help-screenshots.mjs (made-up data only).
+ *  - `phone` replaces text, steps or list on phones, where the screens look different.
+ *  - `img` is one or more pictures (public/help/ and public/help/phone/), taken with
+ *    scripts/help-screenshots.mjs (made-up data only). The numbers on a picture match the steps.
+ *  - `show` names the control the "Trego në faqe" button rings on the real page (first one found).
  */
 
 export type Role = "ADMIN" | "MANAGER" | "OFFICER" | "VIEWER";
 
-export interface HelpTopic {
-  q: string;
+export interface HelpBody {
   text?: string;
   steps?: string[];
   list?: string[];
-  img?: string;
+}
+
+export interface HelpTopic extends HelpBody {
+  q: string;
+  phone?: HelpBody;
+  img?: string | string[];
+  show?: string[];
   roles?: Role[];
 }
 
@@ -34,18 +42,110 @@ const MANAGER: Role[] = ["MANAGER"];
 const OFFICER: Role[] = ["OFFICER"];
 const VIEWER: Role[] = ["VIEWER"];
 
+const DAILY_PAGES = [
+  "**Ballina**: çfarë ka rëndësi sot.",
+  "**Klientët**: të gjithë klientët dhe kë duhet ta ndiqni.",
+  "**Aktivitetet**: telefonatat, vizitat dhe shënimet.",
+  "**Pagesat**: paratë e arkëtuara.",
+  "**Marrëveshjet**: planet me këste.",
+  "**Juridike**: procedimet gjyqësore.",
+];
+const REPORT_PAGES = [
+  "**Institucione**: bankat dhe borxhi për secilën.",
+  "**Raporte**: shkarkime në Excel.",
+  "**Analitikë** dhe **Performanca**: grafikë dhe rezultate.",
+  "**Udhëzime**: manualet e kompanisë.",
+];
+const MORE_ON_PHONE = "Faqet e përditshme janë poshtë ekranit; të tjerat te **Më shumë**.";
+
 // ── Shown at the bottom of every page ────────────────────────────────────────
 
 export const GENERAL_TOPICS: HelpTopic[] = [
   {
+    q: "Ku gjendet secila faqe?",
+    roles: ADMIN,
+    list: [
+      ...DAILY_PAGES, ...REPORT_PAGES,
+      "**Monitorimi**: puna e çdo zyrtari dhe regjistri i auditimit.",
+      "**Pushimet**: aprovimi i kërkesave dhe ditët e stafit.",
+      "**Përdoruesit**, **Zyret**, **Import**: administrimi.",
+    ],
+    phone: { text: MORE_ON_PHONE },
+    img: "menu",
+  },
+  {
+    q: "Ku gjendet secila faqe?",
+    roles: MANAGER,
+    list: [
+      ...DAILY_PAGES, ...REPORT_PAGES,
+      "**Monitorimi**: puna e zyrtarëve të zyrës suaj.",
+      "**Pushimet**: kërkesat tuaja për pushim.",
+      "**Përdoruesit**: lista e stafit.",
+    ],
+    phone: { text: MORE_ON_PHONE },
+    img: "menu",
+  },
+  {
+    q: "Ku gjendet secila faqe?",
+    roles: OFFICER,
+    list: [...DAILY_PAGES, ...REPORT_PAGES, "**Pushimet**: kërkesat tuaja për pushim."],
+    phone: { text: MORE_ON_PHONE },
+    img: "menu",
+  },
+  {
+    q: "Ku gjendet secila faqe?",
+    roles: VIEWER,
+    list: [...DAILY_PAGES, ...REPORT_PAGES],
+    phone: { text: MORE_ON_PHONE },
+    img: "menu",
+  },
+  {
+    q: "Çfarë mund të bëj me rolin tim?",
+    roles: ADMIN,
+    text: "Gjithçka: klientët e të gjitha zyrave, përdoruesit, importin, fshirjen e aktiviteteve dhe klientëve, dhe aprovimin e pushimeve.",
+  },
+  {
+    q: "Çfarë mund të bëj me rolin tim?",
+    roles: MANAGER,
+    list: [
+      "Shihni dhe punoni me klientët e **zyrës suaj**.",
+      "Regjistroni klientë, aktivitete, pagesa, marrëveshje dhe procedime.",
+      "Ndryshoni zyrtarin ose borxhin e një klienti; ndryshoni ose fshini pagesa.",
+      "Nuk mund të shtoni përdorues, të importoni apo të aprovoni pushime: këto i bën administratori.",
+    ],
+  },
+  {
+    q: "Çfarë mund të bëj me rolin tim?",
+    roles: OFFICER,
+    list: [
+      "Punoni me **klientët tuaj**; me kërkim gjeni çdo klient në DLR.",
+      "Regjistroni aktivitete, pagesa, marrëveshje dhe procedime; ndryshoni statusin e klientit; ngarkoni dokumente.",
+      "Për të regjistruar klient të ri, për të ndryshuar zyrtarin ose për të ndrequr një pagesë, drejtohuni menaxherit ose administratorit.",
+    ],
+  },
+  {
+    q: "Çfarë mund të bëj me rolin tim?",
+    roles: VIEWER,
+    text: "Vetëm shikim dhe shkarkim raportesh. Nuk mund të regjistroni apo ndryshoni asgjë.",
+  },
+  {
     q: "Si ta gjej një klient?",
     steps: [
-      "Klikoni kutinë e kërkimit lart (në telefon: ikonën e kërkimit). Te faqja e klientit fillimisht klikoni **← Klientët**.",
+      "Klikoni kutinë e kërkimit lart. Te faqja e klientit fillimisht klikoni **← Klientët**.",
       "Shkruani të paktën 2 shkronja: emrin, mbiemrin, numrin e kredisë së bankës ose numrin personal.",
       "Klikoni klientin, ose shtypni **Enter** për të hapur rezultatin e parë.",
     ],
-    text: "Nuk ka rëndësi nëse shkruani ë/e ose ç/c. Kërkimi gjen çdo klient në DLR, edhe të zyrtarëve të tjerë. Te çdo rezultat shihet **Zyrtari** që e ka. Në kompjuter mund të shtypni **/** për të shkuar direkt te kërkimi.",
+    text: "Nuk ka rëndësi nëse shkruani ë/e ose ç/c. Kërkimi gjen çdo klient në DLR, edhe të zyrtarëve të tjerë. Te çdo rezultat shihet **Zyrtari** që e ka. Mund të shtypni **/** për të shkuar direkt te kërkimi.",
+    phone: {
+      steps: [
+        "Prekni ikonën e kërkimit lart. Te faqja e klientit fillimisht kthehuni mbrapa me shigjetën.",
+        "Shkruani të paktën 2 shkronja: emrin, mbiemrin, numrin e kredisë ose numrin personal.",
+        "Prekni klientin.",
+      ],
+      text: "Kërkimi gjen çdo klient në DLR, edhe të zyrtarëve të tjerë.",
+    },
     img: "search",
+    show: ["css:[data-global-search]", "Kërko klient"],
   },
   {
     q: "Çfarë tregon zilja e njoftimeve?",
@@ -56,6 +156,12 @@ export const GENERAL_TOPICS: HelpTopic[] = [
       "Përgjigjen për kërkesat tuaja të pushimit.",
     ],
     text: "Klikoni njoftimin për të shkuar direkt te klienti ose te kërkesa.",
+    img: "notifications",
+    show: ["Njoftimet"],
+  },
+  {
+    q: "Si funksionon filtri Periudha?",
+    text: "Butoni me datë (p.sh. **Ky muaj**) zgjedh kohën për të cilën shihni të dhënat. Zgjidhni një periudhë të gatshme, ose dy data. Nëse diçka mungon në listë, shikoni së pari periudhën.",
   },
   {
     q: "Si ta ndryshoj fjalëkalimin?",
@@ -64,6 +170,13 @@ export const GENERAL_TOPICS: HelpTopic[] = [
       "Shkruani **Fjalëkalimi Aktual** dhe dy herë fjalëkalimin e ri (së paku 8 shenja, me një shkronjë të madhe dhe një numër).",
       "Klikoni **Përditëso Fjalëkalimin**.",
     ],
+    phone: {
+      steps: [
+        "Prekni **Më shumë**, pastaj emrin tuaj lart.",
+        "Shkruani **Fjalëkalimi Aktual** dhe dy herë fjalëkalimin e ri (së paku 8 shenja, me një shkronjë të madhe dhe një numër).",
+        "Prekni **Përditëso Fjalëkalimin**.",
+      ],
+    },
     text: "Nëse e keni harruar fjalëkalimin, administratori ju vendos një të ri.",
   },
   {
@@ -72,7 +185,7 @@ export const GENERAL_TOPICS: HelpTopic[] = [
   },
   {
     q: "Si ta përdor në telefon?",
-    text: "Menuja është poshtë: **Ballina**, **Klientët**, **Aktivitete**, **Pagesat** dhe **Më shumë** (aty janë faqet e tjera).",
+    text: "Menuja është poshtë: **Ballina**, **Klientët**, **Aktivitete**, **Pagesat** dhe **Më shumë** (aty janë faqet e tjera). Butoni vjollcë poshtë djathtas shton diçka të re, p.sh. **Klient i Ri**. Filtrat janë butonat nën kërkim, kurse **⋯** ose **⋮** hap veprimet si ndryshimi dhe fshirja.",
   },
 ];
 
@@ -84,6 +197,25 @@ export const HELP: Record<string, HelpPage> = {
     intro: "Pamja e parë e ditës: numrat kryesorë dhe klientët që kërkojnë vëmendje. Klikoni një rresht për ta hapur klientin.",
     topics: [
       {
+        q: "Nga t'ia filloj ditën?",
+        roles: OFFICER,
+        steps: [
+          "Kontaktoni klientët te **Ndjekje Sot**.",
+          "Pastaj ata te **Premtime me Vonesë**.",
+          "Para se të skadojë, kujtojini premtimin atyre te **Premtime Afër Skadencës**.",
+          "Pas çdo kontakti hapni klientin dhe regjistroni aktivitetin.",
+        ],
+        phone: {
+          steps: [
+            "Kontaktoni klientët te **Ndjekje Sot**.",
+            "Pastaj te **Premtimet**, skeda **Me vonesë**.",
+            "Para se të skadojë, kujtojini premtimin atyre te **Brenda 7 ditëve**.",
+            "Pas çdo kontakti hapni klientin dhe regjistroni aktivitetin.",
+          ],
+        },
+        img: "dashboard-officer",
+      },
+      {
         q: "Çfarë shoh në këtë faqe?",
         roles: OFFICER,
         list: [
@@ -93,17 +225,15 @@ export const HELP: Record<string, HelpPage> = {
           "**Premtime Afër Skadencës**: premtimet që skadojnë brenda 7 ditëve.",
           "**Raporte**: shkarkoni listën e klientëve tuaj dhe aktivitetet e muajit në Excel.",
         ],
-        img: "dashboard-officer",
-      },
-      {
-        q: "Nga t'ia filloj ditën?",
-        roles: OFFICER,
-        steps: [
-          "Kontaktoni klientët te **Ndjekje Sot**.",
-          "Pastaj ata te **Premtime me Vonesë**.",
-          "Para se të skadojë, kujtojini premtimin atyre te **Premtime Afër Skadencës**.",
-          "Pas çdo kontakti hapni klientin dhe klikoni **Regjistro Aktivitet**.",
-        ],
+        phone: {
+          list: [
+            "**Ndjekje Sot**: klientët që duhet t'i kontaktoni sot.",
+            "**Me vonesë**: premtimi ka kaluar 1 deri në 30 ditë pa u paguar.",
+            "**Të thyera**: premtimi ka kaluar më shumë se 30 ditë pa u paguar.",
+            "**Brenda 7 ditëve**: premtimet që skadojnë së shpejti.",
+            "**Raporte**: shkarkoni listën e klientëve tuaj dhe aktivitetet e muajit në Excel.",
+          ],
+        },
       },
       {
         q: "Çfarë shoh në këtë faqe?",
@@ -113,7 +243,23 @@ export const HELP: Record<string, HelpPage> = {
           "Aktivitetet e fundit (tuajat ose të ekipit), **Premtime me Vonesë** dhe **Pagesat e Fundit**.",
           "**Raporte**: shkarkime të shpejta në Excel.",
         ],
+        phone: {
+          list: [
+            "Lart: portofoli, shuma e arkëtuar këtë muaj, klientët aktivë dhe këstet me vonesë.",
+            "Skedat **Me vonesë**, **Aktivitetet** dhe **Pagesat**.",
+            "**Klientë sipas zyrës** dhe **Raporte** për shkarkime në Excel.",
+          ],
+        },
         img: "dashboard-admin",
+      },
+      {
+        q: "Si ta kontrolloj punën çdo ditë?",
+        roles: LEADS,
+        steps: [
+          "Këtu shikoni **Premtime me Vonesë** dhe pagesat e fundit.",
+          "Te **Monitorimi** shikoni kush ka shumë premtime të vonuara ose pak aktivitete.",
+          "Te **Performanca** krahasoni arkëtimet e muajit me muajin e kaluar.",
+        ],
       },
       {
         q: "Cilët të dhëna shoh?",
@@ -143,7 +289,20 @@ export const HELP: Record<string, HelpPage> = {
           "**Sinjal 90+**: klientë aktivë pa asnjë aktivitet dhe pa pagesë 90 ditë.",
           "**Joaktive**: klientë të mbyllur, të pezulluar, me ankesë ose me aktgjykim.",
         ],
-        img: "cases",
+        img: "cases-tabs",
+        show: ["Vonesat"],
+      },
+      {
+        q: "Çfarë do të thotë statusi i klientit?",
+        list: [
+          "**Aktive**: borxhi po ndiqet normalisht.",
+          "**Pezulluar**: ndjekja është ndalur përkohësisht.",
+          "**Juridike**: rasti ka kaluar në rrugë gjyqësore.",
+          "**Mbyllur**: rasti është përfunduar.",
+          "**Ankesë**: debitori ka bërë ankesë.",
+          "**Aktgjykim**: gjykata ka marrë vendim.",
+        ],
+        text: "Statusi ndryshohet te faqja e klientit, te **⋯**.",
       },
       {
         q: "Pse nuk e shoh një klient në listë?",
@@ -163,27 +322,37 @@ export const HELP: Record<string, HelpPage> = {
         q: "Si ta filtroj dhe ta shkarkoj listën?",
         steps: [
           "Zgjidhni **Periudha** ose **Statusi**.",
-          "Klikoni **Excel**: shkarkohet lista që po shihni (në kompjuter).",
+          "Klikoni **Excel**: shkarkohet lista që po shihni.",
         ],
+        img: "cases-filter",
+        show: ["Excel"],
       },
       {
         q: "Si të regjistroj një klient të ri?",
         roles: LEADS,
         steps: [
-          "Klikoni **Klient i Ri** (në telefon: **Regjistro**).",
+          "Klikoni **Klient i Ri**.",
           "Shkruani numrin personal ose të biznesit dhe klikoni **Kërko**. Nëse personi ekziston, të dhënat plotësohen vetë.",
           "Plotësoni numrin e kredisë, institucionin, emrin, shumën e financuar dhe borxhin aktual.",
           "Te **Detaje Shtesë** shtoni telefonin, adresën dhe zyrtarin.",
           "Klikoni **Regjistro Klientin**.",
         ],
+        img: ["cases-new", "cases-new-form"],
+        show: ["Klient i Ri"],
       },
       {
         q: "Si të heq një klient nga lista?",
         roles: ADMIN,
         steps: [
-          "Në rreshtin e klientit klikoni ikonën e shportës.",
+          "Kaloni mausin mbi rreshtin e klientit dhe klikoni ikonën e shportës.",
           "Shkruani arsyen dhe klikoni **Hiq Klientin**.",
         ],
+        phone: {
+          steps: [
+            "Hapni klientin, prekni **⋯** lart dhe **Fshi Klientin**.",
+            "Shkruani arsyen dhe prekni **Hiq Klientin**.",
+          ],
+        },
         text: "Klienti nuk shfaqet më, por të dhënat ruhen në sistem.",
       },
     ],
@@ -196,8 +365,10 @@ export const HELP: Record<string, HelpPage> = {
       {
         q: "Ku janë butonat kryesorë?",
         roles: WRITERS,
-        text: "Lart djathtas: **Regjistro Aktivitet**, **Regjistro Pagesën** dhe butoni **⋯** për veprimet e tjera. Në telefon butonat kanë vetëm ikonë.",
-        img: "case",
+        text: "Lart djathtas: **Regjistro Aktivitet**, **Regjistro Pagesën** dhe butoni **⋯** për veprimet e tjera.",
+        phone: { text: "Nën borxhin: **Aktivitet**, **Pagesë** dhe **Telefono**. Lart djathtas: **⋯** për veprimet e tjera." },
+        img: "case-buttons",
+        show: ["Regjistro Aktivitet", "Aktivitet"],
       },
       {
         q: "Si të regjistroj një telefonatë, vizitë ose takim?",
@@ -210,6 +381,21 @@ export const HELP: Record<string, HelpPage> = {
           "Nëse morët numër ose adresë të re, shkruajeni në fushën përkatëse.",
           "Klikoni **Regjistro Aktivitet**.",
         ],
+        img: ["log-button", "log-form"],
+        show: ["Regjistro Aktivitet", "Aktivitet"],
+      },
+      {
+        q: "Cilin rezultat të zgjedh?",
+        roles: WRITERS,
+        list: [
+          "**Nuk Është Përgjigjur** / **Nuk Ishte në Shtëpi**: nuk u folë me askënd. Premtimi dhe data e ndjekjes nuk ndryshojnë.",
+          "**Kontaktuar — Pa Premtim**: folët, por nuk premtoi. Duhet të caktoni **Ndjekja e Radhës**.",
+          "**Kontaktuar — Me Premtim**: premtoi të paguajë. Shkruani shumën dhe datën.",
+          "**Ka Refuzuar**: nuk pranon të paguajë.",
+          "**Ka Kundërshtuar Borxhin**: thotë se borxhi nuk është i saktë.",
+          "**I/E Ndjerë**: personi ka vdekur.",
+        ],
+        text: "Te takimet, rezultati quhet **Takim i suksesshëm**, me ose pa premtim.",
       },
       {
         q: "Klienti premtoi të paguajë. Si e regjistroj?",
@@ -220,7 +406,8 @@ export const HELP: Record<string, HelpPage> = {
           "Shkruani **Shuma e Premtimit** dhe **Data e Premtimit**. Data duhet të jetë pas ditës së sotme.",
           "Shkruani shënimin dhe ruajeni.",
         ],
-        img: "log-activity",
+        img: ["log-button", "promise-form"],
+        show: ["Regjistro Aktivitet", "Aktivitet"],
       },
       {
         q: "Çfarë ndodh me premtimin?",
@@ -229,6 +416,16 @@ export const HELP: Record<string, HelpPage> = {
           "Kur klienti paguan shumën e premtuar (me datë pas ditës kur u regjistrua premtimi), premtimi quhet i mbajtur dhe klienti del nga lista.",
           "Nëse paguan më pak, premtimi mbetet në listë derisa të plotësohet shuma.",
           "Nëse kalon data pa u paguar, klienti shkon te **Vonesat**, e pas 30 ditësh te **Dështimet**.",
+          "Nëse ka marrëveshje, premtimi zë vendin e këstit më të afërt të papaguar; këstet tjera mbeten siç janë.",
+        ],
+      },
+      {
+        q: "Çfarë është Ndjekja e Radhës?",
+        list: [
+          "Data kur duhet ta kontaktoni sërish. E caktoni kur regjistroni telefonatë, vizitë ose takim.",
+          "Një datë e re e zëvendëson të vjetrën.",
+          "Nëse data kalon, klienti mbetet në listë derisa të regjistroni një aktivitet të ri.",
+          "Kur premtimi paguhet i tëri, data hiqet.",
         ],
       },
       {
@@ -240,7 +437,8 @@ export const HELP: Record<string, HelpPage> = {
           "Nëse klienti tregoi kur paguan herën tjetër, plotësoni **Pagesa e Ardhshme** (data dhe shuma). Krijohet premtim vetë.",
           "Klikoni **Regjistro Pagesën**. Borxhi zbritet vetë.",
         ],
-        img: "add-payment",
+        img: ["payment-button", "payment-form"],
+        show: ["Regjistro Pagesën", "Pagesë"],
       },
       {
         q: "Si të bëj marrëveshje me këste?",
@@ -250,6 +448,8 @@ export const HELP: Record<string, HelpPage> = {
           "Shkruani **Shuma Totale**, zgjidhni **Këste** (sa muaj) dhe **Data e Fillimit**.",
           "Klikoni **Krijo Marrëveshje**. Këstet llogariten vetë.",
         ],
+        img: ["agreement-menu", "agreement-form"],
+        show: ["css:button:has(> svg.lucide-ellipsis)", "Veprime"],
       },
       {
         q: "Si të paguaj një këst?",
@@ -260,6 +460,13 @@ export const HELP: Record<string, HelpPage> = {
         ],
         text: "Regjistrohet pagesa për shumën e plotë të këstit dhe borxhi zbritet vetë. Nëse klienti pagoi një shumë tjetër, përdorni **Regjistro Pagesën**.",
         img: "installments",
+        show: ["Paguaj Këst", "Marrëveshjet"],
+      },
+      {
+        q: "Si ta telefonoj klientin ose garantorin?",
+        text: "Numrat janë te **Të Dhënat e Debitorit**; garantorët dhe personat tjerë janë te **Kontaktet**.",
+        phone: { text: "Prekni **Telefono** dhe zgjidhni numrin: hapet telefonata. Pas saj regjistroni aktivitetin." },
+        show: ["Telefono"],
       },
       {
         q: "Si të ndryshoj statusin e klientit?",
@@ -269,6 +476,8 @@ export const HELP: Record<string, HelpPage> = {
           "Zgjidhni statusin: Aktive, Pezulluar, Juridike, Mbyllur, Ankesë ose Aktgjykim.",
           "Shkruani arsyen te **Shënim** dhe klikoni **Përditëso**.",
         ],
+        img: ["status-menu", "status-form"],
+        show: ["css:button:has(> svg.lucide-ellipsis)", "Veprime"],
       },
       {
         q: "Si të ndryshoj zyrtarin, zyrën ose borxhin?",
@@ -277,7 +486,8 @@ export const HELP: Record<string, HelpPage> = {
           "Klikoni **⋯** dhe pastaj **Ndrysho Detajet e Klientit**.",
           "Bëni ndryshimet dhe klikoni **Ruaj Ndryshimet**.",
         ],
-        text: "Zyrtari i ri njoftohet vetë.",
+        text: "Zyrtari i ri njoftohet vetë. **Zyrtari Sekondar** është zyrtari i dytë që e sheh klientin.",
+        show: ["css:button:has(> svg.lucide-ellipsis)", "Veprime"],
       },
       {
         q: "Si të regjistroj një procedim gjyqësor?",
@@ -288,6 +498,8 @@ export const HELP: Record<string, HelpPage> = {
           "Klikoni **Regjistro**.",
         ],
         text: "Statusi i klientit nuk ndryshon vetë. Nëse duhet, vendoseni **Juridike** te **⋯**.",
+        img: "case-legal",
+        show: ["Juridike"],
       },
       {
         q: "Si të ngarkoj një dokument?",
@@ -297,20 +509,39 @@ export const HELP: Record<string, HelpPage> = {
           "Zgjidhni skedarin dhe **Lloji i Dokumentit**, pastaj klikoni **Ngarko**.",
           "Për ta shkarkuar një dokument, klikoni emrin e tij.",
         ],
+        text: "Kur regjistroni **Dërgo SMS** ose **Dërgo Letërvërejtje**, mund t'ia bashkëngjitni dokumentin direkt aktivitetit.",
+        img: "case-documents",
+        show: ["Dokumenta"],
       },
       {
         q: "Si ta shoh ose shkarkoj historinë?",
-        text: "Skeda **Pasqyrë** tregon kronologjinë. Skeda **Aktivitete** tregon aktivitetet dhe pagesat bashkë në tabelë; butoni **Excel** e shkarkon.",
+        steps: [
+          "Hapni skedën **Aktivitete**: aktivitetet dhe pagesat bashkë.",
+          "Klikoni **Excel** për ta shkarkuar.",
+        ],
+        text: "Skeda **Pasqyrë** tregon kronologjinë.",
+        img: "case-history",
+        show: ["Aktivitete"],
       },
       {
         q: "Regjistrova pagesë gabimisht. Si ta rregulloj?",
         roles: LEADS,
         steps: [
           "Hapni skedën **Pagesa**.",
-          "Klikoni ikonën e shportës te pagesa.",
+          "Kaloni mausin mbi pagesë dhe klikoni ikonën e shportës.",
           "Shkruani arsyen dhe klikoni **Fshi Pagesën**. Borxhi kthehet si më parë.",
         ],
         text: "Për të ndryshuar shumën ose datën, shkoni te faqja **Pagesat** dhe klikoni ikonën e lapsit.",
+        phone: {
+          steps: [
+            "Hapni skedën **Pagesa**.",
+            "Prekni ikonën e shportës te pagesa.",
+            "Shkruani arsyen dhe prekni **Fshi Pagesën**. Borxhi kthehet si më parë.",
+          ],
+          text: "Për të ndryshuar shumën ose datën, shkoni te faqja **Pagesat** dhe prekni **⋮**.",
+        },
+        img: "case-payments-delete",
+        show: ["Pagesa"],
       },
       {
         q: "Regjistrova pagesë gabimisht. Si ta rregulloj?",
@@ -320,7 +551,8 @@ export const HELP: Record<string, HelpPage> = {
       {
         q: "Si të korrigjoj një aktivitet të gabuar?",
         roles: ADMIN,
-        text: "Te **Pasqyrë** klikoni ikonën e lapsit për ta ndryshuar, ose shportën për ta fshirë (kërkohet arsyeja). Nëse fshihet një premtim, kthehet premtimi i mëparshëm.",
+        text: "Te **Pasqyrë** kaloni mausin mbi aktivitet: lapsi e ndryshon, shporta e fshin (kërkohet arsyeja). Nëse fshihet një premtim, kthehet premtimi i mëparshëm.",
+        phone: { text: "Prekni **⋯** te aktiviteti, pastaj zgjidhni ndryshimin ose fshirjen (kërkohet arsyeja). Nëse fshihet një premtim, kthehet premtimi i mëparshëm." },
       },
       {
         q: "Çfarë mund të bëj këtu?",
@@ -342,17 +574,26 @@ export const HELP: Record<string, HelpPage> = {
           "Me **Periudha** zgjidhni ditën, javën ose muajin.",
           "Klikoni rreshtin për ta hapur klientin.",
         ],
-        img: "activities",
+        phone: {
+          list: [
+            "Kërkoni me emër, numër kredie ose një fjalë nga shënimi.",
+            "Me **Lloji** zgjidhni llojin, me datën zgjidhni periudhën.",
+            "Prekni aktivitetin për ta hapur klientin.",
+          ],
+        },
+        img: "activities-filters",
       },
       {
         q: "Si të regjistroj një aktivitet nga këtu?",
         roles: WRITERS,
         steps: [
-          "Klikoni **Regjistro Aktivitet** (në telefon: **Regjistro**).",
+          "Klikoni **Regjistro Aktivitet**.",
           "Te **Klient** kërkoni me emër ose numër kredie dhe zgjidheni.",
           "Zgjidhni llojin dhe rezultatin, shkruani shënimin.",
           "Klikoni **Regjistro Aktivitetin**.",
         ],
+        img: "activities-new",
+        show: ["Regjistro Aktivitet"],
       },
       {
         q: "Aktivitetet e kujt shoh?",
@@ -369,19 +610,20 @@ export const HELP: Record<string, HelpPage> = {
 
   "/payments": {
     title: "Pagesat",
-    intro: "Regjistri i pagesave. Lart shihni arkëtimet e sotme, të muajit dhe numrin e transaksioneve.",
+    intro: "Regjistri i pagesave. Lart shihni arkëtimet e sotme dhe të muajit.",
     topics: [
       {
         q: "Si të regjistroj një pagesë?",
         roles: WRITERS,
         steps: [
-          "Klikoni **Regjistro Pagesë** (në telefon: **Regjistro**).",
+          "Klikoni **Regjistro Pagesë**.",
           "Te **Klienti** kërkoni me emër ose numër kredie dhe zgjidheni.",
           "Shkruani **Shuma** dhe **Data e Pagesës**.",
           "Sipas nevojës plotësoni **Pagesa e Ardhshme** (krijohet premtim).",
           "Klikoni **Regjistro Pagesën**. Borxhi i klientit zbritet vetë.",
         ],
-        img: "payments",
+        img: "payments-new",
+        show: ["Regjistro Pagesë"],
       },
       {
         q: "Cilat pagesa shoh?",
@@ -390,16 +632,24 @@ export const HELP: Record<string, HelpPage> = {
       },
       {
         q: "Si të gjej dhe të shkarkoj pagesat?",
-        text: "Kërkoni me emër ose numër kredie, ose zgjidhni **Periudha**. Butoni **Excel** (në kompjuter) shkarkon listën.",
+        text: "Kërkoni me emër ose numër kredie, ose zgjidhni **Periudha**. Butoni **Excel** shkarkon listën.",
+        show: ["Excel"],
       },
       {
         q: "Si të ndryshoj ose të fshij një pagesë?",
         roles: LEADS,
         steps: [
-          "Në rreshtin e pagesës klikoni lapsin për ta ndryshuar, pastaj **Ruaj Ndryshimet**.",
+          "Kaloni mausin mbi pagesë: lapsi e ndryshon, pastaj klikoni **Ruaj Ndryshimet**.",
           "Ose klikoni shportën, shkruani arsyen dhe klikoni **Fshi Pagesën**.",
         ],
+        phone: {
+          steps: [
+            "Prekni **⋮** te pagesa.",
+            "Zgjidhni **Ndrysho pagesën** ose **Fshi pagesën** (kërkohet arsyeja).",
+          ],
+        },
         text: "Borxhi i klientit përshtatet vetë.",
+        img: "payments-edit",
       },
       {
         q: "Regjistrova pagesë gabimisht. Çfarë bëj?",
@@ -420,17 +670,20 @@ export const HELP: Record<string, HelpPage> = {
           "**E Dështuar**: një këst ka kaluar afatin pa u paguar. Kthehet në **Aktive** kur paguhen këstet e vonuara.",
           "**E Përfunduar**: është paguar e gjitha.",
         ],
-        img: "agreements",
+        img: "agreements-tabs",
+        show: ["E Dështuar"],
       },
       {
         q: "Si të krijoj një marrëveshje?",
         roles: WRITERS,
         steps: [
-          "Klikoni **Marrëveshje e Re** (në telefon: **Regjistro**).",
+          "Klikoni **Marrëveshje e Re**.",
           "Zgjidhni klientin.",
           "Shkruani **Shuma Totale**, **Numri i Kësteve** dhe **Data e Këstit të Parë**.",
           "Klikoni **Krijo Marrëveshjen**.",
         ],
+        img: "agreements-new",
+        show: ["Marrëveshje e Re"],
       },
       {
         q: "Si të paguaj një këst?",
@@ -450,27 +703,45 @@ export const HELP: Record<string, HelpPage> = {
       {
         q: "Pse nuk i shoh të gjitha procedimet?",
         text: "Faqja hapet te skeda **Iniciuar**. Klikoni **Të gjitha** për t'i parë të gjitha, ose zgjidhni **Në Progres**, **Vendim**, **Ekzekutim** ose **Mbyllur**. Filtri **Periudha** shikon datën e inicimit.",
-        img: "legal",
+        img: "legal-tabs",
+        show: ["Të gjitha"],
+      },
+      {
+        q: "Çfarë do të thotë secili status?",
+        list: [
+          "**Iniciuar**: procedimi sapo ka filluar.",
+          "**Në Progres**: lënda po shqyrtohet.",
+          "**Vendim**: është marrë vendimi.",
+          "**Ekzekutim**: vendimi po zbatohet.",
+          "**Mbyllur**: lënda ka përfunduar.",
+        ],
+      },
+      {
+        q: "Çfarë janë C.nr. dhe P.nr.?",
+        text: "**C.nr.** është numri i lëndës në gjykatë. **P.nr.** është numri te përmbaruesi. Asnjëri nuk është i detyrueshëm; **P.nr.** mund të shtohet më vonë.",
       },
       {
         q: "Si të shtoj një procedim?",
         roles: WRITERS,
         steps: [
-          "Klikoni **Procedim i Ri** (në telefon: **Regjistro**).",
+          "Klikoni **Procedim i Ri**.",
           "Zgjidhni klientin.",
           "Plotësoni **Gjykata/Përmbaruesi**, **Data e Inicimit** dhe **Data e Seancës**.",
           "Klikoni **Krijo Procedimin**.",
         ],
-        text: "Nëse klienti ka tashmë procedim, C.nr., gjykata dhe data e inicimit plotësohen vetë dhe nuk ndryshohen.",
+        text: "Te **Ngarko Dokument** mund të bashkëngjitni PDF ose Word. Nëse klienti ka tashmë procedim, C.nr., gjykata dhe data e inicimit plotësohen vetë dhe nuk ndryshohen.",
+        img: "legal-new",
+        show: ["Procedim i Ri"],
       },
       {
         q: "Si të shënoj seancën, vendimin ose statusin?",
         roles: WRITERS,
         steps: [
-          "Në fund të rreshtit klikoni ikonën e lapsit.",
+          "Te procedimi klikoni ikonën e lapsit (në kompjuter shfaqet kur kaloni mausin mbi rresht).",
           "Ndryshoni **Statusi**, datën e seancës tjetër ose të vendimit, shumën, **C.nr.**, **P.nr.** ose shënimet.",
           "Klikoni **Ruaj Ndryshimet**.",
         ],
+        img: "legal-edit",
       },
       {
         q: "Si të gjej një lëndë?",
@@ -488,16 +759,25 @@ export const HELP: Record<string, HelpPage> = {
         list: [
           "**Portofoli**: borxhi që ka mbetur dhe numri i klientëve.",
           "**Pagesat**, **Premtimet**, **Aktivitetet**: vetëm për periudhën e zgjedhur te **Periudha**.",
+          "**Shkalla**: sa është arkëtuar në periudhë krahasuar me borxhin fillestar.",
         ],
+        phone: {
+          list: [
+            "Çdo bankë ka kartën e vet: borxhi aktual dhe origjinal, klientët dhe shkalla e arkëtimit.",
+            "Poshtë kartës: arkëtimet, premtimet dhe aktivitetet e periudhës së zgjedhur.",
+          ],
+        },
       },
       {
         q: "Si të shtoj ose ndryshoj një institucion?",
         roles: ADMIN,
         steps: [
           "Klikoni **Shto Institucion**, shkruani emrin dhe kodin e shkurtër, pastaj **Krijo**.",
-          "Për ndryshim klikoni lapsin; për fshirje shportën.",
+          "Për ndryshim klikoni lapsin, për fshirje shportën (në kompjuter shfaqen kur kaloni mausin mbi rresht).",
         ],
         text: "Një institucion që ka kredi nuk mund të fshihet.",
+        img: "banks",
+        show: ["Shto Institucion"],
       },
     ],
   },
@@ -513,7 +793,7 @@ export const HELP: Record<string, HelpPage> = {
           "Nëse doni, zgjidhni periudhën (**Nga** dhe **Deri**). Pa periudhë merren të gjitha.",
           "Klikoni **Ekzekuto Raportin**. Skedari shkarkohet te **Downloads**.",
         ],
-        img: "reports",
+        img: ["reports-pick", "reports-run"],
       },
       {
         q: "Cilin raport të zgjedh?",
@@ -561,6 +841,16 @@ export const HELP: Record<string, HelpPage> = {
         img: "analytics",
       },
       {
+        q: "Çfarë tregojnë grafikët tjerë?",
+        roles: ["ADMIN", "MANAGER", "VIEWER"],
+        list: [
+          "**Arkëtimet**: paratë e mbledhura gjatë periudhës.",
+          "**Numri i pagesave**: sa pagesa janë bërë çdo muaj, 12 muajt e fundit.",
+          "**Rezultatet e aktiviteteve**: si përfundojnë telefonatat dhe vizitat.",
+          "**Borxhi sipas Institucionit**: sa borxh ka mbetur për secilën bankë.",
+        ],
+      },
+      {
         q: "Çfarë tregon historia e pagesave?",
         text: "Klientët ndahen sipas kohës kur kanë paguar për herë të fundit para këtij muaji. Ngjyra e gjelbër tregon sa prej tyre kanë paguar sërish këtë muaj.",
       },
@@ -602,10 +892,17 @@ export const HELP: Record<string, HelpPage> = {
           "Lart: arkëtimet, pagesat, aktivitetet dhe premtimet e mbajtura.",
           "**12 muajt e fundit**, renditja e zyrtarëve, aktivitetet sipas llojit dhe tabela e plotë.",
         ],
+        img: "performance",
+      },
+      {
+        q: "Si të krahasoj zyrtarët?",
+        roles: ["ADMIN", "MANAGER", "VIEWER"],
+        text: "**Klasifikimi i Oficerëve** i rendit sipas shumës së arkëtuar. **Shiko të gjithë** hap listën e plotë.",
       },
       {
         q: "Si funksionon Periudha?",
         text: "Ndryshon gjithçka në faqe, përveç grafikut **12 muajt e fundit**. Shigjeta në karta krahason me periudhën e mëparshme.",
+        show: ["has:Ky muaj"],
       },
       {
         q: "Kujt i llogaritet një arkëtim?",
@@ -639,6 +936,7 @@ export const HELP: Record<string, HelpPage> = {
         q: "Si të shoh kush çfarë ka bërë në sistem?",
         roles: ADMIN,
         text: "Hapni skedën **Regjistri i Auditimit**. Mund të filtroni sipas përdoruesit, veprimit dhe datës.",
+        show: ["Regjistri i Auditimit"],
       },
     ],
   },
@@ -654,6 +952,7 @@ export const HELP: Record<string, HelpPage> = {
       {
         q: "Ku i shoh aktivitetet e tij?",
         text: "Te skeda **Aktivitetet**. Janë aktivitetet që ky zyrtar i ka regjistruar vetë.",
+        show: ["Aktivitetet"],
       },
     ],
   },
@@ -662,7 +961,11 @@ export const HELP: Record<string, HelpPage> = {
     title: "Udhëzime",
     intro: "Manualet dhe rregulloret e brendshme të kompanisë.",
     topics: [
-      { q: "Si ta hap një dokument?", text: "Klikoni **Hap** te dokumenti." },
+      {
+        q: "Si ta hap një dokument?",
+        text: "Klikoni **Hap** te dokumenti.",
+        phone: { text: "Prekni ikonën e syrit te dokumenti." },
+      },
       {
         q: "Si të shtoj një dokument?",
         roles: LEADS,
@@ -671,6 +974,8 @@ export const HELP: Record<string, HelpPage> = {
           "Zgjidhni skedarin (PDF, Word, Excel ose PowerPoint) dhe shkruani titullin.",
           "Klikoni **Ngarko**.",
         ],
+        img: "guides",
+        show: ["Shto Dokument"],
       },
       { q: "Si të fshij një dokument?", roles: ADMIN, text: "Klikoni ikonën e shportës dhe konfirmoni me **Fshi**." },
     ],
@@ -688,7 +993,8 @@ export const HELP: Record<string, HelpPage> = {
           "Zgjidhni **Ditë të plota** ose **Gjysmë dite**, pastaj datat. Fillimi dhe mbarimi duhet të jenë ditë pune.",
           "Klikoni **Dërgo Kërkesën**. Administratori e aprovon ose e refuzon.",
         ],
-        img: "leave",
+        img: ["leave-button", "leave-form"],
+        show: ["Kërko Pushim"],
       },
       {
         q: "Si llogariten ditët?",
@@ -717,7 +1023,9 @@ export const HELP: Record<string, HelpPage> = {
           "Klikoni **Aprovo** ose **Refuzo**.",
         ],
         text: "Ikona **X** në listë e refuzon menjëherë, pa shënim.",
+        phone: { text: "**Refuzo** në listë e refuzon pa shënim, pasi ta konfirmoni." },
         img: "leave-admin",
+        show: ["Shqyrto"],
       },
       {
         q: "Si të anuloj një pushim të aprovuar?",
@@ -731,8 +1039,18 @@ export const HELP: Record<string, HelpPage> = {
           "**Rregullim Manual**: shtoni ose hiqni ditë dhe shkruani arsyen.",
           "Klikoni **Ruaj Ndryshimet**.",
         ],
+        phone: {
+          steps: [
+            "Te skeda **Stafi** prekni ikonën ⚙ te punëtori.",
+            "**Bilanci Fillestar**: data nga e cila llogariten ditët dhe sa ditë kishte atëherë.",
+            "**Rregullim Manual**: shtoni ose hiqni ditë dhe shkruani arsyen.",
+            "Prekni **Ruaj Ndryshimet**.",
+          ],
+        },
+        img: "leave-balance",
+        show: ["Stafi"],
       },
-      { q: "Si të shkarkoj listën?", text: "Butoni **Excel**: te **Stafi** shkarkon bilancet, te **Kërkesat** pushimet e aprovuara." },
+      { q: "Si të shkarkoj listën?", text: "Butoni **Excel**: te **Stafi** shkarkon bilancet, te **Kërkesat** pushimet e aprovuara.", show: ["Excel"] },
     ],
   },
 
@@ -750,7 +1068,7 @@ export const HELP: Record<string, HelpPage> = {
           "Lexoni sa rreshta do të ruhen dhe cilët kanë gabime.",
           "Nëse është në rregull, klikoni butonin **Po, …** për ta ruajtur.",
         ],
-        img: "import",
+        img: "import-steps",
       },
       {
         q: "Si duhen shkruar datat dhe shumat?",
@@ -777,6 +1095,7 @@ export const HELP: Record<string, HelpPage> = {
           "Klikoni **Kontrollo dokumentin**, pastaj konfirmoni.",
         ],
         text: "Borxhi i klientëve kthehet. Pagesat e importuara para 22 Dhjetorit 2026 nuk e kanë zbritur borxhin, prandaj fshirja e tyre nuk e ndryshon.",
+        img: "import-delete",
       },
       {
         q: "Si të ndryshoj shumë të dhëna njëherësh?",
@@ -789,6 +1108,7 @@ export const HELP: Record<string, HelpPage> = {
           "Klikoni **Anulo**, lexoni çfarë do të fshihet dhe konfirmoni.",
         ],
         text: "Klientët dhe aktivitetet anulohen brenda 48 orëve. Pagesat mund të anulohen në çdo kohë. Klienti që ka tashmë veprime nuk fshihet.",
+        show: ["has:Historiku"],
       },
     ],
   },
@@ -801,11 +1121,23 @@ export const HELP: Record<string, HelpPage> = {
         q: "Si të shtoj një përdorues?",
         roles: ADMIN,
         steps: [
-          "Klikoni **Përdorues i Ri** (në telefon: **Shto**).",
+          "Klikoni **Përdorues i Ri**.",
           "Shkruani emrin e përdoruesit, emrin e plotë, rolin, zyrën dhe fjalëkalimin (së paku 8 shenja).",
           "Klikoni **Krijo Përdoruesin**.",
         ],
-        img: "users",
+        img: "users-new",
+        show: ["Përdorues i Ri"],
+      },
+      {
+        q: "Çfarë bëjnë butonat te përdoruesi?",
+        roles: ADMIN,
+        steps: [
+          "Çelësi: vendos një fjalëkalim të ri.",
+          "Lapsi: ndryshon emrin, rolin ose zyrën.",
+          "Personi me x: e çaktivizon llogarinë.",
+        ],
+        phone: { steps: undefined, text: "Prekni **⋮** te përdoruesi: ndrysho, rivendos fjalëkalimin ose çaktivizo." },
+        img: "users-actions",
       },
       {
         q: "Çfarë mund të bëjë secili rol?",
@@ -817,17 +1149,13 @@ export const HELP: Record<string, HelpPage> = {
         ],
       },
       {
-        q: "Si të rivendos një fjalëkalim?",
-        roles: ADMIN,
-        steps: [
-          "Te përdoruesi klikoni ikonën e çelësit.",
-          "Shkruani dy herë fjalëkalimin e ri dhe klikoni **Rivendos Fjalëkalimin**.",
-        ],
-      },
-      {
         q: "Dikush nuk punon më. Çfarë bëj?",
         roles: ADMIN,
-        text: "Klikoni **Çaktivizo** (ikona e personit me x). Humb qasjen menjëherë. Te skeda **Joaktiv** mund ta riaktivizoni. Klientët e tij kalojini te dikush tjetër.",
+        text: "Zgjidhni **Çaktivizo**. Humb qasjen menjëherë. Te skeda **Joaktiv** mund ta riaktivizoni. Klientët e tij kalojini te dikush tjetër.",
+      },
+      {
+        q: "Çfarë do të thotë MFA ✓ dhe MFA ✗?",
+        text: "✓: përdoruesi e ka aktivizuar hyrjen me dy hapa. ✗: hyn vetëm me fjalëkalim.",
       },
     ],
   },
@@ -836,7 +1164,7 @@ export const HELP: Record<string, HelpPage> = {
     title: "Zyret",
     intro: "Krahasimi i zyrave: klientët, zyrtarët, borxhi, arkëtimet dhe aktivitetet.",
     topics: [
-      { q: "Si të ndryshoj periudhën?", text: "Me **Periudha** ndryshojnë arkëtimet dhe aktivitetet. Numrat e tjerë tregojnë gjendjen e sotme." },
+      { q: "Si të ndryshoj periudhën?", text: "Me **Periudha** ndryshojnë arkëtimet dhe aktivitetet. Numrat e tjerë tregojnë gjendjen e sotme.", show: ["has:Ky muaj"] },
       {
         q: "Si të shtoj një zyrë?",
         roles: ADMIN,
@@ -845,6 +1173,8 @@ export const HELP: Record<string, HelpPage> = {
           "Shkruani emrin dhe kodin (2 deri në 10 shkronja të mëdha).",
           "Klikoni **Krijo Zyrën**.",
         ],
+        img: "offices-new",
+        show: ["Shto Zyrë"],
       },
     ],
   },
@@ -861,23 +1191,65 @@ export const HELP: Record<string, HelpPage> = {
           "Shkruani kodin 6-shifror dhe klikoni **Konfirmo dhe Aktivizo**.",
         ],
         text: "Pas kësaj, sa herë hyni do t'ju kërkohet kodi nga telefoni.",
+        img: "mfa",
+        show: ["Aktivizo"],
+      },
+      {
+        q: "Si ta çaktivizoj MFA?",
+        steps: [
+          "Klikoni **Çaktivizo**.",
+          "Shkruani kodin nga aplikacioni dhe klikoni **Konfirmo Çaktivizimin**.",
+        ],
+        show: ["Çaktivizo"],
       },
       { q: "Si ta ndryshoj emrin ose rolin?", text: "Nuk ndryshohen këtu. Kontaktoni administratorin." },
     ],
   },
 };
 
-/** The help for the page at `pathname`, with only the questions meant for this role. */
-export function helpFor(pathname: string, role?: string): HelpPage | null {
-  const key = HELP[pathname] ? pathname
+/** The page whose help belongs to `pathname`. */
+function keyFor(pathname: string): string | null {
+  return HELP[pathname] ? pathname
     : /^\/cases\/[^/]+$/.test(pathname) ? "/cases/[id]"
     : /^\/monitoring\/[^/]+$/.test(pathname) ? "/monitoring/[id]"
     : null;
+}
+
+export function forRole(topics: HelpTopic[], role?: string): HelpTopic[] {
+  return topics.filter((t) => !t.roles || t.roles.includes((role ?? "VIEWER") as Role));
+}
+
+/** The help for the page at `pathname`, with only the questions meant for this role. */
+export function helpFor(pathname: string, role?: string): HelpPage | null {
+  const key = keyFor(pathname);
   const page = key ? HELP[key] : null;
   if (!page || (page.roles && !page.roles.includes(role as Role))) return null;
   return { ...page, topics: forRole(page.topics, role) };
 }
 
-export function forRole(topics: HelpTopic[], role?: string): HelpTopic[] {
-  return topics.filter((t) => !t.roles || t.roles.includes((role ?? "VIEWER") as Role));
+/** Upper/lower case and ë/ç do not matter when searching. */
+const fold = (s: string) => s.toLowerCase().replace(/ë/g, "e").replace(/ç/g, "c").replace(/\*\*/g, "");
+
+const textOf = (b?: HelpBody) => b ? [b.text, ...(b.steps ?? []), ...(b.list ?? [])].join(" ") : "";
+
+/** Questions from every page this role can use that contain every word of `query`, best first. */
+export function searchHelp(query: string, role: string | undefined, allowed: (path: string) => boolean) {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const sources = [
+    ...Object.entries(HELP)
+      .filter(([path, page]) => allowed(path) && (!page.roles || page.roles.includes(role as Role)))
+      .map(([, page]) => ({ where: page.title, topics: forRole(page.topics, role) })),
+    { where: "Për gjithë faqen", topics: forRole(GENERAL_TOPICS, role) },
+  ];
+  return sources
+    .flatMap(({ where, topics }) => topics.map((topic) => {
+      const q = fold(topic.q), all = q + " " + fold(textOf(topic) + " " + textOf(topic.phone) + " " + where);
+      // A match in the question counts for more than one inside the answer
+      const score = words.every((w) => all.includes(w)) ? 1 + words.filter((w) => q.includes(w)).length : 0;
+      return { where, topic, score };
+    }))
+    .filter((r) => r.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 12);
 }

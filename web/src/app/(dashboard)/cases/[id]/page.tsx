@@ -1,6 +1,8 @@
 "use client";
 
 import HelpButton from "@/components/layout/Help";
+import { useIsMobile } from "@/lib/useIsMobile";
+import { MobileCase } from "./mobile";
 import { fmtDate } from "@/lib/date";
 import { useState, useEffect, useRef } from "react";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
@@ -614,6 +616,7 @@ export default function CaseDetailPage() {
   const searchParams = useSearchParams();
   const caseId = params?.id as string;
   const { user, can } = useAuth();
+  const isMobile = useIsMobile();
   const [confirmModal, openConfirm] = useConfirm();
   const { toast } = useToast();
 
@@ -937,9 +940,84 @@ export default function CaseDetailPage() {
     );
   }
 
-  return (
-    <div className="flex flex-col min-h-screen bg-gray-50">
-      {/* Modals */}
+  // Pop-ups shared by the desktop and the phone layout
+  const legalInput = (hasErr?: boolean) =>
+    `w-full px-3 py-2 text-[13px] border rounded-lg focus:outline-none transition-colors ${hasErr ? "border-red-400 bg-red-50/30" : "border-gray-200 focus:border-brand-400"}`;
+  const legalModal = showAddLegal && (
+                <Modal onClose={() => !legalSaving && setShowAddLegal(false)} maxWidth="max-w-lg">
+                  <ModalHeader title="Procedim i Ri Gjyqësor" onClose={() => setShowAddLegal(false)} />
+                  <ModalBody className="space-y-4">
+                    {legalError && <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-[13px] text-red-700">{legalError}</div>}
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Gjykata <span className="text-red-500">*</span></label>
+                        <input value={legalForm.court} onChange={(e) => setLegalForm((f) => ({ ...f, court: e.target.value }))} placeholder="p.sh. Gjykata Themelore Prishtinë" className={legalInput(!legalForm.court.trim() && legalError ? true : false)} />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">C.nr.</label>
+                        <input value={legalForm.legalCaseNumber} onChange={(e) => setLegalForm((f) => ({ ...f, legalCaseNumber: e.target.value }))} placeholder="p.sh. C.nr.123/2026 (opsionale)" className={legalInput()} />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">P.nr.</label>
+                      <input value={legalForm.legalCaseNumberP} onChange={(e) => setLegalForm((f) => ({ ...f, legalCaseNumberP: e.target.value }))} placeholder="p.sh. P.nr.456/2026 (opsionale)" className={legalInput()} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Data e Inicimit <span className="text-red-500">*</span></label>
+                        <DatePicker value={legalForm.initiationDate} onChange={(v) => setLegalForm((f) => ({ ...f, initiationDate: v }))} placeholder="Zgjidhni datën" />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Data e Seancës <span className="text-red-500">*</span></label>
+                        <DatePicker value={legalForm.hearingDate} onChange={(v) => setLegalForm((f) => ({ ...f, hearingDate: v }))} placeholder="Zgjidhni datën" />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Seanca Tjetër</label>
+                      <DatePicker value={legalForm.nextHearingDate} onChange={(v) => setLegalForm((f) => ({ ...f, nextHearingDate: v }))} placeholder="Zgjidhni datën" />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Shënime</label>
+                      <textarea value={legalForm.notes} onChange={(e) => setLegalForm((f) => ({ ...f, notes: e.target.value }))} rows={3} placeholder="Opsionale…" className={`${legalInput()} resize-none`} />
+                    </div>
+                  </ModalBody>
+                  <ModalFooter onClose={() => setShowAddLegal(false)} onConfirm={submitLegal} confirmLabel={legalSaving ? "Duke ruajtur…" : "Regjistro"} loading={legalSaving} variant="brand" />
+                </Modal>
+              );
+  const uploadModal = showUpload && (
+              <Modal onClose={() => setShowUpload(false)} maxWidth="max-w-md">
+                <ModalHeader title="Ngarko Dokument" onClose={() => setShowUpload(false)} />
+                <ModalBody className="space-y-4">
+                  {uploadError && <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-[13px] text-red-700">{uploadError}</div>}
+                  <div>
+                    <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Skedari <span className="text-red-500">*</span></label>
+                    <input ref={fileInputRef} type="file" onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
+                      className="w-full text-[13px] text-gray-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-[12px] file:font-medium file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100 cursor-pointer" />
+                    {uploadFile && <p className="mt-1 text-[11px] text-gray-400">{(uploadFile.size / 1024).toFixed(0)} KB</p>}
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Lloji i Dokumentit</label>
+                    <Select value={uploadType} onChange={setUploadType} options={[
+                      { value: "CONTRACT", label: "Kontratë" },
+                      { value: "ID_DOCUMENT", label: "Dokument Identiteti" },
+                      { value: "COLLATERAL", label: "Kolateral" },
+                      { value: "COURT_ORDER", label: "Urdhër Gjykate" },
+                      { value: "PAYMENT_PROOF", label: "Vërtetim Pagese" },
+                      { value: "AGREEMENT", label: "Marrëveshje" },
+                      { value: "CORRESPONDENCE", label: "Korrespondencë" },
+                      { value: "OTHER", label: "Tjetër" },
+                    ]} />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Shënime <span className="text-gray-300 font-normal normal-case text-[10px]">(opsionale)</span></label>
+                    <input value={uploadNotes} onChange={(e) => setUploadNotes(e.target.value)} placeholder="Përshkrim i shkurtër…"
+                      className="w-full px-3 py-2 text-[13px] border border-gray-200 rounded-lg focus:outline-none focus:border-brand-400 transition-colors" />
+                  </div>
+                </ModalBody>
+                <ModalFooter onClose={() => setShowUpload(false)} onConfirm={submitUpload} confirmLabel={uploading ? "Duke ngarkuar…" : "Ngarko"} loading={uploading} disabled={!uploadFile} variant="brand" />
+              </Modal>
+            );
+  const topModals = (<>
       {confirmModal}
       {showLogActivity && <LogActivityModal caseId={caseId} onClose={() => setShowLogActivity(false)} onSuccess={() => { loadCase(); toast("Aktiviteti u regjistrua"); }} />}
       {showAddPayment && <AddPaymentModal caseId={caseId} officerId={user?.id} onClose={() => setShowAddPayment(false)} onSuccess={() => { loadCase(); toast("Pagesa u regjistrua"); }} />}
@@ -1018,6 +1096,119 @@ export default function CaseDetailPage() {
           <ModalFooter onClose={() => setShowEditCase(false)} onConfirm={saveEditCase} confirmLabel={editSaving ? "Duke ruajtur…" : "Ruaj Ndryshimet"} loading={editSaving} variant="brand" />
         </Modal>
       )}
+  </>);
+  const bottomModals = (<>
+      {/* ── Delete activity modal ─────────────────────────────── */}
+      {deleteActivityTarget && (
+        <Modal onClose={() => !deleteActivitySaving && setDeleteActivityTarget(null)}>
+          <ModalHeader
+            title="Fshi Aktivitetin"
+            onClose={() => setDeleteActivityTarget(null)}
+            icon={<div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center"><Trash2 size={15} className="text-red-500" /></div>}
+          />
+          <ModalBody className="space-y-4">
+            <p className="text-[13px] text-gray-500 leading-relaxed">
+              Aktiviteti do të fshihet nga kronologjia e klientit. Të dhënat ruhen në databazë për auditim.
+            </p>
+            <div>
+              <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">
+                Pse po e fshini këtë aktivitet? <span className="text-red-500">*</span>
+              </label>
+              <textarea
+                value={deleteActivityReason}
+                onChange={(e) => { setDeleteActivityReason(e.target.value); setDeleteActivityError(""); }}
+                placeholder="p.sh. U regjistrua gabimisht, dublikatë e aktivitetit…"
+                rows={3}
+                className="w-full px-3 py-2.5 text-[13px] border border-gray-200 rounded-xl focus:outline-none focus:border-brand-400 transition-colors resize-none"
+              />
+            </div>
+            {deleteActivityError && <p className="text-[12px] text-red-600">{deleteActivityError}</p>}
+          </ModalBody>
+          <ModalFooter
+            onClose={() => setDeleteActivityTarget(null)}
+            onConfirm={handleDeleteActivity}
+            confirmLabel={deleteActivitySaving ? "Duke fshirë..." : "Fshi Aktivitetin"}
+            loading={deleteActivitySaving}
+            disabled={!deleteActivityReason.trim()}
+            variant="danger"
+          />
+        </Modal>
+      )}
+
+      {/* ── Archive modal ─────────────────────────────────────── */}
+      {showArchive && (
+        <Modal onClose={() => !archiveSaving && setShowArchive(false)}>
+          <ModalHeader
+            title="Hiq Klientin"
+            onClose={() => setShowArchive(false)}
+            icon={<div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center"><Trash2 size={15} className="text-red-500" /></div>}
+          />
+          <ModalBody className="space-y-4">
+            <p className="text-[13px] text-gray-500 leading-relaxed">
+              Klienti do të fshihet nga lista dhe nuk do të shfaqet më. Të dhënat ruhen në databazë për auditim.
+            </p>
+            <div>
+              <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">
+                Pse po e hiqni këtë klient? <span className="text-red-500">*</span>
+              </label>
+              <textarea
+                value={archiveReason}
+                onChange={(e) => { setArchiveReason(e.target.value); setArchiveError(""); }}
+                placeholder="p.sh. U importua gabimisht, dublikatë e klientit K0422/44…"
+                rows={3}
+                className="w-full px-3 py-2.5 text-[13px] border border-gray-200 rounded-xl focus:outline-none focus:border-brand-400 transition-colors resize-none"
+              />
+            </div>
+            {archiveError && <p className="text-[12px] text-red-600">{archiveError}</p>}
+          </ModalBody>
+          <ModalFooter
+            onClose={() => setShowArchive(false)}
+            onConfirm={handleArchiveCase}
+            confirmLabel={archiveSaving ? "Duke hequr..." : "Hiq Klientin"}
+            loading={archiveSaving}
+            disabled={!archiveReason.trim()}
+            variant="danger"
+          />
+        </Modal>
+      )}
+  </>);
+
+  const payInstallment = async (id: string) => {
+    try {
+      await agreementsApi.payInstallment(id);
+      loadCase();
+      toast("Kësti u shënua si i paguar dhe pagesa u regjistrua.", "success");
+    } catch (e: any) { toast(e.message ?? "Gabim gjatë regjistrimit.", "error"); }
+  };
+
+  if (isMobile) return (
+    <MobileCase
+      caseData={caseData}
+      labels={{ activity: ACT_LABEL, outcome: OUTCOME_LABEL, icon: ACT_ICON }}
+      tabs={TABS} tab={activeTab} setTab={setActiveTab}
+      back={() => (window.history.length > 1 ? router.back() : router.push("/cases"))}
+      can={can}
+      canVoidPayment={user?.role === "ADMIN" || user?.role === "MANAGER"}
+      numbers={{ outstanding, totalCollected, recoveryRate, daysSincePay, disbursed }}
+      parties={parties}
+      history={{ loading: allActivitiesLoading, activities: allActivities, payments: allPayments, exportExcel: exportHistoriaToExcel }}
+      docs={{ loading: docsLoading, rows: docs, download: downloadDoc, remove: deleteDoc }}
+      act={{
+        logActivity: () => setShowLogActivity(true), addPayment: () => setShowAddPayment(true), agreement: () => setShowAgreement(true),
+        editCase: openEditCase, status: () => { setStatusForm({ status, note: "" }); setShowStatusUpdate(true); },
+        archive: () => { setArchiveReason(""); setArchiveError(""); setShowArchive(true); },
+        addLegal: () => setShowAddLegal(true), upload: () => setShowUpload(true),
+        editActivity: setEditActivityTarget, deleteActivity, voidPayment: setCaseVoidTarget,
+        payInstallment,
+      }}
+      modals={<>{topModals}{bottomModals}{legalModal}{uploadModal}</>}
+    />
+  );
+
+  return (
+    <div className="flex flex-col min-h-screen bg-gray-50">
+      {/* Modals */}
+      {topModals}
 
       {/* ── Case header ── */}
       <div className="bg-white border-b border-gray-200 px-4 md:px-6 pt-4 pb-0">
@@ -1534,47 +1725,7 @@ export default function CaseDetailPage() {
           return (
             <div className="space-y-4">
               {/* Add legal proceeding modal */}
-              {showAddLegal && (
-                <Modal onClose={() => !legalSaving && setShowAddLegal(false)} maxWidth="max-w-lg">
-                  <ModalHeader title="Procedim i Ri Gjyqësor" onClose={() => setShowAddLegal(false)} />
-                  <ModalBody className="space-y-4">
-                    {legalError && <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-[13px] text-red-700">{legalError}</div>}
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Gjykata <span className="text-red-500">*</span></label>
-                        <input value={legalForm.court} onChange={(e) => setLegalForm((f) => ({ ...f, court: e.target.value }))} placeholder="p.sh. Gjykata Themelore Prishtinë" className={inp(!legalForm.court.trim() && legalError ? true : false)} />
-                      </div>
-                      <div>
-                        <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">C.nr.</label>
-                        <input value={legalForm.legalCaseNumber} onChange={(e) => setLegalForm((f) => ({ ...f, legalCaseNumber: e.target.value }))} placeholder="p.sh. C.nr.123/2026 (opsionale)" className={inp()} />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">P.nr.</label>
-                      <input value={legalForm.legalCaseNumberP} onChange={(e) => setLegalForm((f) => ({ ...f, legalCaseNumberP: e.target.value }))} placeholder="p.sh. P.nr.456/2026 (opsionale)" className={inp()} />
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Data e Inicimit <span className="text-red-500">*</span></label>
-                        <DatePicker value={legalForm.initiationDate} onChange={(v) => setLegalForm((f) => ({ ...f, initiationDate: v }))} placeholder="Zgjidhni datën" />
-                      </div>
-                      <div>
-                        <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Data e Seancës <span className="text-red-500">*</span></label>
-                        <DatePicker value={legalForm.hearingDate} onChange={(v) => setLegalForm((f) => ({ ...f, hearingDate: v }))} placeholder="Zgjidhni datën" />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Seanca Tjetër</label>
-                      <DatePicker value={legalForm.nextHearingDate} onChange={(v) => setLegalForm((f) => ({ ...f, nextHearingDate: v }))} placeholder="Zgjidhni datën" />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Shënime</label>
-                      <textarea value={legalForm.notes} onChange={(e) => setLegalForm((f) => ({ ...f, notes: e.target.value }))} rows={3} placeholder="Opsionale…" className={`${inp()} resize-none`} />
-                    </div>
-                  </ModalBody>
-                  <ModalFooter onClose={() => setShowAddLegal(false)} onConfirm={submitLegal} confirmLabel={legalSaving ? "Duke ruajtur…" : "Regjistro"} loading={legalSaving} variant="brand" />
-                </Modal>
-              )}
+              {legalModal}
 
               {lp.length === 0 ? (
                 <div className="bg-white rounded-xl border border-gray-200">
@@ -1634,39 +1785,7 @@ export default function CaseDetailPage() {
         {activeTab === "Dokumenta" && (
           <div className="bg-white rounded-xl border border-gray-200">
             {/* Upload modal */}
-            {showUpload && (
-              <Modal onClose={() => setShowUpload(false)} maxWidth="max-w-md">
-                <ModalHeader title="Ngarko Dokument" onClose={() => setShowUpload(false)} />
-                <ModalBody className="space-y-4">
-                  {uploadError && <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-[13px] text-red-700">{uploadError}</div>}
-                  <div>
-                    <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Skedari <span className="text-red-500">*</span></label>
-                    <input ref={fileInputRef} type="file" onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
-                      className="w-full text-[13px] text-gray-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-[12px] file:font-medium file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100 cursor-pointer" />
-                    {uploadFile && <p className="mt-1 text-[11px] text-gray-400">{(uploadFile.size / 1024).toFixed(0)} KB</p>}
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Lloji i Dokumentit</label>
-                    <Select value={uploadType} onChange={setUploadType} options={[
-                      { value: "CONTRACT", label: "Kontratë" },
-                      { value: "ID_DOCUMENT", label: "Dokument Identiteti" },
-                      { value: "COLLATERAL", label: "Kolateral" },
-                      { value: "COURT_ORDER", label: "Urdhër Gjykate" },
-                      { value: "PAYMENT_PROOF", label: "Vërtetim Pagese" },
-                      { value: "AGREEMENT", label: "Marrëveshje" },
-                      { value: "CORRESPONDENCE", label: "Korrespondencë" },
-                      { value: "OTHER", label: "Tjetër" },
-                    ]} />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">Shënime <span className="text-gray-300 font-normal normal-case text-[10px]">(opsionale)</span></label>
-                    <input value={uploadNotes} onChange={(e) => setUploadNotes(e.target.value)} placeholder="Përshkrim i shkurtër…"
-                      className="w-full px-3 py-2 text-[13px] border border-gray-200 rounded-lg focus:outline-none focus:border-brand-400 transition-colors" />
-                  </div>
-                </ModalBody>
-                <ModalFooter onClose={() => setShowUpload(false)} onConfirm={submitUpload} confirmLabel={uploading ? "Duke ngarkuar…" : "Ngarko"} loading={uploading} disabled={!uploadFile} variant="brand" />
-              </Modal>
-            )}
+            {uploadModal}
 
             <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
               <h3 className="text-[13px] font-semibold text-gray-900">Dokumenta {docs.length > 0 && <span className="text-gray-400 font-normal">· {docs.length}</span>}</h3>
@@ -1720,79 +1839,7 @@ export default function CaseDetailPage() {
 
       </div>
 
-      {/* ── Delete activity modal ─────────────────────────────── */}
-      {deleteActivityTarget && (
-        <Modal onClose={() => !deleteActivitySaving && setDeleteActivityTarget(null)}>
-          <ModalHeader
-            title="Fshi Aktivitetin"
-            onClose={() => setDeleteActivityTarget(null)}
-            icon={<div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center"><Trash2 size={15} className="text-red-500" /></div>}
-          />
-          <ModalBody className="space-y-4">
-            <p className="text-[13px] text-gray-500 leading-relaxed">
-              Aktiviteti do të fshihet nga kronologjia e klientit. Të dhënat ruhen në databazë për auditim.
-            </p>
-            <div>
-              <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">
-                Pse po e fshini këtë aktivitet? <span className="text-red-500">*</span>
-              </label>
-              <textarea
-                value={deleteActivityReason}
-                onChange={(e) => { setDeleteActivityReason(e.target.value); setDeleteActivityError(""); }}
-                placeholder="p.sh. U regjistrua gabimisht, dublikatë e aktivitetit…"
-                rows={3}
-                className="w-full px-3 py-2.5 text-[13px] border border-gray-200 rounded-xl focus:outline-none focus:border-brand-400 transition-colors resize-none"
-              />
-            </div>
-            {deleteActivityError && <p className="text-[12px] text-red-600">{deleteActivityError}</p>}
-          </ModalBody>
-          <ModalFooter
-            onClose={() => setDeleteActivityTarget(null)}
-            onConfirm={handleDeleteActivity}
-            confirmLabel={deleteActivitySaving ? "Duke fshirë..." : "Fshi Aktivitetin"}
-            loading={deleteActivitySaving}
-            disabled={!deleteActivityReason.trim()}
-            variant="danger"
-          />
-        </Modal>
-      )}
-
-      {/* ── Archive modal ─────────────────────────────────────── */}
-      {showArchive && (
-        <Modal onClose={() => !archiveSaving && setShowArchive(false)}>
-          <ModalHeader
-            title="Hiq Klientin"
-            onClose={() => setShowArchive(false)}
-            icon={<div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center"><Trash2 size={15} className="text-red-500" /></div>}
-          />
-          <ModalBody className="space-y-4">
-            <p className="text-[13px] text-gray-500 leading-relaxed">
-              Klienti do të fshihet nga lista dhe nuk do të shfaqet më. Të dhënat ruhen në databazë për auditim.
-            </p>
-            <div>
-              <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5 block">
-                Pse po e hiqni këtë klient? <span className="text-red-500">*</span>
-              </label>
-              <textarea
-                value={archiveReason}
-                onChange={(e) => { setArchiveReason(e.target.value); setArchiveError(""); }}
-                placeholder="p.sh. U importua gabimisht, dublikatë e klientit K0422/44…"
-                rows={3}
-                className="w-full px-3 py-2.5 text-[13px] border border-gray-200 rounded-xl focus:outline-none focus:border-brand-400 transition-colors resize-none"
-              />
-            </div>
-            {archiveError && <p className="text-[12px] text-red-600">{archiveError}</p>}
-          </ModalBody>
-          <ModalFooter
-            onClose={() => setShowArchive(false)}
-            onConfirm={handleArchiveCase}
-            confirmLabel={archiveSaving ? "Duke hequr..." : "Hiq Klientin"}
-            loading={archiveSaving}
-            disabled={!archiveReason.trim()}
-            variant="danger"
-          />
-        </Modal>
-      )}
+      {bottomModals}
     </div>
   );
 }

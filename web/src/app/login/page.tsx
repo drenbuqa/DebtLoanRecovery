@@ -139,7 +139,7 @@ export default function LoginPage() {
         fontFamily: "system-ui, -apple-system, sans-serif",
         padding: "24px 16px",
       }}>
-        <div style={{
+        <div className="max-md:!px-6 max-md:!py-9" style={{
           background: "#ffffff",
           borderRadius: 20,
           boxShadow: "0 8px 40px rgba(0,0,0,0.08), 0 1px 3px rgba(0,0,0,0.04)",
@@ -186,6 +186,7 @@ export default function LoginPage() {
                     />
                     <button
                       type="button"
+                      className="max-md:!right-[3px] max-md:!p-[11px]"
                       onClick={() => setShowPassword((v) => !v)}
                       style={{
                         position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)",

@@ -82,16 +82,16 @@ function FieldGuide({ fields, color = "gray" }: { fields: FieldDef[]; color?: "b
         <div className="border-t border-gray-100">
           <div className="grid grid-cols-1 divide-y divide-gray-50">
             {fields.map(f => (
-              <div key={f.name} className="flex items-start gap-3 px-4 py-2.5 bg-white hover:bg-gray-50/60 transition-colors">
-                <code className="text-[11px] font-mono font-semibold text-gray-700 mt-0.5 shrink-0 min-w-[140px]">{f.name}</code>
+              <div key={f.name} className="flex items-start gap-3 px-4 py-2.5 bg-white hover:bg-gray-50/60 transition-colors max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1">
+                <code className="text-[11px] font-mono font-semibold text-gray-700 mt-0.5 shrink-0 min-w-[140px] max-md:min-w-0">{f.name}</code>
                 <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border mt-0.5 shrink-0 ${f.required ? accent.badge : accent.opt}`}>
                   {f.required ? "E detyrueshme" : "Opsionale"}
                 </span>
-                <span className="text-[12px] text-gray-500 leading-snug">{f.desc}</span>
+                <span className="text-[12px] text-gray-500 leading-snug max-md:basis-full">{f.desc}</span>
               </div>
             ))}
           </div>
-          <div className="px-4 py-2.5 bg-gray-50 border-t border-gray-100 flex items-center gap-1.5">
+          <div className="px-4 py-2.5 bg-gray-50 border-t border-gray-100 flex items-center gap-1.5 max-md:flex-wrap">
             <span className="text-[11px] text-gray-400">Formati i datave:</span>
             <code className="text-[11px] font-mono text-gray-600">YYYY-MM-DD</code>
             <span className="text-[11px] text-gray-400">ose</span>
@@ -326,7 +326,7 @@ function HistoryRow({ job, onRollback, showType }: { job: any; onRollback: () =>
         <RollbackModal job={job} onClose={() => setShowRollback(false)} onSuccess={onRollback} />
       )}
       <div className="border border-gray-200 rounded-xl overflow-hidden bg-white" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
-        <div className="flex items-center gap-3 px-4 py-3">
+        <div className="flex items-center gap-3 px-4 py-3 max-md:flex-wrap max-md:px-3.5">
           <FileSpreadsheet size={15} className="text-gray-400 shrink-0" />
           <div className="flex-1 min-w-0 cursor-pointer" onClick={() => canExpand && setOpen(v => !v)}>
             <div className="flex items-center gap-2 flex-wrap">
@@ -336,8 +336,13 @@ function HistoryRow({ job, onRollback, showType }: { job: any; onRollback: () =>
             <div className="text-[11px] text-gray-400 mt-0.5">
               {fmtDate(job.createdAt)} · {job.uploadedBy?.fullName ?? "—"}
             </div>
+            <div className="mt-1 flex flex-wrap gap-x-3 text-[12.5px] md:hidden">
+              <span className="text-emerald-600 font-semibold">{fmt(job.successfulRows)} ✓</span>
+              {(job.failedRows ?? 0) > 0 && <span className="text-red-500 font-semibold">{fmt(job.failedRows)} gabime</span>}
+              {skippedRows > 0 && <span className="text-amber-600">{fmt(skippedRows)} anashkaluar</span>}
+            </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 max-md:w-full max-md:justify-end">
             <div className="hidden md:flex items-center gap-3 text-[12px]">
               <span className="text-emerald-600 font-semibold">{fmt(job.successfulRows)} ✓</span>
               {(job.failedRows ?? 0) > 0 && <span className="text-red-500 font-semibold">{fmt(job.failedRows)} gabime</span>}
@@ -346,12 +351,12 @@ function HistoryRow({ job, onRollback, showType }: { job: any; onRollback: () =>
             <StatusBadge status={job.status} allSkipped={allSkipped} />
             {canShowRollback && (
               <button onClick={() => setShowRollback(true)} title="Anulo importin"
-                className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-gray-500 bg-gray-50 hover:bg-red-50 hover:text-red-600 border border-gray-200 hover:border-red-200 rounded-lg transition-all">
+                className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-gray-500 bg-gray-50 hover:bg-red-50 hover:text-red-600 border border-gray-200 hover:border-red-200 rounded-lg transition-all max-md:h-9 max-md:px-3.5 max-md:text-[13px]">
                 <RotateCcw size={11} /> Anulo
               </button>
             )}
             {canExpand && (
-              <button onClick={() => setOpen(v => !v)} className="text-gray-400 hover:text-gray-600 p-0.5">
+              <button onClick={() => setOpen(v => !v)} className="text-gray-400 hover:text-gray-600 p-0.5 max-md:p-2.5">
                 {open ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
               </button>
             )}
@@ -804,7 +809,7 @@ function ClientsTab({
   const leftRef = useRef<HTMLDivElement>(null);
   const rightRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (leftRef.current && rightRef.current)
+    if (window.innerWidth >= 768 && leftRef.current && rightRef.current)
       rightRef.current.style.minHeight = leftRef.current.offsetHeight + 'px';
   }, []);
   return (
@@ -892,7 +897,7 @@ function ClientsTab({
         </div>
 
         {/* Right: upload panel */}
-        <div ref={rightRef} className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div ref={rightRef} className="md:flex-1 self-start max-md:self-stretch bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           <UploadCard onUpload={uploadClients} onDone={onRollback} noun="klientë" />
         </div>
@@ -912,7 +917,7 @@ function ActivitiesTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
   const leftRef = useRef<HTMLDivElement>(null);
   const rightRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (leftRef.current && rightRef.current)
+    if (window.innerWidth >= 768 && leftRef.current && rightRef.current)
       rightRef.current.style.minHeight = leftRef.current.offsetHeight + 'px';
   }, []);
   return (
@@ -982,7 +987,7 @@ function ActivitiesTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         </div>
 
         {/* Right */}
-        <div ref={rightRef} className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div ref={rightRef} className="md:flex-1 self-start max-md:self-stretch bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           <div className="flex flex-col flex-1">
             <UploadCard
@@ -1008,7 +1013,7 @@ function PaymentsTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
   const leftRef = useRef<HTMLDivElement>(null);
   const rightRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (leftRef.current && rightRef.current)
+    if (window.innerWidth >= 768 && leftRef.current && rightRef.current)
       rightRef.current.style.minHeight = leftRef.current.offsetHeight + 'px';
   }, []);
   return (
@@ -1075,7 +1080,7 @@ function PaymentsTab({ jobs, loadingJobs, onRollback, onRefresh, refData }: {
         </div>
 
         {/* Right */}
-        <div ref={rightRef} className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div ref={rightRef} className="md:flex-1 self-start max-md:self-stretch bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni Skedarin</p>
           <div className="flex flex-col flex-1">
             <UploadCard
@@ -1121,7 +1126,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
   const rightRef = useRef<HTMLDivElement>(null);
   const selected = BULK_OPTIONS.find(o => o.key === type)!;
   useEffect(() => {
-    if (leftRef.current && rightRef.current)
+    if (window.innerWidth >= 768 && leftRef.current && rightRef.current)
       rightRef.current.style.minHeight = leftRef.current.offsetHeight + 'px';
   }, []);;
 
@@ -1275,7 +1280,7 @@ function UpdatesTab({ officers, institutions, cities, offices, jobs, loadingJobs
         </div>
 
         {/* Right: upload */}
-        <div ref={rightRef} className="md:flex-1 self-start bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+        <div ref={rightRef} className="md:flex-1 self-start max-md:self-stretch bg-white rounded-2xl border border-gray-200 p-5 flex flex-col" style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-4">Ngarkoni & Aplikoni</p>
           {/* key: switching the type starts over */}
           <UploadCard key={type}
@@ -1381,13 +1386,13 @@ export default function ImportPage() {
 
       {/* Tab bar */}
       <div className="bg-white border-b border-gray-200 px-4 md:px-6">
-        <nav className="flex gap-0 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+        <nav className="flex gap-0 overflow-x-auto max-md:flex-wrap max-md:gap-2 max-md:py-3" style={{ scrollbarWidth: "none" }}>
           {TABS.map(({ key, label, icon: Icon, color }) => (
             <button key={key} onClick={() => setTab(key)}
-              className={`flex items-center gap-2 px-5 py-4 text-[13px] font-medium border-b-2 -mb-px transition-all whitespace-nowrap ${
+              className={`flex items-center gap-2 px-5 py-4 text-[13px] font-medium border-b-2 -mb-px transition-all whitespace-nowrap max-md:mb-0 max-md:rounded-full max-md:border max-md:border-b max-md:px-3.5 max-md:py-2 ${
                 tab === key
                   ? TAB_ACTIVE[color]
-                  : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+                  : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 max-md:border-gray-200"
               }`}>
               <Icon size={14} />
               {label}

@@ -9,6 +9,9 @@ function useMounted() {
   return mounted;
 }
 import { ChevronDown, Check, Search, X } from "lucide-react";
+import { useIsMobile } from "@/lib/useIsMobile";
+import { Sheet } from "@/components/mobile/Sheet";
+import { MOptions } from "@/components/mobile/ui";
 
 export interface SelectOption {
   value: string;
@@ -30,6 +33,7 @@ interface SelectProps {
 
 export function Select({ value, onChange, options, placeholder = "Zgjidhni…", label, className = "", disabled = false, dropUp = false, searchable = false, clearable = false }: SelectProps) {
   const mounted = useMounted();
+  const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
@@ -61,7 +65,7 @@ export function Select({ value, onChange, options, placeholder = "Zgjidhni…", 
         setQuery("");
       }
     }
-    if (open) {
+    if (open && !isMobile) {
       document.addEventListener("mousedown", handler);
       document.body.style.overflow = "hidden";
     }
@@ -69,14 +73,14 @@ export function Select({ value, onChange, options, placeholder = "Zgjidhni…", 
       document.removeEventListener("mousedown", handler);
       document.body.style.overflow = "";
     };
-  }, [open]);
+  }, [open, isMobile]);
 
   useEffect(() => {
-    if (open && searchable && searchRef.current) {
+    if (open && searchable && !isMobile && searchRef.current) {
       setTimeout(() => searchRef.current?.focus(), 50);
     }
     if (!open) setQuery("");
-  }, [open, searchable]);
+  }, [open, searchable, isMobile]);
 
   function pick(val: string) {
     onChange(val);
@@ -145,8 +149,8 @@ export function Select({ value, onChange, options, placeholder = "Zgjidhni…", 
         type="button"
         disabled={disabled}
         onClick={() => { if (!open) setDropdownStyle(computeStyle()); setOpen((o) => !o); }}
-        style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 400 }}
-        className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border transition-all
+        style={{ fontFamily: "inherit", fontSize: isMobile ? 15 : 13, fontWeight: 400 }}
+        className={`max-md:h-11 max-md:rounded-xl w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border transition-all
           ${open
             ? "border-brand-400 shadow-[0_0_0_3px_rgba(167,139,250,0.15)] bg-white"
             : "border-gray-200 bg-white hover:border-gray-300"
@@ -154,7 +158,7 @@ export function Select({ value, onChange, options, placeholder = "Zgjidhni…", 
           ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}
           text-left`}
       >
-        <span className="flex items-center gap-1 min-w-0 flex-1" style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 400 }}>
+        <span className="flex items-center gap-1 min-w-0 flex-1" style={{ fontFamily: "inherit", fontSize: isMobile ? 15 : 13, fontWeight: 400 }}>
           {label && <span className="shrink-0" style={{ color: "#9ca3af" }}>{label} ·</span>}
           <span className={`truncate ${hasValue ? "text-gray-900" : "text-gray-400"}`}>
             {selected ? selected.label : placeholder}
@@ -166,7 +170,7 @@ export function Select({ value, onChange, options, placeholder = "Zgjidhni…", 
               role="button"
               tabIndex={-1}
               onMouseDown={clear}
-              className="w-4 h-4 flex items-center justify-center rounded text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+              className="max-md:hidden w-4 h-4 flex items-center justify-center rounded text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
             >
               <X size={11} />
             </span>
@@ -178,7 +182,28 @@ export function Select({ value, onChange, options, placeholder = "Zgjidhni…", 
         </span>
       </button>
 
-      {mounted && createPortal(dropdown, document.body)}
+      {!isMobile && mounted && createPortal(dropdown, document.body)}
+
+      {isMobile && (
+        <Sheet open={open} onClose={() => setOpen(false)} title={label ?? placeholder.replace(/…$/, "")}
+          action={clearable && hasValue ? { label: "Pastro", onClick: () => pick("") } : undefined}>
+          {(searchable || options.length > 8) && (
+            <div className="sticky top-0 z-10 border-b border-gray-100 bg-white px-4 py-2.5">
+              <div className="flex h-11 items-center gap-2 rounded-xl bg-gray-100 px-3">
+                <Search size={16} className="shrink-0 text-gray-400" />
+                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Kërko…"
+                  className="min-w-0 flex-1 bg-transparent text-[16px] text-gray-900 outline-none placeholder:text-gray-400" />
+              </div>
+            </div>
+          )}
+          {(() => {
+            const list = query.trim() ? options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase())) : options;
+            return list.length === 0
+              ? <p className="px-5 py-8 text-center text-[14px] text-gray-500">Nuk u gjet asgjë</p>
+              : <MOptions options={list} value={value} onPick={pick} />;
+          })()}
+        </Sheet>
+      )}
     </div>
   );
 }
