@@ -224,7 +224,7 @@ export function MobileCase(p: MobileCaseProps) {
               {quick.map((q) => (
                 <button key={q.label} type="button" onClick={q.onClick}
                   className={`flex h-[58px] flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[12.5px] font-semibold active:scale-[0.97] ${
-                    q.primary ? "bg-brand-600 text-white active:bg-brand-700" : "bg-gray-100 text-gray-800 active:bg-gray-200"}`}>
+                    q.primary ? "bg-brand-600 text-white active:bg-brand-700" : "bg-brand-50 text-brand-700 active:bg-brand-100"}`}>
                   <q.icon size={18} /> {q.label}
                 </button>
               ))}

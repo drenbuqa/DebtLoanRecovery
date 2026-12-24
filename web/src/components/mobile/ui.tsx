@@ -180,7 +180,7 @@ export function MChip({ children, active, onClick, icon: Icon, caret, disabled }
   );
 }
 
-/** Sections of a page as a sideways-scrolling strip; the chosen one is kept in view. */
+/** Sections of a page as a sideways-scrolling strip, underlined like the desktop tabs; the chosen one is kept in view. */
 export function MTabs<T extends string>({ options, value, onChange, className }: {
   options: { value: T; label: ReactNode; count?: number }[]; value: T; onChange: (v: T) => void; className?: string;
 }) {
@@ -191,15 +191,15 @@ export function MTabs<T extends string>({ options, value, onChange, className }:
     if (box && active) box.scrollLeft = active.offsetLeft - (box.clientWidth - active.offsetWidth) / 2;
   }, [value]);
   return (
-    <div ref={ref} role="tablist" className={cn("relative -mx-4 flex gap-1 overflow-x-auto px-4 scrollbar-hide", className)}>
+    <div ref={ref} role="tablist" className={cn("relative -mx-4 flex shrink-0 overflow-x-auto px-4 shadow-[inset_0_-1px_0_var(--color-gray-200)] scrollbar-hide", className)}>
       {options.map((o) => {
         const active = o.value === value;
         return (
           <button key={o.value} type="button" role="tab" aria-selected={active} data-active={active} onClick={() => onChange(o.value)}
-            className={cn("flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13.5px] font-semibold",
-              active ? "bg-gray-900 text-white" : "text-gray-500 active:bg-gray-100")}>
+            className={cn("flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-[14px] font-semibold",
+              active ? "border-brand-600 text-brand-700" : "border-transparent text-gray-500 active:text-gray-800")}>
             {o.label}
-            {o.count != null && o.count > 0 && <span className={cn("rounded-full px-1.5 text-[11px]", active ? "bg-white/20" : "bg-gray-200 text-gray-600")}>{o.count}</span>}
+            {o.count != null && o.count > 0 && <span className={cn("rounded-full px-1.5 text-[11px]", active ? "bg-brand-50 text-brand-700" : "bg-gray-100 text-gray-500")}>{o.count}</span>}
           </button>
         );
       })}
