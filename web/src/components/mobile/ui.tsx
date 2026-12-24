@@ -274,10 +274,12 @@ export function MActionSheet({ open, onClose, title, subtitle, actions }: {
 
 /** The page's main action, floating above the bottom bar. */
 export function MFab({ label, icon: Icon, onClick }: { label: string; icon: React.ElementType; onClick: () => void }) {
+  // Fixed, so it stays in the bottom right even when the page is short or empty.
+  // The empty block keeps the last row from hiding behind it.
   return (
-    <div className="pointer-events-none sticky bottom-3 z-20 -mt-1 flex justify-end">
+    <div className="-mt-1 h-12 shrink-0">
       <button type="button" onClick={onClick}
-        className="pointer-events-auto flex h-12 items-center gap-2 rounded-full bg-brand-600 pl-4 pr-5 text-[14.5px] font-semibold text-white shadow-[0_6px_20px_rgba(109,40,217,0.35)] active:scale-95 active:bg-brand-700">
+        className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px)+0.75rem)] right-4 z-20 flex h-12 items-center gap-2 rounded-full bg-brand-600 pl-4 pr-5 text-[14.5px] font-semibold text-white shadow-[0_6px_20px_rgba(109,40,217,0.35)] active:scale-95 active:bg-brand-700">
         <Icon size={18} /> {label}
       </button>
     </div>
