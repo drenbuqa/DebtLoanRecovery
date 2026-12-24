@@ -2,7 +2,7 @@
 
 /** The "?" button and the help panel for the page you are on. Texts: src/lib/help.ts. */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { ChevronDown, HelpCircle, LocateFixed, Search, X } from "lucide-react";
@@ -22,6 +22,9 @@ const PAGE_PERMISSION: Record<string, Permission> = {
   "/leave/admin": "leave:admin", "/import": "page:import", "/admin/users": "page:admin:users",
   "/admin/reference": "page:admin:offices", "/admin/system": "page:settings",
 };
+
+/** Where each person left off on each page, so help reopens there. Forgotten when the website is refreshed. */
+const places = new Map<string, { openKey: string | null; query: string; scroll: number }>();
 
 /** **text** → bold (button and field names). */
 function Rich({ text }: { text: string }) {
@@ -119,9 +122,31 @@ function Panel({ onClose }: { onClose: () => void }) {
   const role = user?.role;
   const page = helpFor(pathname, role);
   const general = forRole(GENERAL_TOPICS, role);
-  const [openKey, setOpenKey] = useState<string | null>(page ? "page-0" : null);
+  // By title, so every client's page is the same place
+  const placeKey = `${user?.id}:${page?.title ?? pathname}`;
+  const [saved] = useState(() => places.get(placeKey));
+  const [openKey, setOpenKey] = useState<string | null>(saved ? saved.openKey : page ? "page-0" : null);
   const [zoom, setZoom] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(saved?.query ?? "");
+  const content = useRef<HTMLDivElement>(null);
+  const scroll = useRef(saved?.scroll ?? 0);
+  // The position to go back to; 0 once the person scrolls or taps
+  const restore = useRef(saved?.scroll ?? 0);
+  const stopRestoring = () => { restore.current = 0; };
+
+  const remember = () => { places.set(placeKey, { openKey, query, scroll: scroll.current }); };
+  useEffect(remember);
+
+  // Pictures load after the panel opens, so go back again every time the content grows
+  useEffect(() => {
+    const box = content.current;
+    if (!box || !restore.current) return;
+    const watch = new ResizeObserver(() => {
+      if (restore.current && box.parentElement) box.parentElement.scrollTop = restore.current;
+    });
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, []);
 
   const results = query.trim()
     ? searchHelp(query, role, (path) => (path === "/leave" && role === "ADMIN") ? false : can(role, PAGE_PERMISSION[path]))
@@ -163,13 +188,22 @@ function Panel({ onClose }: { onClose: () => void }) {
           </div>
           <div className="relative">
             <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input value={query} onChange={(e) => { setQuery(e.target.value); setOpenKey(null); }}
+            <input value={query} onChange={(e) => { stopRestoring(); setQuery(e.target.value); setOpenKey(null); }}
               placeholder="Çfarë doni të bëni? p.sh. pagesë"
-              className="w-full rounded-lg border border-gray-200 bg-gray-50 py-2 pl-9 pr-3 text-[13px] focus:border-brand-400 focus:bg-white focus:outline-none" />
+              className="w-full rounded-lg border border-gray-200 bg-gray-50 py-2 pl-9 pr-9 text-[13px] focus:border-brand-400 focus:bg-white focus:outline-none" />
+            {query && (
+              <button onClick={() => { stopRestoring(); setQuery(""); setOpenKey(null); }} title="Fshi kërkimin" aria-label="Fshi kërkimin"
+                className="absolute right-1 top-1/2 -translate-y-1/2 p-2 rounded-md text-gray-400 hover:text-gray-700">
+                <X size={14} />
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 max-md:pb-10 space-y-5">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 max-md:pb-10"
+          onScroll={(e) => { scroll.current = e.currentTarget.scrollTop; remember(); }}
+          onWheel={stopRestoring} onTouchStart={stopRestoring} onPointerDown={stopRestoring} onKeyDown={stopRestoring}>
+          <div ref={content} className="space-y-5">
           {results ? (
             <div className="space-y-2">
               {results.length === 0 && <p className="text-[13px] text-gray-500">Nuk u gjet asgjë. Provoni një fjalë tjetër, p.sh. “premtim” ose “Excel”.</p>}
@@ -189,6 +223,7 @@ function Panel({ onClose }: { onClose: () => void }) {
               </div>
             </>
           )}
+          </div>
         </div>
       </aside>
 
@@ -205,13 +240,14 @@ function Panel({ onClose }: { onClose: () => void }) {
 
 export default function HelpButton({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
   return (
     <>
       <button onClick={() => setOpen(true)} title="Ndihmë" aria-label="Ndihmë"
         className={className ?? "w-9 h-9 flex items-center justify-center rounded-xl text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors"}>
         <HelpCircle size={18} />
       </button>
-      {open && <Panel onClose={() => setOpen(false)} />}
+      {open && <Panel key={pathname} onClose={() => setOpen(false)} />}
     </>
   );
 }
