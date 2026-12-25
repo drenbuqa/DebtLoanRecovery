@@ -10,10 +10,13 @@ export class CasesController {
   constructor(private svc: CasesService, private audit: AuditService) {}
 
   @Get('dashboard-stats')
-  dashboardStats(@Request() req: any, @Query('officeId') officeId?: string, @Query('officerId') officerId?: string, @Query('from') from?: string, @Query('to') to?: string) {
+  async dashboardStats(@Request() req: any, @Query('officeId') officeId?: string, @Query('officerId') officerId?: string, @Query('from') from?: string, @Query('to') to?: string) {
     const user = req.user;
     if (user?.role === 'OFFICER') { officerId = user.id; officeId = undefined; }
-    else if (user?.role === 'MANAGER') { officeId = user.officeId ?? undefined; officerId = undefined; }
+    else {
+      if (user?.role === 'MANAGER') officeId = user.officeId ?? undefined;
+      officerId = await this.svc.pickedOfficer(user, officerId);
+    }
     return this.svc.getDashboardStats(officeId, officerId, from, to);
   }
 
@@ -45,7 +48,8 @@ export class CasesController {
     if (companyWideSearch && (user?.role === 'OFFICER' || user?.role === 'MANAGER')) {
       officerId = undefined; officeId = undefined;
     } else if (user?.role === 'OFFICER') { officerId = user.id; officeId = undefined; }
-    else if (user?.role === 'MANAGER') { officeId = user.officeId ?? undefined; officerId = undefined; }
+    // a manager may narrow their own office down to one officer (both limits apply, so it never shows more)
+    else if (user?.role === 'MANAGER') { officeId = user.officeId ?? undefined; }
     return this.svc.findAll({
       page: page ? +page : undefined,
       limit: limit ? +limit : undefined,

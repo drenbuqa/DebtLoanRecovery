@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ACTIVE_PROMISE_FILTER, currentPromise, promiseBucket } from '../promises/promise-logic';
-import { kosovoToday } from '../common/case-scope';
+import { kosovoToday, pickedOfficer } from '../common/case-scope';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { xlsxBuffer } from '../common/xlsx-pack';
@@ -61,6 +61,10 @@ export class ReportsService {
   constructor(private prisma: PrismaService) {}
 
   // ─── Office scope helper ─────────────────────────────────────────────────────
+
+  pickedOfficer(user: any, officerId?: string) {
+    return pickedOfficer(this.prisma as any, user, officerId);
+  }
 
   private async officeCaseWhere(officeId: string) {
     const officeOfficers = await this.prisma.user.findMany({

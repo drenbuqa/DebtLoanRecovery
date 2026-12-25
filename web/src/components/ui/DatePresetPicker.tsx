@@ -90,10 +90,12 @@ export const PERFORMANCE_PRESETS: { key: DatePreset; label: string }[] = [
   { key: "3months",    label: "3 muajt e fundit" },
   { key: "6months",    label: "6 muajt e fundit" },
   { key: "year",       label: "Ky vit" },
+  { key: "12months",   label: "12 muajt e fundit" },
 ];
 
 // Analytics page: monthly collection trends
 export const ANALYTICS_PRESETS: { key: DatePreset; label: string }[] = [
+  { key: "month",      label: "Ky muaj" },
   { key: "last_month", label: "Muaji i kaluar" },
   { key: "3months",    label: "3 muajt e fundit" },
   { key: "6months",    label: "6 muajt e fundit" },

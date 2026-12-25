@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { caseScopeSql, caseScopeWhere, kosovoToday, resolveCaseScope } from '../common/case-scope';
+import { caseScopeSql, caseScopeWhere, kosovoToday, pickedOfficer, resolveCaseScope } from '../common/case-scope';
 import { ACTIVE_PROMISE_FILTER, currentPromise, promiseBucket } from '../promises/promise-logic';
 
 /** 'YYYY-MM-DD' of a UTC-midnight date, so SQL can cast it with ::date (independent of any time zone). */
@@ -12,6 +12,10 @@ const MONTH_SHORT = ['Jan','Shk','Mar','Pri','Maj','Qer','Kor','Gus','Sht','Tet'
 @Injectable()
 export class PerformanceService {
   constructor(private prisma: PrismaService) {}
+
+  pickedOfficer(user: any, officerId?: string) {
+    return pickedOfficer(this.prisma as any, user, officerId);
+  }
 
   async officerStats(query: { from?: string; to?: string; officeId?: string; officerId?: string }) {
     // Whole calendar days, both ends included: timestamps run to the end of the last day, date columns compare as dates.
@@ -561,45 +565,72 @@ export class PerformanceService {
     return { y: t.getUTCFullYear(), m: t.getUTCMonth() };
   }
 
-  /** Collections (€) and number of payments for each of the last `months` months. */
-  async monthlySeries(query: { officerId?: string; officeId?: string; months?: number }) {
+  /**
+   * Collections (€) and number of payments over time, for the trend chart.
+   * From/to are calendar days, both included (default: the last `months` months).
+   * Up to about three months is shown week by week (Monday first), longer periods month by month.
+   */
+  async monthlySeries(query: { officerId?: string; officeId?: string; months?: number; from?: string; to?: string }) {
     const months = Math.min(Math.max(query.months ?? 12, 1), 36);
     const scope = await resolveCaseScope(this.prisma as any, query);
     const { y, m } = this.kosovoMonth();
-    const start = new Date(Date.UTC(y, m - (months - 1), 1));
-    const end = new Date(Date.UTC(y, m + 1, 1));
+    const today = kosovoToday();
+    const day = /^\d{4}-\d{2}-\d{2}$/;
+    const given = !!(query.from && query.to && day.test(query.from) && day.test(query.to));
+    const from = given ? new Date(`${query.from}T00:00:00.000Z`) : new Date(Date.UTC(y, m - (months - 1), 1));
+    const to = given ? new Date(`${query.to}T00:00:00.000Z`) : new Date(Date.UTC(y, m + 1, 0));
+    const unit: 'week' | 'month' = given && to.getTime() - from.getTime() <= 92 * 86_400_000 ? 'week' : 'month';
+    const end = new Date(to.getTime() + 86_400_000); // exclusive
 
-    const rows = await this.prisma.$queryRaw<{ month: string; total: string; cnt: string }[]>`
-      SELECT to_char(p.payment_date, 'YYYY-MM') AS month,
+    const rows = await this.prisma.$queryRaw<{ day: string; total: string; cnt: string }[]>`
+      SELECT to_char(p.payment_date, 'YYYY-MM-DD') AS day,
              COALESCE(SUM(p.amount), 0)::text AS total,
              COUNT(p.id)::text AS cnt
       FROM payments p
       JOIN cases c ON c.id = p.case_id
       WHERE p.voided_at IS NULL
-        AND p.payment_date >= ${ymd(start)}::date AND p.payment_date < ${ymd(end)}::date
+        AND p.payment_date >= ${ymd(from)}::date AND p.payment_date < ${ymd(end)}::date
         AND ${caseScopeSql(scope)}
       GROUP BY 1
     `;
-    const byMonth = new Map(rows.map((r) => [r.month, { collected: Number(r.total), payments: Number(r.cnt) }]));
+
+    const startOf = (d: Date) => unit === 'week'
+      ? new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7)))
+      : new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
+    const next = (d: Date) => unit === 'week'
+      ? new Date(d.getTime() + 7 * 86_400_000)
+      : new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
+
+    const sums = new Map<string, { collected: number; payments: number }>();
+    for (const r of rows) {
+      const key = ymd(startOf(new Date(`${r.day}T00:00:00.000Z`)));
+      const v = sums.get(key) ?? { collected: 0, payments: 0 };
+      sums.set(key, { collected: v.collected + Number(r.total), payments: v.payments + Number(r.cnt) });
+    }
 
     const FULL = ['Janar','Shkurt','Mars','Prill','Maj','Qershor','Korrik','Gusht','Shtator','Tetor','Nëntor','Dhjetor'];
-    const out = Array.from({ length: months }, (_, i) => {
-      const d = new Date(Date.UTC(y, m - (months - 1) + i, 1));
-      const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-      const v = byMonth.get(key) ?? { collected: 0, payments: 0 };
-      return {
+    const current = ymd(startOf(today));
+    const out: { key: string; label: string; year: number; fullLabel: string; collected: number; payments: number; isCurrent: boolean }[] = [];
+    for (let d = startOf(from); d <= to; d = next(d)) {
+      const key = ymd(d);
+      const v = sums.get(key) ?? { collected: 0, payments: 0 };
+      // the first week counts only from the first day of the period
+      const first = d < from ? from : d;
+      const weekLabel = `${first.getUTCDate()} ${MONTH_SHORT[first.getUTCMonth()]}`;
+      out.push({
         key,
-        label: MONTH_SHORT[d.getUTCMonth()],
+        label: unit === 'week' ? weekLabel : MONTH_SHORT[d.getUTCMonth()] + (d.getUTCFullYear() !== y ? ` '${String(d.getUTCFullYear()).slice(2)}` : ''),
         year: d.getUTCFullYear(),
-        fullLabel: `${FULL[d.getUTCMonth()]} ${d.getUTCFullYear()}`,
+        fullLabel: unit === 'week' ? `Java nga ${weekLabel}` : `${FULL[d.getUTCMonth()]} ${d.getUTCFullYear()}`,
         collected: v.collected,
         payments: v.payments,
-        isCurrent: i === months - 1,
-      };
-    });
+        isCurrent: key === current,
+      });
+    }
     return {
       scope: scope.officerId ? 'officer' : scope.officeId ? 'office' : 'all',
-      months: out,
+      unit,
+      months: out, // one entry per bar: a week or a month
       totals: {
         collected: out.reduce((s, r) => s + r.collected, 0),
         payments: out.reduce((s, r) => s + r.payments, 0),
@@ -686,6 +717,8 @@ export class PerformanceService {
    *  - promises   : the client's current promise date already passed and is not paid (= late + failed)
    *  - late       : "Vonesat"    — promise 1–30 days late
    *  - failed     : "Dështimet"  — promise more than 30 days late
+   * For an office or the whole company the same numbers also come officer by officer (`officers`),
+   * by each client's primary officer.
    */
   async overdueMonitor(query: { officerId?: string; officeId?: string }) {
     const scope = await resolveCaseScope(this.prisma as any, query);
@@ -694,8 +727,12 @@ export class PerformanceService {
     const base: any = { archivedAt: null };
     const scopeWhere = caseScopeWhere(scope);
 
-    const [followUpOverdue, followUpToday, candidates] = await Promise.all([
-      this.prisma.case.count({ where: { AND: [base, scopeWhere, { nextActionDate: { lt: today } }] } }),
+    const [followUps, followUpToday, candidates] = await Promise.all([
+      this.prisma.case.groupBy({
+        by: ['assignedOfficerId'],
+        where: { AND: [base, scopeWhere, { nextActionDate: { lt: today } }] },
+        _count: { id: true },
+      }),
       this.prisma.case.count({ where: { AND: [base, scopeWhere, { nextActionDate: { gte: today, lt: tomorrow } }] } }),
       this.prisma.case.findMany({
         where: {
@@ -708,6 +745,7 @@ export class PerformanceService {
           ],
         },
         select: {
+          assignedOfficerId: true,
           promises: {
             where: ACTIVE_PROMISE_FILTER,
             orderBy: [{ createdAt: 'desc' as const }, { promiseDate: 'desc' as const }],
@@ -724,13 +762,26 @@ export class PerformanceService {
       }),
     ]);
 
+    // one row per officer ('' = clients without a primary officer)
+    const perOfficer = new Map<string, { followUp: number; late: number; failed: number }>();
+    const rowOf = (id: string | null) => {
+      let row = perOfficer.get(id ?? '');
+      if (!row) perOfficer.set(id ?? '', (row = { followUp: 0, late: 0, failed: 0 }));
+      return row;
+    };
+    let followUpOverdue = 0;
+    for (const f of followUps) {
+      followUpOverdue += f._count.id;
+      rowOf(f.assignedOfficerId).followUp += f._count.id;
+    }
+
     let late = 0, failed = 0, promisesToday = 0, upcoming = 0;
     for (const c of candidates as any[]) {
       const cp = currentPromise(c.promises?.[0], c.agreements?.[0]?.installments ?? [], today);
       if (!cp) continue;
       const b = promiseBucket(cp.promiseDate, today);
-      if (b.isLate31plus) failed++;
-      else if (b.isLate1to30) late++;
+      if (b.isLate31plus) { failed++; rowOf(c.assignedOfficerId).failed++; }
+      else if (b.isLate1to30) { late++; rowOf(c.assignedOfficerId).late++; }
       else if (b.isToday) promisesToday++;
       else upcoming++;
     }
@@ -743,7 +794,25 @@ export class PerformanceService {
       failed,
       today: { followUp: followUpToday, promises: promisesToday },
       upcomingPromises: upcoming,
+      officers: scope.officerId ? undefined : await this.overdueByOfficer(scope.officeId, perOfficer),
     };
+  }
+
+  /** Every officer of the office (or of DLR), also those with nothing overdue; most overdue first. */
+  private async overdueByOfficer(officeId: string | undefined, counts: Map<string, { followUp: number; late: number; failed: number }>) {
+    const users = await this.prisma.user.findMany({
+      where: { OR: [
+        { isActive: true, role: { in: ['OFFICER', 'MANAGER'] as any[] }, ...(officeId ? { officeId } : {}) },
+        { id: { in: [...counts.keys()].filter(Boolean) } },
+      ] },
+      select: { id: true, fullName: true },
+    });
+    const none = { followUp: 0, late: 0, failed: 0 };
+    const rows: { id: string | null; name: string; followUp: number; late: number; failed: number }[] =
+      users.map((u) => ({ id: u.id, name: u.fullName, ...(counts.get(u.id) ?? none) }));
+    if (counts.has('')) rows.push({ id: null, name: 'Pa zyrtar', ...counts.get('')! });
+    const sum = (r: { followUp: number; late: number; failed: number }) => r.followUp + r.late + r.failed;
+    return rows.sort((a, b) => sum(b) - sum(a) || a.name.localeCompare(b.name));
   }
 
   /**

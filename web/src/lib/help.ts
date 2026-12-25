@@ -798,7 +798,7 @@ export const HELP: Record<string, HelpPage> = {
       {
         q: "Cilin raport të zgjedh?",
         list: [
-          "**Klientët e Mi**: lista e klientëve me borxhin dhe statusin.",
+          "**Klientët e Mi** (ose **Lista e Klientëve**): klientët me borxhin dhe statusin.",
           "**Raporti me Pagesa të Realizuara**: pagesat.",
           "**Statusi i Marrëveshjeve**: marrëveshjet dhe këstet.",
           "**Këste me Vonesë**: këstet e papaguara me afat të kaluar.",
@@ -816,7 +816,7 @@ export const HELP: Record<string, HelpPage> = {
       {
         q: "Çfarë përfshin raporti?",
         roles: MANAGER,
-        text: "**Klientët e Mi**, pagesat dhe aktivitetet: vetëm tuajat personale. Marrëveshjet, këstet, juridiku, premtimet dhe klientët në vonesë: gjithë zyra juaj.",
+        text: "Ju zgjidhni te **Të dhënat për**: **Gjithë zyra** (zgjedhur që në fillim), **Vetëm të miat**, ose një zyrtar i zyrës suaj. Te pagesat dhe aktivitetet, për një person dalin ato që i ka regjistruar ai.",
       },
       {
         q: "Raporti doli bosh. Pse?",
@@ -837,22 +837,32 @@ export const HELP: Record<string, HelpPage> = {
           "**Vonesat**: 1 deri në 30 ditë pas afatit.",
           "**Dështimet**: më shumë se 30 ditë pas afatit.",
         ],
-        text: "Klikoni një kartë ose shtyllë për ta hapur listën e atyre klientëve.",
+        text: "Klikoni një kartë, shtyllë ose numër për ta hapur listën e atyre klientëve.",
         img: "analytics",
+      },
+      {
+        q: "Cili zyrtar ka klientë me datë të kaluar?",
+        roles: ["ADMIN", "MANAGER", "VIEWER"],
+        text: "Te **Monitorimi i filtrave**, pamja **Sipas zyrtarit** ka një rresht për çdo zyrtar: **Ndjekja**, **Vonesat** dhe **Dështimet**. Klikoni numrin për t'i parë ata klientë. **Gjithsej** tregon të njëjtat numra pa ndarje.",
+      },
+      {
+        q: "Si të shoh grafikët e një zyrtari?",
+        roles: LEADS,
+        text: "Zgjidhni emrin te filtri **Oficeri**. Të gjithë grafikët tregojnë vetëm atë zyrtar. Pastrojeni filtrin për të parë përsëri të gjithë.",
       },
       {
         q: "Çfarë tregojnë grafikët tjerë?",
         roles: ["ADMIN", "MANAGER", "VIEWER"],
         list: [
           "**Arkëtimet**: paratë e mbledhura gjatë periudhës.",
-          "**Numri i pagesave**: sa pagesa janë bërë çdo muaj, 12 muajt e fundit.",
+          "**Numri i pagesave**: sa pagesa janë bërë gjatë periudhës.",
           "**Rezultatet e aktiviteteve**: si përfundojnë telefonatat dhe vizitat.",
           "**Borxhi sipas Institucionit**: sa borxh ka mbetur për secilën bankë.",
         ],
       },
       {
         q: "Çfarë tregon historia e pagesave?",
-        text: "Klientët ndahen sipas kohës kur kanë paguar për herë të fundit para këtij muaji. Ngjyra e gjelbër tregon sa prej tyre kanë paguar sërish këtë muaj.",
+        text: "Klientët ndahen sipas kohës kur kanë paguar për herë të fundit para këtij muaji. **Jeshile**: sa prej tyre kanë paguar sërish këtë muaj. **Vjollcë**: sa ende s'kanë paguar. **6 nga 21** do të thotë: nga 21 klientë, 6 kanë paguar.",
       },
       {
         q: "Të dhënat e kujt shoh?",
@@ -866,7 +876,7 @@ export const HELP: Record<string, HelpPage> = {
       },
       {
         q: "Ku ndihet filtri Periudha?",
-        text: "Numrat dhe grafikët e periudhës ndryshojnë me **Periudha**. Çdo grafik ka butonin **i** që shpjegon se çfarë llogarit.",
+        text: "Në fillim shihni **Ky muaj**. Te **Periudha** zgjidhni një periudhë tjetër. Klientët me datë të kaluar, borxhi dhe historia e pagesave tregojnë gjendjen e sotme. Çdo grafik ka butonin **i** që shpjegon se çfarë llogarit.",
       },
     ],
   },
@@ -880,7 +890,7 @@ export const HELP: Record<string, HelpPage> = {
         roles: OFFICER,
         list: [
           "Lart: arkëtimet tuaja, aktivitetet, premtimet e mbajtura dhe renditja juaj.",
-          "**12 muajt e fundit**: historia juaj, në euro ose numër pagesash, për ju ose gjithë DLR.",
+          "**Arkëtimet**: javë pas jave, në euro ose numër pagesash, për ju ose gjithë DLR.",
           "Dy grafikë me të gjithë zyrtarët. Rreshti **Ju** është i juaji.",
         ],
         img: "performance",
@@ -890,7 +900,7 @@ export const HELP: Record<string, HelpPage> = {
         roles: ["ADMIN", "MANAGER", "VIEWER"],
         list: [
           "Lart: arkëtimet, pagesat, aktivitetet dhe premtimet e mbajtura.",
-          "**12 muajt e fundit**, renditja e zyrtarëve, aktivitetet sipas llojit dhe tabela e plotë.",
+          "**Arkëtimet** javë pas jave, renditja e zyrtarëve, aktivitetet sipas llojit dhe tabela e plotë.",
         ],
         img: "performance",
       },
@@ -901,7 +911,7 @@ export const HELP: Record<string, HelpPage> = {
       },
       {
         q: "Si funksionon Periudha?",
-        text: "Ndryshon gjithçka në faqe, përveç grafikut **12 muajt e fundit**. Shigjeta në karta krahason me periudhën e mëparshme.",
+        text: "Në fillim shihni **Ky muaj**; ndryshimi vlen për gjithë faqen. Për historinë e gjatë zgjidhni **12 muajt e fundit**. Shigjeta në karta krahason me periudhën e mëparshme.",
         show: ["has:Ky muaj"],
       },
       {

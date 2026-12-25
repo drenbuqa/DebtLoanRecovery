@@ -6,7 +6,8 @@
  * One look everywhere: soft white cards, violet brand accent, smooth entrance animations.
  */
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Info } from "lucide-react";
 
 // ── Formatting ──────────────────────────────────────────────────────────────
@@ -174,6 +175,50 @@ export function TooltipShell({ children }: { children: React.ReactNode }) {
       {children}
     </div>
   );
+}
+
+type Tip = { x: number; y: number; body: React.ReactNode };
+
+/** Next to the mouse, flipped when it would leave the screen. Drawn on the page itself,
+    so no card can move it, clip it or cover it. */
+function FloatingTip({ x, y, body }: Tip) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const { width, height } = el.getBoundingClientRect();
+    const left = x + 14 + width > window.innerWidth - 8 ? x - 14 - width : x + 14;
+    const top = y + 14 + height > window.innerHeight - 8 ? y - 14 - height : y + 14;
+    el.style.left = `${Math.max(8, left)}px`;
+    el.style.top = `${Math.max(8, top)}px`;
+    el.style.visibility = "visible";
+  });
+  return createPortal(
+    <div ref={ref} data-tip className="fixed z-[200] pointer-events-none whitespace-nowrap" style={{ left: 0, top: 0, visibility: "hidden" }}>
+      <TooltipShell>{body}</TooltipShell>
+    </div>,
+    document.body,
+  );
+}
+
+/** The hover box of the charts that are not drawn by recharts: put `tipProps(…)` on a row and `tipNode` anywhere. */
+export function useHoverTip() {
+  const [tip, setTip] = useState<Tip | null>(null);
+  const open = tip !== null;
+  useEffect(() => {
+    if (!open) return;
+    const hide = () => setTip(null); // on phones there is no "mouse left", so scrolling closes it
+    window.addEventListener("scroll", hide, true);
+    window.addEventListener("touchstart", hide, true); // a tap elsewhere closes it too
+    return () => {
+      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("touchstart", hide, true);
+    };
+  }, [open]);
+  const show = (e: React.MouseEvent, body: React.ReactNode) => setTip({ x: e.clientX, y: e.clientY, body });
+  const hide = () => setTip(null);
+  const tipProps = (body: React.ReactNode) => ({ onMouseMove: (e: React.MouseEvent) => show(e, body), onMouseLeave: hide });
+  return { tipProps, show, hide, tipNode: tip && <FloatingTip {...tip} /> };
 }
 
 // ── States ──────────────────────────────────────────────────────────────────

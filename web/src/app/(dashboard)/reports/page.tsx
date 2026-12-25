@@ -3,11 +3,13 @@
 import { useIsMobile } from "@/lib/useIsMobile";
 import { MAvatar, MList, MRow, MScreen } from "@/components/mobile/ui";
 import { useState } from "react";
+import useSWR from "swr";
+import { Select } from "@/components/ui/Select";
 import Topbar from "@/components/layout/Topbar";
 import { saveBlob } from "@/lib/exportExcel";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/lib/auth";
-import { cases as casesApi, payments as paymentsApi, agreements as agreementsApi, activities as activitiesApi, legal as legalApi, reports as reportsApi, fetchAllPages } from "@/lib/api";
+import { cases as casesApi, payments as paymentsApi, agreements as agreementsApi, activities as activitiesApi, legal as legalApi, reports as reportsApi, performance as perfApi, fetchAllPages } from "@/lib/api";
 import { formatEnum } from "@/lib/utils";
 import { BarChart3, Play, X, RefreshCw, CheckCircle2, FileText, CreditCard, Scale, Activity, FileCheck, FileSpreadsheet, AlertCircle, Handshake } from "lucide-react";
 import { Modal, ModalHeader, ModalFooter } from "@/components/ui/Modal";
@@ -104,18 +106,33 @@ function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () 
   const [result, setResult] = useState<{ rows: number; preview: string[][]; all: string[][] } | null>(null);
   const [error, setError] = useState("");
 
+  // A manager chooses whose data goes in the file: the whole office, only their own, or one officer.
+  // (Officers always get their own; the server enforces both.)
+  const isManager = user?.role === "MANAGER";
+  const [person, setPerson] = useState("office");
+  const { data: team } = useSWR(isManager ? "report-team" : null, () => perfApi.teamMonth(), { revalidateOnFocus: false });
+  const personOptions = [
+    { value: "office", label: "Gjithë zyra" },
+    { value: user?.id ?? "me", label: "Vetëm të miat" },
+    ...(team?.officers ?? []).filter((o) => o.id !== user?.id).map((o) => ({ value: o.id, label: o.fullName })).sort((a, b) => a.label.localeCompare(b.label)),
+  ];
+  const picked = isManager && person !== "office" ? person : "";
+  const officerId = user?.role === "OFFICER" ? user.id : picked;
+  // the person's name in the file name, so downloads for different people don't get mixed up
+  const who = picked ? `-${(picked === user?.id ? user.fullName : personOptions.find((o) => o.value === picked)?.label ?? "").replace(/\s+/g, "-")}` : "";
+
   async function run() {
     setRunning(true); setError(""); setResult(null);
     try {
       // PORTFOLIO_SUMMARY: server generates full XLSX in migration format, download directly
       if (report.code === "PORTFOLIO_SUMMARY") {
         const params: any = {};
-        if (user?.role === "OFFICER") params.officerId = user.id;
+        if (officerId) params.officerId = officerId;
         if (dateFrom) params.dateFrom = dateFrom;
         if (dateTo) params.dateTo = dateTo;
         const blob = await reportsApi.downloadCaseStatusXlsx(params);
         toast("Raporti u shkarkua");
-        saveBlob(blob, `DLR-Gjendja-Klienteve-${new Date().toISOString().slice(0, 10)}.xlsx`);
+        saveBlob(blob, `DLR-Gjendja-Klienteve${who}-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       }
@@ -124,80 +141,80 @@ function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () 
 
       if (report.code === "COLLECTIONS") {
         const params: any = {};
-        if (user?.role === "OFFICER") params.officerId = user.id;
+        if (officerId) params.officerId = officerId;
         if (dateFrom) params.dateFrom = dateFrom;
         if (dateTo) params.dateTo = dateTo;
         const blob = await reportsApi.downloadCollectionsXlsx(params);
         toast("Raporti u shkarkua");
-        saveBlob(blob, `DLR-Arketimet-${new Date().toISOString().slice(0, 10)}.xlsx`);
+        saveBlob(blob, `DLR-Arketimet${who}-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       } else if (report.code === "AGREEMENT_STATUS") {
         const params: any = {};
-        if (user?.role === "OFFICER") params.officerId = user.id;
+        if (officerId) params.officerId = officerId;
         if (dateFrom) params.dateFrom = dateFrom;
         if (dateTo) params.dateTo = dateTo;
         const blob = await reportsApi.downloadAgreementStatusXlsx(params);
         toast("Raporti u shkarkua");
-        saveBlob(blob, `DLR-Marreveshjet-${new Date().toISOString().slice(0, 10)}.xlsx`);
+        saveBlob(blob, `DLR-Marreveshjet${who}-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       } else if (report.code === "OVERDUE_INSTALLMENTS") {
         const params: any = {};
-        if (user?.role === "OFFICER") params.officerId = user.id;
+        if (officerId) params.officerId = officerId;
         if (dateFrom) params.dateFrom = dateFrom;
         if (dateTo) params.dateTo = dateTo;
         const blob = await reportsApi.downloadOverdueInstallmentsXlsx(params);
         toast("Raporti u shkarkua");
-        saveBlob(blob, `DLR-Keste-me-Vonese-${new Date().toISOString().slice(0, 10)}.xlsx`);
+        saveBlob(blob, `DLR-Keste-me-Vonese${who}-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       } else if (report.code === "LEGAL_CASES") {
         const params: any = {};
-        if (user?.role === "OFFICER") params.officerId = user.id;
+        if (officerId) params.officerId = officerId;
         if (dateFrom) params.dateFrom = dateFrom;
         if (dateTo) params.dateTo = dateTo;
         const blob = await reportsApi.downloadLegalCasesXlsx(params);
         toast("Raporti u shkarkua");
-        saveBlob(blob, `DLR-Klientet-Juridike-${new Date().toISOString().slice(0, 10)}.xlsx`);
+        saveBlob(blob, `DLR-Klientet-Juridike${who}-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       } else if (report.code === "ACTIVITY_LOG") {
         const params: any = {};
-        if (user?.role === "OFFICER") params.officerId = user.id;
+        if (officerId) params.officerId = officerId;
         if (dateFrom) params.dateFrom = dateFrom;
         if (dateTo) params.dateTo = dateTo;
         const blob = await reportsApi.downloadActivityLogXlsx(params);
         toast("Raporti u shkarkua");
-        saveBlob(blob, `DLR-Aktivitetet-${new Date().toISOString().slice(0, 10)}.xlsx`);
+        saveBlob(blob, `DLR-Aktivitetet${who}-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       } else if (report.code === "MY_PAYMENTS") {
         const params: any = {};
-        if (user?.role === "OFFICER") params.officerId = user.id;
+        if (officerId) params.officerId = officerId;
         if (dateFrom) params.dateFrom = dateFrom;
         if (dateTo) params.dateTo = dateTo;
         const blob = await reportsApi.downloadCollectionsXlsx(params);
         toast("Raporti u shkarkua");
-        saveBlob(blob, `DLR-Pagesat-${new Date().toISOString().slice(0, 10)}.xlsx`);
+        saveBlob(blob, `DLR-Pagesat${who}-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       } else if (report.code === "OVERDUE_CLIENTS") {
         const params: any = {};
-        if (user?.role === "OFFICER") params.officerId = user.id;
+        if (officerId) params.officerId = officerId;
         const blob = await reportsApi.downloadOverdueClientsXlsx(params);
         toast("Raporti u shkarkua");
-        saveBlob(blob, `DLR-Klientet-me-Vonese-${new Date().toISOString().slice(0, 10)}.xlsx`);
+        saveBlob(blob, `DLR-Klientet-me-Vonese${who}-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       } else if (report.code === "PROMISES") {
         const params: any = {};
-        if (user?.role === "OFFICER") params.officerId = user.id;
+        if (officerId) params.officerId = officerId;
         if (dateFrom) params.dateFrom = dateFrom;
         if (dateTo) params.dateTo = dateTo;
         const blob = await reportsApi.downloadPromisesXlsx(params);
         toast("Raporti u shkarkua");
-        saveBlob(blob, `DLR-Premtimet-${new Date().toISOString().slice(0, 10)}.xlsx`);
+        saveBlob(blob, `DLR-Premtimet${who}-${new Date().toISOString().slice(0, 10)}.xlsx`);
         onClose();
         return;
       }
@@ -233,6 +250,15 @@ function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () 
               ))}
             </div>
           </div>
+
+          {isManager && (
+            <div>
+              <div className="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-2">Të dhënat për</div>
+              <div className="max-w-xs max-md:max-w-none">
+                <Select value={person} onChange={(v) => { setPerson(v); setResult(null); }} options={personOptions} placeholder="Të dhënat për" />
+              </div>
+            </div>
+          )}
 
           {/* Date range — only for reports that support it */}
           {hasDateRange && (
@@ -334,7 +360,7 @@ function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () 
           : run}
         confirmLabel={result && result.rows > 0
           ? <><FileSpreadsheet size={13} /> Eksporto në Excel</>
-          : running ? <><RefreshCw size={13} className="animate-spin" /> Duke ekzekutuar…</> : <><Play size={13} /> Ekzekuto Raportin</>}
+          : <span className="inline-flex items-center gap-1.5 whitespace-nowrap">{running ? <><RefreshCw size={13} className="animate-spin" /> Duke ekzekutuar…</> : <><Play size={13} /> Ekzekuto Raportin</>}</span>}
         loading={running && !(result && result.rows > 0)}
         variant="brand"
         leftSlot={result && result.rows > 0
@@ -350,9 +376,24 @@ function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () 
   );
 }
 
+/** Texts written for an officer ("my clients"), reworded for the roles that see more than their own. */
+const FOR_LEADS: Record<string, Partial<typeof REPORTS[0]>> = {
+  PORTFOLIO_SUMMARY: {
+    name: "Lista e Klientëve",
+    desc: "Klientët me balancën, statusin dhe kategorinë",
+    info: "Eksporton klientët me format të plotë — zyrtarët, kategoria, qyteti, data e pagesës së fundit.",
+  },
+  MY_PAYMENTS: {
+    desc: "Pagesat e arkëtuara, të ndara sipas periudhës",
+    info: "Eksporton pagesat e realizuara me format të plotë. Kur zgjidhni një person, dalin pagesat që i ka regjistruar ai.",
+  },
+};
+
 function ReportsPageInner() {
   const [activeReport, setActiveReport] = useState<typeof REPORTS[0] | null>(null);
   const isMobile = useIsMobile();
+  const { user } = useAuth();
+  const reportList = user?.role === "OFFICER" ? REPORTS : REPORTS.map((r) => ({ ...r, ...FOR_LEADS[r.code] }));
 
   return (
     <div className="flex flex-col">
@@ -363,7 +404,7 @@ function ReportsPageInner() {
       {isMobile ? (
         <MScreen>
           <MList>
-            {REPORTS.map((r) => (
+            {reportList.map((r) => (
               <MRow key={r.code} onClick={() => setActiveReport(r)} chevron
                 leading={<MAvatar icon={r.icon} tone="brand" />}
                 title={<span className="whitespace-normal">{r.name}</span>}
@@ -376,7 +417,7 @@ function ReportsPageInner() {
         <div>
           <h2 className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-3">Raportet e Disponueshme</h2>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-            {REPORTS.map((r) => {
+            {reportList.map((r) => {
               const Icon = r.icon;
               return (
                 <div key={r.code}

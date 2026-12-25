@@ -3,6 +3,7 @@ import { CaseStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { findCaseIdsBySearch } from '../common/case-search';
 import { ACTIVE_PROMISE_FILTER, currentPromise, promiseBucket } from '../promises/promise-logic';
+import { pickedOfficer } from '../common/case-scope';
 
 const PROMISE_VIEWS = ['all_promises', 'promises_today', 'promises_soon', 'vonesa', 'premtime_thyera'];
 
@@ -164,6 +165,10 @@ const CASE_DETAIL_EXTRA = {
 @Injectable()
 export class CasesService {
   constructor(private prisma: PrismaService) {}
+
+  pickedOfficer(user: any, officerId?: string) {
+    return pickedOfficer(this.prisma as any, user, officerId);
+  }
 
   async findAll(query: {
     page?: number;
@@ -828,9 +833,11 @@ export class CasesService {
 
     // Group by month
     const monthlyMap: Record<string, number> = {};
+    const countMap: Record<string, number> = {}; // payments per month and per week
     for (const p of rawPayments) {
       const key = `${p.paymentDate.getFullYear()}-${String(p.paymentDate.getMonth() + 1).padStart(2, '0')}`;
       monthlyMap[key] = (monthlyMap[key] ?? 0) + Number(p.amount);
+      countMap[key] = (countMap[key] ?? 0) + 1;
     }
     const totalOutstandingNum = Number(totalOutstanding._sum.currentOutstandingBalance ?? 0);
     const monthlyCollections = Object.entries(monthlyMap)
@@ -838,6 +845,7 @@ export class CasesService {
       .map(([month, total]) => ({
         month,
         total,
+        count: countMap[month],
         rate: totalOutstandingNum > 0 ? parseFloat(((total / totalOutstandingNum) * 100).toFixed(3)) : 0,
       }));
 
@@ -849,12 +857,14 @@ export class CasesService {
       d.setDate(d.getDate() + (day === 0 ? -6 : 1 - day));
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       weeklyMap[key] = (weeklyMap[key] ?? 0) + Number(p.amount);
+      countMap[`w${key}`] = (countMap[`w${key}`] ?? 0) + 1;
     }
     const weeklyCollections = Object.entries(weeklyMap)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([week, total]) => ({
         week,
         total,
+        count: countMap[`w${week}`],
         rate: totalOutstandingNum > 0 ? parseFloat(((total / totalOutstandingNum) * 100).toFixed(3)) : 0,
       }));
 

@@ -15,7 +15,7 @@ import { MAvatar, MCard, MSectionTitle } from "@/components/mobile/ui";
 import { AccessGuard } from "@/components/AccessGuard";
 import { Select } from "@/components/ui/Select";
 import { DatePresetPicker, DatePreset, presetToRange, PERFORMANCE_PRESETS } from "@/components/ui/DatePresetPicker";
-import { ChartCard as PremiumCard, HeaderStat, KpiTile, SegmentToggle, fmtEuroCompact, fmtInt, useMounted } from "@/components/charts/kit";
+import { ChartCard as PremiumCard, HeaderStat, KpiTile, SegmentToggle, fmtEuroCompact, fmtInt, useHoverTip, useMounted } from "@/components/charts/kit";
 import { MonthlyBarChart, OfficerBarChart } from "@/components/charts/premium";
 import { Activity, Banknote, CheckCircle2, CreditCard, Trophy } from "lucide-react";
 
@@ -127,7 +127,7 @@ function Leaderboard({ officers, loading, maxRows = 7, forModal = false, roleOve
   maxRows?: number; forModal?: boolean; roleOverride?: "primary" | "secondary";
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
-  const [tooltip, setTooltip] = useState<{ x: number; y: number; name: string; collected: number; cases: number; office: string } | null>(null);
+  const { show, hide, tipNode } = useHoverTip();
   const [showModal, setShowModal] = useState(false);
   const mounted = useMounted();
   const [role, setRole] = useState<"primary" | "secondary">(roleOverride ?? "primary");
@@ -199,8 +199,13 @@ function Leaderboard({ officers, loading, maxRows = 7, forModal = false, roleOve
             <div key={o.id}
               className="flex items-center gap-4 px-5 py-1 transition-colors"
               style={{ background: isHov ? "#f9fafb" : "white" }}
-              onMouseEnter={(e) => { setHovered(o.id); const r = e.currentTarget.getBoundingClientRect(); setTooltip({ x: r.left + r.width / 2, y: r.top, name: o.name, collected: o.collected, cases: o.cases, office: o.office }); }}
-              onMouseLeave={() => { setHovered(null); setTooltip(null); }}>
+              onMouseMove={(e) => { setHovered(o.id); show(e, <>
+                <div className="text-[12px] font-semibold">{o.name}</div>
+                <div className="text-[11px] text-gray-400">{o.office}</div>
+                <div className="text-[15px] font-bold tabular mt-1">{o.collected.toLocaleString("sq-AL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })}</div>
+                <div className="text-[11px] text-gray-300">{o.cases} raste aktive</div>
+              </>); }}
+              onMouseLeave={() => { setHovered(null); hide(); }}>
               <div className="text-[13px] font-bold w-5 text-center shrink-0 tabular"
                 style={{ color: isFirst ? "#059669" : "#d1d5db" }}>
                 {idx + 1}
@@ -235,16 +240,7 @@ function Leaderboard({ officers, loading, maxRows = 7, forModal = false, roleOve
   return (
     <>
       {content}
-      {tooltip && (
-        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x, top: tooltip.y - 8, transform: "translate(-50%, -100%)" }}>
-          <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
-            <div className="font-semibold text-[11.5px]">{tooltip.name}</div>
-            <div className="text-gray-300">{tooltip.office}</div>
-            <div className="text-emerald-400 font-semibold">{tooltip.collected.toLocaleString("sq-AL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })}</div>
-            <div className="text-gray-400">{tooltip.cases} raste aktive</div>
-          </div>
-        </div>
-      )}
+      {tipNode}
       {showModal && (
         <FullscreenModal title="Klasifikimi i Oficerëve" onClose={() => setShowModal(false)}>
           <Leaderboard officers={officers} loading={false} roleOverride={effectiveRole}
@@ -271,6 +267,7 @@ function ActivityBreakdownChart({ data, loading, totalActivities, maxRows = 10, 
   loading: boolean; totalActivities: number; maxRows?: number; forModal?: boolean;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
+  const { show, hide, tipNode } = useHoverTip();
   const [showModal, setShowModal] = useState(false);
   const sorted = [...data].sort((a, b) => b.total - a.total);
   const rows = maxRows === Infinity ? sorted : sorted.slice(0, maxRows);
@@ -324,7 +321,22 @@ function ActivityBreakdownChart({ data, loading, totalActivities, maxRows = 10, 
 
           return (
             <div key={o.id} className="flex items-center gap-4"
-              onMouseEnter={() => setHovered(o.id)} onMouseLeave={() => setHovered(null)}>
+              onMouseMove={(e) => {
+                setHovered(o.id);
+                const over = (e.target as HTMLElement).dataset.type; // the colour under the mouse
+                show(e, <>
+                  <div className="text-[12px] font-semibold mb-1">{o.fullName}</div>
+                  {segments.length === 0 && <div className="text-[11px] text-gray-400">Asnjë aktivitet</div>}
+                  {segments.map((s) => (
+                    <div key={s.key} className={`flex items-center gap-2 py-0.5 text-[11px] ${over && over !== s.key ? "opacity-50" : ""}`}>
+                      <span className="w-2.5 h-2.5 rounded-sm shrink-0 ring-1 ring-white/20" style={{ backgroundColor: s.color }} />
+                      <span className="text-gray-300">{ACT_TYPES.find((t) => t.key === s.key)?.label}:</span>
+                      <span className="font-semibold">{s.val}</span>
+                    </div>
+                  ))}
+                </>);
+              }}
+              onMouseLeave={() => { setHovered(null); hide(); }}>
               <div className="text-[12px] font-medium shrink-0 truncate"
                 style={{ width: 100, color: isHov ? "#111827" : "#374151", transition: "color 0.1s" }}>
                 {shortName(o.fullName)}
@@ -334,25 +346,11 @@ function ActivityBreakdownChart({ data, loading, totalActivities, maxRows = 10, 
                   <div className="relative h-full overflow-hidden rounded-full transition-all duration-500"
                     style={{ width: `${totalW}%` }}>
                     {segments.map((s) => (
-                      <div key={s.key} className="absolute top-0 bottom-0"
+                      <div key={s.key} data-type={s.key} className="absolute top-0 bottom-0"
                         style={{ left: `${s.offset}%`, width: `${s.pct}%`, backgroundColor: s.color }} />
                     ))}
                   </div>
                 </div>
-                {isHov && segments.length > 0 && (
-                  <div className="absolute left-0 top-8 z-20 pointer-events-none">
-                    <div className="bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-white whitespace-nowrap"
-                      style={{ boxShadow: "0 4px 12px rgba(0,0,0,0.3)" }}>
-                      {segments.map((s) => (
-                        <div key={s.key} className="flex items-center gap-2 py-0.5">
-                          <div className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: s.color }} />
-                          <span className="text-[11px] text-gray-300">{ACT_TYPES.find((t) => t.key === s.key)?.label}:</span>
-                          <span className="text-[11px] font-semibold">{s.val}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
               <span className="text-[12.5px] font-semibold text-gray-700 tabular w-10 text-right shrink-0">{o.total}</span>
             </div>
@@ -382,6 +380,7 @@ function ActivityBreakdownChart({ data, loading, totalActivities, maxRows = 10, 
   return (
     <>
       {content}
+      {tipNode}
       {showModal && (
         <FullscreenModal title="Aktivitete sipas Oficerit dhe Tipit" onClose={() => setShowModal(false)}>
           <ActivityBreakdownChart data={data} loading={false} totalActivities={totalActivities}
@@ -399,7 +398,7 @@ function PromiseFulfillmentChart({ data, loading, maxRows = 8, forModal = false 
   loading: boolean; maxRows?: number; forModal?: boolean;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
-  const [tooltip, setTooltip] = useState<{ x: number; y: number; name: string; kept: number; missed: number; made: number; rate: number } | null>(null);
+  const { show, hide, tipNode } = useHoverTip();
   const [showModal, setShowModal] = useState(false);
   // Rank by the share kept, weighted by how many promises it rests on: 37 of 39 ranks above 2 of 2.
   // (Each officer is treated as if they also had 5 promises at the team's average.)
@@ -455,8 +454,12 @@ function PromiseFulfillmentChart({ data, loading, maxRows = 8, forModal = false 
 
           return (
             <div key={o.id} className="flex items-center gap-4"
-              onMouseEnter={(e) => { setHovered(o.id); const r = e.currentTarget.getBoundingClientRect(); setTooltip({ x: r.left + r.width / 2, y: r.top, name: shortName(o.fullName), kept: o.kept, missed: o.missed, made: o.made, rate }); }}
-              onMouseLeave={() => { setHovered(null); setTooltip(null); }}>
+              onMouseMove={(e) => { setHovered(o.id); show(e, <>
+                <div className="text-[12px] font-semibold">{o.fullName}</div>
+                <div className="flex gap-2 text-[11px] mt-1"><span className="text-emerald-400">✓ {o.kept} të mbajtura</span><span className="text-red-400">✗ {o.missed} të prishura</span></div>
+                <div className="text-[11px] text-gray-400">{o.made} gjithsej{hasData ? ` · ${rate.toFixed(0)}%` : ""}</div>
+              </>); }}
+              onMouseLeave={() => { setHovered(null); hide(); }}>
               <div className="text-[12.5px] font-medium shrink-0 truncate"
                 style={{ width: 90, color: isHov ? "#111827" : "#374151", transition: "color 0.1s" }}>
                 {shortName(o.fullName)}
@@ -502,15 +505,7 @@ function PromiseFulfillmentChart({ data, loading, maxRows = 8, forModal = false 
   return (
     <>
       {content}
-      {tooltip && (
-        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x, top: tooltip.y - 8, transform: "translate(-50%, -100%)" }}>
-          <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
-            <div className="font-semibold text-[11.5px]">{tooltip.name}</div>
-            <div className="flex gap-2"><span className="text-emerald-400">✓ {tooltip.kept} mbajtura</span><span className="text-red-400">✗ {tooltip.missed} të prishuara</span></div>
-            <div className="text-gray-400">{tooltip.made} gjithsej · <span style={{ color: tooltip.rate >= 70 ? "#34d399" : tooltip.rate >= 40 ? "#fbbf24" : "#f87171" }}>{tooltip.rate.toFixed(0)}%</span></div>
-          </div>
-        </div>
-      )}
+      {tipNode}
       {showModal && (
         <FullscreenModal title="Realizimi i Premtimeve" onClose={() => setShowModal(false)}>
           <PromiseFulfillmentChart data={data} loading={false} maxRows={Infinity} forModal />
@@ -526,7 +521,7 @@ function OfficePerformanceChart({ rows, loading, dateFrom, dateTo }: {
   rows: { name: string; officers: number; collected: number; calls: number; kept: number; due: number }[];
   loading: boolean; dateFrom: string; dateTo: string;
 }) {
-  const [tooltip, setTooltip] = useState<{ x: number; y: number; name: string; collected: number; officers: number; rate: number | null } | null>(null);
+  const { show, hide, tipNode } = useHoverTip();
   const maxColl = Math.max(...rows.map((r) => r.collected), 1);
   return (
     <ChartCard title="Performanca e Zyrave" subtitle={`Përmbledhje sipas zyrës — ${dateFrom} deri ${dateTo}`}>
@@ -562,8 +557,13 @@ function OfficePerformanceChart({ rows, loading, dateFrom, dateTo }: {
             return (
               <div key={r.name} className="grid items-center px-5 py-3 hover:bg-gray-50 transition-colors gap-x-4 cursor-default max-md:px-4 max-md:gap-x-3 max-md:![grid-template-columns:5.5rem_1fr_3.5rem_3.5rem]"
                 style={{ gridTemplateColumns: "7rem 1fr auto auto" }}
-                onMouseEnter={(e) => { const rect = e.currentTarget.getBoundingClientRect(); setTooltip({ x: rect.left + rect.width / 2, y: rect.top, name: r.name, collected: r.collected, officers: r.officers, rate }); }}
-                onMouseLeave={() => setTooltip(null)}>
+                onMouseMove={(e) => show(e, <>
+                  <div className="text-[12px] font-semibold">{r.name}</div>
+                  <div className="text-[15px] font-bold tabular mt-1">{r.collected.toLocaleString("sq-AL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })}</div>
+                  <div className="text-[11px] text-gray-400">{r.officers} oficerë</div>
+                  {rate !== null && <div className="text-[11px] text-gray-300">{rate}% premtime të mbajtura</div>}
+                </>)}
+                onMouseLeave={hide}>
                 <span className="text-[12.5px] font-medium text-gray-800 truncate">{r.name}</span>
                 <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
                   <div className="h-full rounded-full transition-all duration-700" style={{ width: `${(r.collected / maxColl) * 100}%`, background: "linear-gradient(90deg,#a7f3d0,#10b981)" }} />
@@ -575,16 +575,7 @@ function OfficePerformanceChart({ rows, loading, dateFrom, dateTo }: {
           })}
         </div>
       )}
-      {tooltip && (
-        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x, top: tooltip.y - 8, transform: "translate(-50%, -100%)" }}>
-          <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
-            <div className="font-semibold text-[11.5px]">{tooltip.name}</div>
-            <div className="text-emerald-400 font-semibold">{tooltip.collected.toLocaleString("sq-AL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })}</div>
-            <div className="text-gray-400">{tooltip.officers} oficerë</div>
-            {tooltip.rate !== null && <div style={{ color: tooltip.rate >= 70 ? "#34d399" : tooltip.rate >= 40 ? "#fbbf24" : "#f87171" }}>{tooltip.rate}% premtime të mbajtura</div>}
-          </div>
-        </div>
-      )}
+      {tipNode}
     </ChartCard>
   );
 }
@@ -761,9 +752,9 @@ function TableSkeleton() {
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
-// ── 12-month trend ────────────────────────────────────────────────────────────
+// ── Trend over the chosen period ──────────────────────────────────────────────
 // Its buttons and data live here, so switching them redraws only this card.
-function TrendCard({ role, officeId }: { role?: string; officeId: string }) {
+function TrendCard({ role, officeId, from, to, periodLabel }: { role?: string; officeId: string; from: string; to: string; periodLabel: string }) {
   const isOfficer = role === "OFFICER";
   const isAdmin = role === "ADMIN";
   // Officers / managers can switch between "mine" and the whole of DLR
@@ -772,10 +763,11 @@ function TrendCard({ role, officeId }: { role?: string; officeId: string }) {
   const [trend, setTrend] = useState<"collected" | "payments">("collected");
 
   const { data: series, isLoading } = useSWR(
-    ["perf-series", canToggleScope ? scope : "-", isAdmin ? officeId : ""],
+    ["perf-series", canToggleScope ? scope : "-", isAdmin ? officeId : "", from, to],
     () => perfApi.monthlySeries({
       scope: canToggleScope ? scope : undefined,
       officeId: !canToggleScope && officeId ? officeId : undefined,
+      from, to,
     }),
     { keepPreviousData: true, revalidateOnFocus: false },
   );
@@ -783,13 +775,14 @@ function TrendCard({ role, officeId }: { role?: string; officeId: string }) {
   const points = (series?.months ?? []).map((m) => ({ key: m.key, label: m.label, fullLabel: m.fullLabel, value: m[trend], isCurrent: m.isCurrent }));
   const scopeLabels = [{ value: "mine" as const, label: isOfficer ? "Të miat" : "Zyra ime" }, { value: "all" as const, label: "Gjithë DLR" }];
   const scopeText = canToggleScope ? (scope === "mine" ? (isOfficer ? "klientët e mi" : "zyra ime") : "gjithë DLR") : (officeId ? "zyra e zgjedhur" : "gjithë DLR");
+  const unit = series?.unit === "month" ? "month" : "week";
 
   return (
     <PremiumCard
-      title={trend === "collected" ? "Arkëtimet — 12 muajt e fundit" : "Numri i pagesave — 12 muajt e fundit"}
-      subtitle={`Nuk ndryshon me periudhën · ${scopeText}`}
+      title={trend === "collected" ? "Arkëtimet" : "Numri i pagesave"}
+      subtitle={`${periodLabel} · ${scopeText}`}
       icon={trend === "collected" ? <Banknote size={18} /> : <CreditCard size={18} />}
-      info="Çdo shtyllë është një muaj. Shtylla e errët është muaji aktual (ende në vazhdim). Vija e ndërprerë është mesatarja mujore."
+      info="Çdo shtyllë është një javë (ose një muaj për periudha të gjata). Shtylla e errët është ajo aktuale (ende në vazhdim). Vija e ndërprerë është mesatarja."
       actions={
         <div className="flex items-center gap-2 flex-wrap">
           <SegmentToggle value={trend} onChange={setTrend} options={[{ value: "collected", label: "€" }, { value: "payments", label: "Nr. pagesave" }]} />
@@ -797,10 +790,10 @@ function TrendCard({ role, officeId }: { role?: string; officeId: string }) {
         </div>
       }
       right={trend === "collected"
-        ? <HeaderStat value={fmtEuroCompact(series?.totals.collected ?? 0)} label="gjithsej 12 muaj" tone="emerald" />
-        : <HeaderStat value={fmtInt(series?.totals.payments ?? 0)} label="pagesa gjithsej" tone="violet" />}
+        ? <HeaderStat value={fmtEuroCompact(series?.totals.collected ?? 0)} label="në periudhë" tone="emerald" />
+        : <HeaderStat value={fmtInt(series?.totals.payments ?? 0)} label="pagesa në periudhë" tone="violet" />}
     >
-      <MonthlyBarChart key={trend} data={points} kind={trend === "collected" ? "money" : "count"}
+      <MonthlyBarChart key={trend} data={points} kind={trend === "collected" ? "money" : "count"} unit={unit}
         tone={trend === "collected" ? "emerald" : "violet"} loading={isLoading} valueLabel={trend === "collected" ? "arkëtuar" : "pagesa"} />
     </PremiumCard>
   );
@@ -816,7 +809,7 @@ function PerformancePageInner() {
 
   const [officeFilter, setOfficeFilter] = useState("");
 
-  // One period filter drives everything on the page, except the 12-month trend.
+  // One period filter drives everything on the page.
   const [datePreset, setDatePreset] = useState<DatePreset>("month");
   const [dateFrom,   setDateFrom]   = useState(() => presetToRange("month").from);
   const [dateTo,     setDateTo]     = useState(() => presetToRange("month").to);
@@ -944,7 +937,7 @@ function PerformancePageInner() {
               <KpiTile label="Renditja juaj" value={myRank > 0 ? `#${myRank} nga ${allTeam.length}` : "—"} sub="sipas arkëtimeve" icon={<Trophy size={18} />} tone="amber" loading={teamLoading} delay={180} />
             </div>
 
-            <TrendCard role={user?.role} officeId={officeFilter} />
+            <TrendCard role={user?.role} officeId={officeFilter} from={dateFrom} to={dateTo} periodLabel={periodLabel} />
 
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
               <PremiumCard
@@ -979,7 +972,7 @@ function PerformancePageInner() {
               <KpiTile label="Premtime të mbajtura" value={rate !== null ? `${rate}%` : "—"} sub={promiseCounts} delta={rateDelta} icon={<CheckCircle2 size={18} />} tone="amber" loading={promiseLoading} delay={180} />
             </div>
 
-            <TrendCard role={user?.role} officeId={officeFilter} />
+            <TrendCard role={user?.role} officeId={officeFilter} from={dateFrom} to={dateTo} periodLabel={periodLabel} />
 
             {isAdmin && !officeFilter && (() => {
               const byOffice: Record<string, { name: string; officers: number; collected: number; calls: number; kept: number; due: number }> = {};

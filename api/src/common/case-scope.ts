@@ -19,6 +19,17 @@ export async function resolveCaseScope(
   return {};
 }
 
+/**
+ * The officer somebody picked in the "Oficeri" filter. A manager can only pick people of their own office;
+ * anything else is ignored. (Officers never get here — the controllers always give them their own scope.)
+ */
+export async function pickedOfficer(prisma: PrismaClient, user: any, officerId?: string): Promise<string | undefined> {
+  if (!officerId || !/^[0-9a-f-]{36}$/i.test(officerId)) return undefined;
+  if (user?.role !== 'MANAGER') return officerId;
+  const mine = await prisma.user.count({ where: { id: officerId, officeId: user.officeId ?? undefined } });
+  return mine ? officerId : undefined;
+}
+
 /** Prisma `where` for the `Case` model. */
 export function caseScopeWhere(scope: CaseScope): any {
   if (scope.officerId) return { assignedOfficerId: scope.officerId };

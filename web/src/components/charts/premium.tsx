@@ -20,10 +20,12 @@ import { ArrowUpRight, CalendarClock, AlertTriangle, ClockAlert, FileWarning, Tr
 import { useIsMobile } from "@/lib/useIsMobile";
 import {
   AnimatedNumber, ChartSkeleton, EmptyChart, TONES, Tone, TooltipShell, fmtEuroCompact, fmtEuroFull, fmtInt,
-  fmtPct, shortPersonName, useMounted, usePrefersReducedMotion,
+  fmtPct, shortPersonName, useHoverTip, useMounted, usePrefersReducedMotion,
 } from "./kit";
 
 const AXIS_TEXT = "#9ca3af";
+/** Hover boxes go above the rest of the card. */
+const TIP_LAYER = { zIndex: 30, outline: "none" } as const;
 const GRID = "#eef0f4";
 
 /** Width of an element, kept up to date (for hiding crowded labels on small screens). */
@@ -61,9 +63,14 @@ function gradientDefs(id: string, tone: Tone) {
 
 export type MonthPoint = { key: string; label: string; sub?: string; fullLabel: string; value: number; isCurrent?: boolean };
 
-export function MonthlyBarChart({ data, kind, tone = "emerald", loading, height = 280, valueLabel }: {
+export function MonthlyBarChart({ data, kind, tone = "emerald", loading, height = 280, valueLabel, unit = "month" }: {
   data: MonthPoint[]; kind: "money" | "count"; tone?: Tone; loading?: boolean; height?: number; valueLabel: string;
+  /** what one bar stands for */
+  unit?: "month" | "week";
 }) {
+  const words = unit === "week"
+    ? { current: "Java aktuale (në vazhdim)", average: "Mesatarja javore", change: "nga java e kaluar" }
+    : { current: "Muaji aktual (në vazhdim)", average: "Mesatarja mujore", change: "nga muaji i kaluar" };
   const id = useId().replace(/:/g, "");
   const reduced = usePrefersReducedMotion();
   const [wrap, width] = useWidth<HTMLDivElement>();
@@ -88,7 +95,7 @@ export function MonthlyBarChart({ data, kind, tone = "emerald", loading, height 
           <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="4 4" />
           <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: AXIS_TEXT }} interval={0} dy={6} />
           <YAxis hide domain={[0, max * 1.12]} />
-          <Tooltip cursor={{ fill: "rgba(124,58,237,0.06)", radius: 8 }} content={(p: any) => {
+          <Tooltip wrapperStyle={TIP_LAYER} cursor={{ fill: "rgba(124,58,237,0.06)", radius: 8 }} content={(p: any) => {
             if (!p.active || !p.payload?.length) return null;
             const d: MonthPoint = p.payload[0].payload;
             const i = data.findIndex((x) => x.key === d.key);
@@ -101,10 +108,10 @@ export function MonthlyBarChart({ data, kind, tone = "emerald", loading, height 
                 {delta !== null && (
                   <div className={`text-[11px] mt-1 flex items-center gap-1 ${delta >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
                     {delta >= 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
-                    {delta >= 0 ? "+" : ""}{delta.toFixed(0)}% nga muaji i kaluar
+                    {delta >= 0 ? "+" : ""}{delta.toFixed(0)}% {words.change}
                   </div>
                 )}
-                {d.isCurrent && <div className="text-[10.5px] text-gray-400 mt-1">Muaji aktual (ende në vazhdim)</div>}
+                {d.isCurrent && <div className="text-[10.5px] text-gray-400 mt-1">{words.current}</div>}
               </TooltipShell>
             );
           }} />
@@ -120,8 +127,8 @@ export function MonthlyBarChart({ data, kind, tone = "emerald", loading, height 
       </ResponsiveContainer>
     </div>
     <div className="flex items-center justify-between gap-3 px-3 pt-1 text-[11px] text-gray-400 max-md:flex-wrap max-md:gap-y-1">
-      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: TONES[tone].mid }} />Muaji aktual (në vazhdim)</span>
-      {avg !== null && <span className="flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed" style={{ borderColor: TONES[tone].mid }} />Mesatarja mujore <b className="text-gray-600">{fmt(avg)}</b></span>}
+      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: TONES[tone].mid }} />{words.current}</span>
+      {avg !== null && <span className="flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed" style={{ borderColor: TONES[tone].mid }} />{words.average} <b className="text-gray-600">{fmt(avg)}</b></span>}
     </div>
     </div>
   );
@@ -181,7 +188,7 @@ export function OfficerBarChart({ rows, meId, kind, tone, loading, valueLabel }:
           <CartesianGrid horizontal={false} stroke={GRID} strokeDasharray="4 4" />
           <XAxis type="number" hide domain={[0, max * 1.05]} />
           <YAxis type="category" dataKey="id" tickLine={false} axisLine={false} width={1} tick={Tick as any} interval={0} />
-          <Tooltip cursor={{ fill: "rgba(124,58,237,0.05)", radius: 8 }} content={(p: any) => {
+          <Tooltip wrapperStyle={TIP_LAYER} cursor={{ fill: "rgba(124,58,237,0.05)", radius: 8 }} content={(p: any) => {
             if (!p.active || !p.payload?.length) return null;
             const r: OfficerRow = p.payload[0].payload;
             const share = total > 0 ? (r.value / total) * 100 : 0;
@@ -224,6 +231,7 @@ const OUTCOMES: Record<string, { label: string; color: string; hint: string }> =
 export function OutcomeDonut({ data, loading }: { data: { outcome: string | null; count: number }[]; loading?: boolean }) {
   const reduced = usePrefersReducedMotion();
   const mounted = useMounted();
+  const { show, hide, tipNode } = useHoverTip();
   if (loading) return <ChartSkeleton height={240} bars={6} />;
   const rows = data
     .map((d) => ({ key: d.outcome ?? "OTHER", count: d.count, ...(OUTCOMES[d.outcome ?? "OTHER"] ?? { label: "Të tjera", color: "#cbd5e1", hint: "" }) }))
@@ -234,20 +242,22 @@ export function OutcomeDonut({ data, loading }: { data: { outcome: string | null
 
   return (
     <div className="flex flex-col md:flex-row items-center gap-5 px-3">
-      <div className="relative shrink-0" style={{ width: 210, height: 210 }}>
+      {tipNode}
+      <div className="relative shrink-0" style={{ width: 210, height: 210 }}
+        onMouseLeave={hide}
+        onMouseMove={(e) => {
+          // the slices are drawn in the same order as the rows that have a count
+          const index = [...e.currentTarget.querySelectorAll(".recharts-sector")].indexOf(e.target as Element);
+          const r = rows.filter((x) => x.count > 0)[index];
+          if (!r) return hide();
+          show(e, <>
+            <div className="flex items-center gap-1.5 text-[12px] font-semibold"><span className="w-2 h-2 rounded-full" style={{ background: r.color }} />{r.label}</div>
+            <div className="text-[15px] font-bold tabular mt-1">{fmtInt(r.count)} aktivitete</div>
+            <div className="text-[11px] text-gray-400">{fmtPct((r.count / total) * 100, 1)} e totalit</div>
+          </>);
+        }}>
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
-            <Tooltip content={(p: any) => {
-              if (!p.active || !p.payload?.length) return null;
-              const r = p.payload[0].payload;
-              return (
-                <TooltipShell>
-                  <div className="flex items-center gap-1.5 text-[12px] font-semibold"><span className="w-2 h-2 rounded-full" style={{ background: r.color }} />{r.label}</div>
-                  <div className="text-[15px] font-bold tabular mt-1">{fmtInt(r.count)} aktivitete</div>
-                  <div className="text-[11px] text-gray-400">{fmtPct((r.count / total) * 100, 1)} e totalit</div>
-                </TooltipShell>
-              );
-            }} />
             <Pie data={rows.filter((r) => r.count > 0)} dataKey="count" nameKey="label" innerRadius={66} outerRadius={98}
               paddingAngle={3} cornerRadius={7} startAngle={90} endAngle={-270} stroke="none"
               isAnimationActive={!reduced} animationDuration={1100} animationEasing="ease-out">
@@ -288,17 +298,23 @@ export function OutcomeDonut({ data, loading }: { data: { outcome: string | null
 // 4) Overdue monitor (follow-up / promises / late / failed)
 // ════════════════════════════════════════════════════════════════════════════
 
-export type OverdueData = { followUp: number; promises: number; late: number; failed: number; today: { followUp: number; promises: number } };
+export type OverdueData = {
+  followUp: number; promises: number; late: number; failed: number; today: { followUp: number; promises: number };
+  /** the same numbers officer by officer (not sent when one officer is shown) */
+  officers?: { id: string | null; name: string; followUp: number; late: number; failed: number }[];
+};
 
 const MONITOR_ITEMS: { key: "followUp" | "promises" | "late" | "failed"; label: string; sub: string; tone: Tone; icon: React.ReactNode; href: string }[] = [
-  { key: "followUp", label: "Ndjekja e radhës", sub: "data e ndjekjes ka kaluar", tone: "amber",  icon: <CalendarClock size={17} />, href: "/cases?view=ndjekja_radhes&period=all" },
+  { key: "followUp", label: "Ndjekja e radhës", sub: "data e ndjekjes ka kaluar", tone: "amber",  icon: <CalendarClock size={17} />, href: "/cases?view=ndjekja_radhes&period=passed" },
   { key: "promises", label: "Premtimet",        sub: "data e premtimit ka kaluar", tone: "orange", icon: <ClockAlert size={17} />,   href: "/cases?view=vonesa&period=all" },
   { key: "late",     label: "Vonesat",          sub: "1–30 ditë pas afatit",       tone: "rose",   icon: <AlertTriangle size={17} />, href: "/cases?view=vonesa&period=all" },
   { key: "failed",   label: "Dështimet",        sub: "mbi 30 ditë pas afatit",     tone: "red",    icon: <FileWarning size={17} />,  href: "/cases?view=premtime_thyera&period=all" },
 ];
 
-export function OverdueMonitor({ data, loading, variant = "cards" }: {
+export function OverdueMonitor({ data, loading, variant = "cards", filter = "" }: {
   data?: OverdueData; loading?: boolean;
+  /** added to the list links, e.g. "&officer=…", so the list shows the same clients as the graph */
+  filter?: string;
   /** cards = four big numbers (officers) · chart = one clickable bar chart (managers / admins) */
   variant?: "cards" | "chart";
 }) {
@@ -327,7 +343,7 @@ export function OverdueMonitor({ data, loading, variant = "cards" }: {
             <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="4 4" />
             <XAxis dataKey="label" tickLine={false} axisLine={false} interval={0} tick={Tick as any} height={46} />
             <YAxis hide domain={[0, max * 1.15]} />
-            <Tooltip cursor={{ fill: "rgba(124,58,237,0.05)", radius: 8 }} content={(p: any) => {
+            <Tooltip wrapperStyle={TIP_LAYER} cursor={{ fill: "rgba(124,58,237,0.05)", radius: 8 }} content={(p: any) => {
               if (!p.active || !p.payload?.length) return null;
               const r = p.payload[0].payload;
               const todayN = r.key === "followUp" ? data?.today.followUp : r.key === "promises" ? data?.today.promises : undefined;
@@ -342,7 +358,7 @@ export function OverdueMonitor({ data, loading, variant = "cards" }: {
               );
             }} />
             <Bar dataKey="value" radius={[10, 10, 3, 3]} maxBarSize={72} isAnimationActive={!reduced} animationDuration={1000} animationEasing="ease-out"
-              style={{ cursor: "pointer" }} onClick={(d: any) => { const it = values.find((v) => v.label === d?.label); if (it) router.push(it.href); }}>
+              style={{ cursor: "pointer" }} onClick={(d: any) => { const it = values.find((v) => v.label === d?.label); if (it) router.push(it.href + filter); }}>
               {values.map((v) => <Cell key={v.key} fill={TONES[v.tone].mid} />)}
               <LabelList dataKey="value" position="top" fontSize={13} fontWeight={700} fill="#374151" formatter={(x: any) => fmtInt(x)} />
             </Bar>
@@ -359,7 +375,7 @@ export function OverdueMonitor({ data, loading, variant = "cards" }: {
           const t = TONES[v.tone];
           const todayN = v.key === "followUp" ? data?.today.followUp : v.key === "promises" ? data?.today.promises : undefined;
           return (
-            <Link key={v.key} href={v.href} className="block">
+            <Link key={v.key} href={v.href + filter} className="block">
               <div className="group relative h-full rounded-2xl border border-gray-100 p-3.5 transition-shadow duration-200 hover:shadow-md"
                 style={{ background: `linear-gradient(160deg, ${t.soft}66 0%, #ffffff 70%)` }}>
                 <div className="flex items-center justify-between">
@@ -391,6 +407,65 @@ export function OverdueMonitor({ data, loading, variant = "cards" }: {
   );
 }
 
+/** The passed dates officer by officer: one row per officer, every number opens that officer's list. */
+export function OverdueByOfficer({ data, loading, filter = "" }: {
+  data?: OverdueData; loading?: boolean;
+  /** added to the links of the total row, e.g. "&office=…" */
+  filter?: string;
+}) {
+  if (loading) return <ChartSkeleton height={260} bars={6} />;
+  const rows = data?.officers ?? [];
+  if (rows.length === 0) return <EmptyChart height={200} text="Nuk ka zyrtarë për t'u shfaqur" />;
+  const columns = [
+    { key: "followUp", label: "Ndjekja", sub: "data ka kaluar", tone: "amber" as Tone, href: MONITOR_ITEMS[0].href },
+    { key: "late",     label: "Vonesat", sub: "1–30 ditë",      tone: "rose" as Tone,  href: MONITOR_ITEMS[2].href },
+    { key: "failed",   label: "Dështimet", sub: "mbi 30 ditë",  tone: "red" as Tone,   href: MONITOR_ITEMS[3].href },
+  ] as const;
+  const max = Object.fromEntries(columns.map((c) => [c.key, Math.max(...rows.map((r) => r[c.key]), 1)]));
+  const grid = "grid grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))] gap-3 px-2 max-md:gap-2 max-md:px-0";
+
+  const cell = (value: number, column: (typeof columns)[number], href: string | null, share: number | null) => {
+    const t = TONES[column.tone];
+    const body = (
+      <>
+        <span className={`tabular text-[13px] ${value > 0 ? "font-bold" : "font-medium text-gray-300"}`} style={value > 0 ? { color: t.solid } : undefined}>{fmtInt(value)}</span>
+        {share !== null && (
+          <span className="block h-1.5 mt-1 rounded-full bg-gray-100 overflow-hidden">
+            <span className="block h-full rounded-full" style={{ width: `${value > 0 ? Math.max(share * 100, 6) : 0}%`, background: t.mid }} />
+          </span>
+        )}
+      </>
+    );
+    return href && value > 0
+      ? <Link key={column.key} href={href} className="block rounded-md px-1.5 py-1 -mx-1.5 hover:bg-gray-100 transition-colors">{body}</Link>
+      : <div key={column.key} className="py-1">{body}</div>;
+  };
+
+  return (
+    <div className="px-1">
+      <div className={`${grid} pb-2 border-b border-gray-100`}>
+        <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Zyrtari</div>
+        {columns.map((c) => (
+          <div key={c.key} className="min-w-0">
+            <div className="text-[11px] font-semibold md:uppercase md:tracking-wide text-gray-500 truncate">{c.label}</div>
+            <div className="text-[10.5px] leading-tight text-gray-400">{c.sub}</div>
+          </div>
+        ))}
+      </div>
+      <div className={`${grid} items-center py-1.5 border-b border-gray-100`}>
+        <div className="text-[12.5px] font-bold text-gray-900">Gjithsej</div>
+        {columns.map((c) => cell(data?.[c.key] ?? 0, c, c.href + filter, null))}
+      </div>
+      {rows.map((r) => (
+        <div key={r.id ?? "none"} className={`${grid} items-center py-1.5 rounded-lg hover:bg-gray-50`}>
+          <div className={`text-[12.5px] font-medium truncate ${r.id ? "text-gray-800" : "text-gray-400"}`} title={r.name}>{r.name}</div>
+          {columns.map((c) => cell(r[c.key], c, r.id ? `${c.href}&officer=${r.id}` : null, r[c.key] / max[c.key]))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 // 5) Payment history groups
 // ════════════════════════════════════════════════════════════════════════════
@@ -414,7 +489,7 @@ export function PaymentHistoryChart({ segments, loading }: { segments: HistorySe
               <span className="text-[12.5px] font-medium text-gray-800">{s.label}</span>
               <span className="text-[12.5px] tabular text-gray-500 shrink-0">
                 <b className="text-emerald-700 text-[14px]"><AnimatedNumber value={s.paidThisMonth} /></b>
-                {!first && <> / <span className="font-semibold text-gray-700">{fmtInt(s.total)}</span></>}
+                {!first && <> nga <span className="font-semibold text-gray-700">{fmtInt(s.total)}</span></>}
                 {!first && s.total > 0 && <span className="ml-2 text-[11px] font-semibold rounded-full bg-emerald-50 text-emerald-700 px-1.5 py-0.5">{fmtPct(pct, 0)}</span>}
               </span>
             </div>
@@ -431,7 +506,7 @@ export function PaymentHistoryChart({ segments, loading }: { segments: HistorySe
       })}
       <div className="flex flex-wrap gap-x-5 gap-y-1.5 pt-3 border-t border-gray-100 text-[11px] text-gray-500">
         <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-emerald-600" />Kanë paguar këtë muaj</span>
-        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-violet-300" />Të gjithë klientët e grupit</span>
+        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-violet-300" />Ende pa paguar këtë muaj</span>
       </div>
     </div>
   );

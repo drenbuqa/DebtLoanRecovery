@@ -10,8 +10,8 @@ import { useAuth } from "@/lib/auth";
 import { AccessGuard } from "@/components/AccessGuard";
 import { Select } from "@/components/ui/Select";
 import { DatePresetPicker, DatePreset, ANALYTICS_PRESETS, presetToRange } from "@/components/ui/DatePresetPicker";
-import { ChartCard as PremiumCard, HeaderStat, KpiTile, fmtEuroCompact, fmtInt } from "@/components/charts/kit";
-import { MonthlyBarChart, OutcomeDonut, OverdueMonitor, PaymentHistoryChart } from "@/components/charts/premium";
+import { ChartCard as PremiumCard, HeaderStat, KpiTile, SegmentToggle, fmtEuroCompact, fmtInt, useHoverTip } from "@/components/charts/kit";
+import { MonthlyBarChart, OutcomeDonut, OverdueByOfficer, OverdueMonitor, PaymentHistoryChart } from "@/components/charts/premium";
 
 type CustomRange = { from: string; to: string };
 
@@ -23,8 +23,6 @@ function fmtShort(v: number) {
   return `€${v.toLocaleString()}`;
 }
 function presetToNMonths(preset: DatePreset): number {
-  if (preset === "last_month") return 1;
-  if (preset === "3months")    return 3;
   if (preset === "6months")    return 6;
   if (preset === "12months")   return 12;
   if (preset === "24months")   return 24;
@@ -40,13 +38,14 @@ function getMondayOfWeek(d: Date): Date {
   return result;
 }
 
-function fmtWeekLabel(monday: Date, currentYear: number): string {
-  const suffix = monday.getFullYear() !== currentYear ? ` '${String(monday.getFullYear()).slice(2)}` : "";
-  return `${monday.getDate()} ${MONTHS_SHORT[monday.getMonth()]}${suffix}`;
+function fmtWeekLabel(day: Date, currentYear: number): string {
+  const suffix = day.getFullYear() !== currentYear ? ` '${String(day.getFullYear()).slice(2)}` : "";
+  return `${day.getDate()} ${MONTHS_SHORT[day.getMonth()]}${suffix}`;
 }
 
+/** Short periods are shown week by week, long ones month by month. */
 function useWeeklyGranularity(preset: DatePreset, customRange?: { from: string; to: string }): boolean {
-  if (preset === "last_month" || preset === "3months") return true;
+  if (preset === "month" || preset === "last_month" || preset === "3months") return true;
   if (preset === "custom" && customRange?.from && customRange?.to) {
     const days = Math.ceil((new Date(customRange.to).getTime() - new Date(customRange.from).getTime()) / 86400000);
     return days <= 90;
@@ -92,7 +91,7 @@ function InstitutionChart({ data, totalOutstanding, loading }: {
   totalOutstanding: number; loading: boolean;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
-  const [tooltip, setTooltip] = useState<{ x: number; y: number; name: string; outstanding: number; pct: number } | null>(null);
+  const { show, hide, tipNode } = useHoverTip();
   const maxVal = data[0]?.outstanding ?? 1;
 
   return (
@@ -126,8 +125,12 @@ function InstitutionChart({ data, totalOutstanding, loading }: {
               const isHov = hovered === r.institutionId;
               return (
                 <div key={r.institutionId} className="flex items-center gap-3 rounded-lg transition-colors"
-                  onMouseEnter={(e) => { setHovered(r.institutionId); const rect = e.currentTarget.getBoundingClientRect(); setTooltip({ x: rect.left + rect.width / 2, y: rect.top, name: r.name, outstanding: r.outstanding, pct }); }}
-                  onMouseLeave={() => { setHovered(null); setTooltip(null); }}
+                  onMouseMove={(e) => { setHovered(r.institutionId); show(e, <>
+                    <div className="text-[12px] font-semibold">{r.name}</div>
+                    <div className="text-[15px] font-bold tabular mt-1">{r.outstanding.toLocaleString("sq-AL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })}</div>
+                    <div className="text-[11px] text-gray-400">{pct.toFixed(1)}% e totalit</div>
+                  </>); }}
+                  onMouseLeave={() => { setHovered(null); hide(); }}
                   style={{ cursor: "default" }}>
                   <div className="text-[11.5px] shrink-0 truncate text-right"
                     style={{ width: 62, fontWeight: isHov ? 600 : 500, color: isHov ? "#374151" : "#6b7280", transition: "color 0.1s" }}>
@@ -152,15 +155,7 @@ function InstitutionChart({ data, totalOutstanding, loading }: {
           </div>
         );
       })()}
-      {tooltip && (
-        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x, top: tooltip.y - 8, transform: "translate(-50%, -100%)" }}>
-          <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
-            <div className="font-semibold text-[11.5px]">{tooltip.name}</div>
-            <div className="text-violet-300 font-semibold">{tooltip.outstanding.toLocaleString("sq-AL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })}</div>
-            <div className="text-gray-400">{tooltip.pct.toFixed(1)}% e totalit</div>
-          </div>
-        </div>
-      )}
+      {tipNode}
     </ChartCard>
   );
 }
@@ -172,7 +167,7 @@ function BranchComparisonChart({ data, rangeLabel, loading, isAdmin }: {
   rangeLabel: string; loading: boolean; isAdmin: boolean;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
-  const [tooltip, setTooltip] = useState<{ x: number; y: number; name: string; activeCases: number; collected: number } | null>(null);
+  const { show, hide, tipNode } = useHoverTip();
   const rows = [...data].sort((a, b) => b.activeCases - a.activeCases);
   const maxCases = Math.max(...rows.map((r) => r.activeCases), 1);
   const maxCollections = Math.max(...rows.map((r) => r.collectionsThisMonth), 1);
@@ -231,8 +226,12 @@ function BranchComparisonChart({ data, rangeLabel, loading, isAdmin }: {
               return (
                 <div key={r.id} className="grid gap-6 items-center transition-colors max-md:!gap-3 max-md:![grid-template-columns:5.5rem_1fr_1fr]"
                   style={{ gridTemplateColumns: "120px 1fr 1fr" }}
-                  onMouseEnter={(e) => { setHovered(r.id); const rect = e.currentTarget.getBoundingClientRect(); setTooltip({ x: rect.left + rect.width / 2, y: rect.top, name: r.name, activeCases: r.activeCases, collected: r.collectionsThisMonth }); }}
-                  onMouseLeave={() => { setHovered(null); setTooltip(null); }}>
+                  onMouseMove={(e) => { setHovered(r.id); show(e, <>
+                    <div className="text-[12px] font-semibold">{r.name}</div>
+                    <div className="text-[12px] text-violet-300 mt-1">{r.activeCases.toLocaleString()} klientë aktivë</div>
+                    <div className="text-[12px] text-emerald-400 font-semibold">{r.collectionsThisMonth.toLocaleString("sq-AL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })} arkëtuar në periudhë</div>
+                  </>); }}
+                  onMouseLeave={() => { setHovered(null); hide(); }}>
                   <div className="text-[12.5px] font-medium truncate"
                     style={{ color: isHov ? "#111827" : "#374151", transition: "color 0.1s" }}>
                     {r.name}
@@ -264,15 +263,7 @@ function BranchComparisonChart({ data, rangeLabel, loading, isAdmin }: {
           </div>
         </div>
       )}
-      {tooltip && (
-        <div className="fixed z-[9999] pointer-events-none" style={{ left: tooltip.x, top: tooltip.y - 8, transform: "translate(-50%, -100%)" }}>
-          <div className="bg-gray-900 text-white rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] whitespace-nowrap space-y-0.5">
-            <div className="font-semibold text-[11.5px]">{tooltip.name}</div>
-            <div className="text-violet-300">{tooltip.activeCases.toLocaleString()} klientë aktiv</div>
-            {tooltip.collected > 0 && <div className="text-emerald-400 font-semibold">{tooltip.collected.toLocaleString("sq-AL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })} muajin</div>}
-          </div>
-        </div>
-      )}
+      {tipNode}
     </ChartCard>
   );
 }
@@ -283,36 +274,41 @@ function AnalyticsPageInner() {
   const { user } = useAuth();
   const isAdmin   = user?.role === "ADMIN";
   const isOfficer = user?.role === "OFFICER";
-  const isManager = user?.role === "MANAGER";
 
   const now = new Date();
   const yr  = now.getFullYear();
   const mo  = now.getMonth();
 
-  const [datePreset, setDatePreset] = useState<DatePreset>("6months");
+  const [datePreset, setDatePreset] = useState<DatePreset>("month");
   const [customRange, setCustomRange] = useState<CustomRange | undefined>();
-  const [dateFrom, setDateFrom] = useState(() => presetToRange("6months").from);
-  const [dateTo,   setDateTo]   = useState(() => presetToRange("6months").to);
+  const [dateFrom, setDateFrom] = useState(() => presetToRange("month").from);
+  const [dateTo,   setDateTo]   = useState(() => presetToRange("month").to);
   const [officeFilter, setOfficeFilter] = useState("");
+  const [officerFilter, setOfficerFilter] = useState("");
+  const [monitorView, setMonitorView] = useState<"officers" | "total">("officers");
 
   // Admin picks an office; managers are limited to their own; officers to their own clients (the server enforces it)
-  const officeId = isAdmin ? (officeFilter || undefined) : user?.officeId ?? undefined;
+  const isManager = user?.role === "MANAGER";
+  const officeId = isAdmin ? (officeFilter || undefined) : isManager ? user?.officeId ?? undefined : undefined;
   const chartOffice = isAdmin ? (officeFilter || undefined) : undefined;
+  // Admins and managers can look at one officer; every graph then shows only that officer
+  const canPickOfficer = isAdmin || isManager;
+  const officerId = canPickOfficer ? officerFilter || undefined : undefined;
 
+  const { data: team } = useSWR(canPickOfficer ? "analytics-team" : null, () => perfApi.teamMonth(), { revalidateOnFocus: false });
+  const officerOptions = (team?.officers ?? [])
+    .filter((o) => !officeId || o.officeId === officeId)
+    .sort((a, b) => a.fullName.localeCompare(b.fullName))
+    .map((o) => ({ value: o.id, label: o.fullName }));
   const { data: offices } = useSWR(isAdmin ? "offices-list" : null, () => officesApi.list(), { revalidateOnFocus: false });
-  const { data: series, isLoading: seriesLoading } = useSWR(
-    !isOfficer ? ["analytics-series", chartOffice ?? "-"] : null,
-    () => perfApi.monthlySeries({ officeId: chartOffice }),
-    { revalidateOnFocus: false },
-  );
   const { data: monitor, isLoading: monitorLoading } = useSWR(
-    ["analytics-monitor", chartOffice ?? "-"],
-    () => perfApi.overdueMonitor({ officeId: chartOffice }),
+    ["analytics-monitor", chartOffice ?? "-", officerId ?? "-"],
+    () => perfApi.overdueMonitor({ officeId: chartOffice, officerId }),
     { revalidateOnFocus: false },
   );
   const { data: history, isLoading: historyLoading } = useSWR(
-    ["analytics-history", chartOffice ?? "-"],
-    () => perfApi.paymentHistory({ officeId: chartOffice }),
+    ["analytics-history", chartOffice ?? "-", officerId ?? "-"],
+    () => perfApi.paymentHistory({ officeId: chartOffice, officerId }),
     { revalidateOnFocus: false },
   );
 
@@ -337,65 +333,61 @@ function AnalyticsPageInner() {
 
   const chartWeeks = useMemo(() => {
     const weeks: Date[] = [];
-    const currentMonday = getMondayOfWeek(new Date());
-    if (datePreset === "custom" && customRange?.from && customRange?.to) {
-      const d = getMondayOfWeek(new Date(customRange.from));
-      const end = new Date(customRange.to);
-      while (d <= end) { weeks.push(new Date(d)); d.setDate(d.getDate() + 7); }
-    } else {
-      const nWeeks = datePreset === "last_month" ? 5 : 13;
-      for (let i = nWeeks - 1; i >= 0; i--) {
-        const d = new Date(currentMonday);
-        d.setDate(d.getDate() - i * 7);
-        weeks.push(d);
-      }
-    }
+    if (!dateFrom || !dateTo) return weeks;
+    const d = getMondayOfWeek(new Date(`${dateFrom}T00:00:00`));
+    const end = new Date(`${dateTo}T00:00:00`);
+    while (d <= end) { weeks.push(new Date(d)); d.setDate(d.getDate() + 7); }
     return weeks;
-  }, [datePreset, customRange]);
+  }, [dateFrom, dateTo]);
 
   // Month-based periods start on the 1st of the first month shown, so the totals, the KPI tile and the bars always agree
   const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const queryFrom = !isWeekly && datePreset !== "custom" && chartMonths[0] ? ymd(chartMonths[0]) : dateFrom;
   const { data: stats, isLoading: loading } = useSWR(
-    ["analytics-stats", officeId, queryFrom, dateTo],
-    () => casesApi.dashboardStats(officeId, undefined, queryFrom, dateTo),
+    ["analytics-stats", officeId, officerId, queryFrom, dateTo],
+    () => casesApi.dashboardStats(officeId, officerId, queryFrom, dateTo),
     { revalidateOnFocus: false },
   );
 
-  const rangeStart = isWeekly ? (chartWeeks[0] ?? now) : (chartMonths[0] ?? new Date(yr, mo, 1));
-  const rangeEnd   = isWeekly ? (chartWeeks[chartWeeks.length - 1] ?? now) : (chartMonths[chartMonths.length - 1] ?? new Date(yr, mo, 1));
-  const rangeLabel = isWeekly
-    ? `${fmtWeekLabel(rangeStart, yr)} – ${fmtWeekLabel(rangeEnd, yr)} (javore)`
-    : `${MONTHS[rangeStart.getMonth()]} ${rangeStart.getFullYear()} – ${MONTHS[rangeEnd.getMonth()]} ${rangeEnd.getFullYear()}`;
+  // Weekly periods are named by their real first and last day
+  const rangeStart = isWeekly ? new Date(`${dateFrom}T00:00:00`) : (chartMonths[0] ?? new Date(yr, mo, 1));
+  const rangeEnd   = isWeekly ? new Date(`${dateTo}T00:00:00`) : (chartMonths[chartMonths.length - 1] ?? new Date(yr, mo, 1));
+  const rangeLabel = datePreset === "month"
+    ? `${MONTHS[mo]} ${yr}`
+    : isWeekly
+      ? `${fmtWeekLabel(rangeStart, yr)} – ${fmtWeekLabel(rangeEnd, yr)} (javore)`
+      : `${MONTHS[rangeStart.getMonth()]} ${rangeStart.getFullYear()} – ${MONTHS[rangeEnd.getMonth()]} ${rangeEnd.getFullYear()}`;
 
   // Collections for the chosen period (bars)
   const periodPoints = useMemo(() => {
     if (isWeekly) {
-      const weekMap = new Map(((stats as any)?.weeklyCollections ?? []).map((w: { week: string; total: number }) => [w.week, w]));
+      const weekMap = new Map<string, { total: number; count?: number }>(((stats as any)?.weeklyCollections ?? []).map((w: any) => [w.week, w]));
       const currentMonday = getMondayOfWeek(new Date());
       const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const start = new Date(`${dateFrom}T00:00:00`);
       return chartWeeks.map((monday) => {
         const key = keyOf(monday);
-        const label = fmtWeekLabel(monday, yr);
-        return { key, label, fullLabel: `Java e ${label}`, value: (weekMap.get(key) as any)?.total ?? 0, isCurrent: key === keyOf(currentMonday) };
+        // the first week counts only from the first day of the period
+        const label = fmtWeekLabel(monday < start ? start : monday, yr);
+        return { key, label, fullLabel: `Java nga ${label}`, value: weekMap.get(key)?.total ?? 0, count: weekMap.get(key)?.count ?? 0, isCurrent: key === keyOf(currentMonday) };
       });
     }
-    const map: Record<string, number> = {};
-    for (const m of ((stats?.monthlyCollections ?? []) as { month: string; total: number }[])) map[m.month] = m.total;
+    const map = new Map<string, { total: number; count?: number }>(((stats as any)?.monthlyCollections ?? []).map((m: any) => [m.month, m]));
     return chartMonths.map((d) => {
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       return {
         key,
         label: MONTHS_SHORT[d.getMonth()] + (d.getFullYear() !== yr ? ` '${String(d.getFullYear()).slice(2)}` : ""),
         fullLabel: `${MONTHS[d.getMonth()]} ${d.getFullYear()}`,
-        value: map[key] ?? 0,
+        value: map.get(key)?.total ?? 0,
+        count: map.get(key)?.count ?? 0,
         isCurrent: key === `${yr}-${String(mo + 1).padStart(2, "0")}`,
       };
     });
-  }, [isWeekly, stats, chartWeeks, chartMonths, yr, mo]);
+  }, [isWeekly, stats, chartWeeks, chartMonths, dateFrom, yr, mo]);
   const periodTotal = periodPoints.reduce((s, p) => s + p.value, 0);
-
-  const seriesPoints = (series?.months ?? []).map((m) => ({ key: m.key, label: m.label, fullLabel: m.fullLabel, value: m.payments, isCurrent: m.isCurrent }));
+  const countPoints = periodPoints.map((p) => ({ ...p, value: p.count }));
+  const paymentCount = countPoints.reduce((s, p) => s + p.value, 0);
 
   const outcomeData: { outcome: string | null; count: number }[] = stats?.activitiesByOutcome ?? [];
   const institutionData: { institutionId: string; name: string; shortName: string; outstanding: number }[] = stats?.outstandingByInstitution ?? [];
@@ -420,12 +412,22 @@ function AnalyticsPageInner() {
       />
       {isAdmin && (
         <div className="w-44">
-          <Select label="Zyra" value={officeFilter} onChange={setOfficeFilter} placeholder="Të gjitha zyrat" clearable
+          <Select label="Zyra" value={officeFilter} onChange={(v) => { setOfficeFilter(v); setOfficerFilter(""); }} placeholder="Të gjitha zyrat" clearable
             options={(offices ?? []).map((o: any) => ({ value: o.id, label: o.name }))} />
+        </div>
+      )}
+      {canPickOfficer && (
+        <div className="w-52">
+          <Select label="Oficeri" value={officerFilter} onChange={setOfficerFilter} placeholder="Të gjithë" clearable searchable
+            options={officerOptions} />
         </div>
       )}
     </div>
   );
+
+  const officerName = officerOptions.find((o) => o.value === officerId)?.label;
+  // carried into the client list when a number on the passed-dates graph is clicked
+  const listFilter = officerId ? `&officer=${officerId}` : chartOffice ? `&office=${chartOffice}` : "";
 
   // ── Officer: focused on their own work ──
   if (isOfficer) {
@@ -488,18 +490,23 @@ function AnalyticsPageInner() {
           <PremiumCard title="Arkëtimet" subtitle={rangeLabel} icon={<Banknote size={18} />} delay={220}
             right={<HeaderStat value={fmtEuroCompact(periodTotal)} label="në periudhë" tone="emerald" />}
             info="Shuma e arkëtuar për çdo muaj (ose javë) të periudhës së zgjedhur. Shtylla e errët është periudha aktuale.">
-            <MonthlyBarChart data={periodPoints} kind="money" tone="emerald" loading={loading} valueLabel="arkëtuar" />
+            <MonthlyBarChart data={periodPoints} kind="money" tone="emerald" loading={loading} valueLabel="arkëtuar" unit={isWeekly ? "week" : "month"} />
           </PremiumCard>
-          <PremiumCard title="Numri i pagesave — 12 muajt e fundit" subtitle={isAdmin && !officeFilter ? "Gjithë DLR" : isManager ? "Zyra juaj" : "Sa pagesa kanë hyrë çdo muaj"} icon={<CreditCard size={18} />} delay={280}
-            right={<HeaderStat value={fmtInt(series?.totals.payments ?? 0)} label="pagesa gjithsej" tone="violet" />}
-            info="Sa pagesa janë regjistruar çdo muaj, pavarësisht shumës. Shtylla e errët është muaji aktual.">
-            <MonthlyBarChart data={seriesPoints} kind="count" tone="violet" loading={seriesLoading} valueLabel="pagesa" />
+          <PremiumCard title="Numri i pagesave" subtitle={rangeLabel} icon={<CreditCard size={18} />} delay={280}
+            right={<HeaderStat value={fmtInt(paymentCount)} label="pagesa në periudhë" tone="violet" />}
+            info="Sa pagesa janë regjistruar në çdo javë (ose muaj) të periudhës së zgjedhur, pavarësisht shumës. Shtylla e errët është periudha aktuale.">
+            <MonthlyBarChart data={countPoints} kind="count" tone="violet" loading={loading} valueLabel="pagesa" unit={isWeekly ? "week" : "month"} />
           </PremiumCard>
         </div>
 
-        <PremiumCard title="Monitorimi i filtrave — klientë me datë të kaluar" subtitle="Ndjekja e radhës, premtimet, vonesat dhe dështimet që kanë kaluar datën" icon={<ShieldAlert size={18} />} delay={340}
-          info="Numri i klientëve në çdo filter të faqes 'Klientët' që e ka kaluar datën. Numrat janë të njëjtë me ato që shihni kur hapni filterin. Klikoni një shtyllë për të hapur listën. Një pagesë e plotë e heq klientin nga lista.">
-          <OverdueMonitor data={monitor} loading={monitorLoading} variant="chart" />
+        <PremiumCard title="Monitorimi i filtrave — klientë me datë të kaluar" subtitle={officerName ? `Klientët e ${officerName}` : monitorView === "officers" ? "Cilët zyrtarë kanë klientë me datë të kaluar" : "Ndjekja e radhës, premtimet, vonesat dhe dështimet që kanë kaluar datën"} icon={<ShieldAlert size={18} />} delay={340}
+          actions={officerId ? undefined : (
+            <SegmentToggle value={monitorView} onChange={setMonitorView} options={[{ value: "officers", label: "Sipas zyrtarit" }, { value: "total", label: "Gjithsej" }]} />
+          )}
+          info="Numri i klientëve që e kanë kaluar datën, i njëjtë me atë që shihni kur hapni listën. Klikoni një numër ose shtyllë për të hapur listën. Një klient llogaritet te zyrtari kryesor. Premtimet = Vonesat + Dështimet. Një pagesë e plotë e heq klientin nga lista.">
+          {!officerId && monitorView === "officers"
+            ? <OverdueByOfficer data={monitor} loading={monitorLoading} filter={listFilter} />
+            : <OverdueMonitor data={monitor} loading={monitorLoading} variant="chart" filter={listFilter} />}
         </PremiumCard>
 
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
@@ -516,7 +523,7 @@ function AnalyticsPageInner() {
 
         <div className="grid grid-cols-1 gap-4">
           <InstitutionChart data={institutionData} totalOutstanding={stats?.totalOutstanding ?? 0} loading={loading} />
-          {isAdmin && <BranchComparisonChart data={officeData} rangeLabel={rangeLabel} loading={loading} isAdmin={isAdmin} />}
+          {isAdmin && !officerId && <BranchComparisonChart data={officeData} rangeLabel={rangeLabel} loading={loading} isAdmin={isAdmin} />}
         </div>
       </div>
     </div>

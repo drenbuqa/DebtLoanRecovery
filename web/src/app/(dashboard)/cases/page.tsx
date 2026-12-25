@@ -325,6 +325,12 @@ function CreateCaseModal({ onClose, onCreated }: { onClose: () => void; onCreate
 }
 
 
+/** Yesterday as YYYY-MM-DD: the last day whose follow-up date counts as passed. */
+function yesterday() {
+  const d = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 function CasesPageInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -340,7 +346,12 @@ function CasesPageInner() {
   // Period ("Periudha"): by default every section shows THIS MONTH only (each section by its own date — see
   // docs/BUSINESS_LOGIC.md). Until the user picks a period themselves, the default follows the section.
   // /cases?...&period=all (links from the Analytics cards) opens the tab for ALL periods, so the list matches the number clicked
-  const [periodTouched, setPeriodTouched] = useState(searchParams.get("period") === "all");
+  // period=passed is the same, but the follow-up tab shows only the dates that have passed.
+  const [periodTouched, setPeriodTouched] = useState(["all", "passed"].includes(searchParams.get("period") ?? ""));
+  const [onlyPassed, setOnlyPassed] = useState(searchParams.get("period") === "passed");
+  // Also from Analytics: one officer's (or one office's) clients — never wider than the user's own role allows
+  const [officerFilter, setOfficerFilter] = useState(searchParams.get("officer") ?? "");
+  const [officeFilter, setOfficeFilter] = useState(searchParams.get("office") ?? "");
   const [datePreset, setDatePreset] = useState<DatePreset>("");
   const [pickedFrom, setPickedFrom] = useState("");
   const [pickedTo, setPickedTo] = useState("");
@@ -371,20 +382,24 @@ function CasesPageInner() {
   }
   const [page, setPage] = useState(1);
 
-  const { dateFrom, dateTo, pickerValue } = useMemo(
+  const period = useMemo(
     () => casePeriod(view, periodTouched ? { preset: datePreset, from: pickedFrom, to: pickedTo } : null),
     [periodTouched, datePreset, pickedFrom, pickedTo, view]);
+  const passedOnly = onlyPassed && view === "ndjekja_radhes";
+  const { dateFrom, pickerValue } = period;
+  const dateTo = passedOnly ? yesterday() : period.dateTo;
 
   // FINDING a client is company-wide: a search on the "Të gjitha" tab covers every client in DLR, for every officer.
   // Work-queue tabs (Premtimet, Vonesat …) stay limited to the user's own clients.
   const companyWideSearch = !!search.trim() && !view;
   const showScopeHint = (scopedToSelf || scopedToOffice) && !!search.trim() && !!view;
+  const officerId = companyWideSearch ? undefined : scopedToSelf ? user?.id || undefined : officerFilter || undefined;
+  const officeId = companyWideSearch ? undefined : scopedToOffice ? user?.officeId || undefined : scopedToSelf ? undefined : officeFilter || undefined;
 
   const swrKey = useMemo(() => ['cases-list', {
     page, search, view, status, stage, from: dateFrom || undefined, to: dateTo || undefined,
-    officerId: !companyWideSearch && scopedToSelf && user?.id ? user.id : undefined,
-    officeId: !companyWideSearch && scopedToOffice && user?.officeId ? user.officeId : undefined,
-  }], [page, search, view, status, stage, dateFrom, dateTo, companyWideSearch, scopedToSelf, scopedToOffice, user?.id, user?.officeId]);
+    officerId, officeId,
+  }], [page, search, view, status, stage, dateFrom, dateTo, officerId, officeId]);
 
   const { data: result, error, isLoading, isValidating, mutate } = useSWR(
     swrKey,
@@ -393,8 +408,8 @@ function CasesPageInner() {
   );
 
   // Track whether only the page changed (safe to show stale data) vs filter changed (show spinner)
-  const filterKey = useMemo(() => JSON.stringify({ search, view, status, stage, dateFrom, dateTo }),
-    [search, view, status, stage, dateFrom, dateTo]);
+  const filterKey = useMemo(() => JSON.stringify({ search, view, status, stage, dateFrom, dateTo, officerId, officeId }),
+    [search, view, status, stage, dateFrom, dateTo, officerId, officeId]);
   const [lastLoadedFilterKey, setLastLoadedFilterKey] = useState(filterKey);
   useEffect(() => { if (!isValidating) setLastLoadedFilterKey(filterKey); }, [isValidating, filterKey]);
   const filterChanged = filterKey !== lastLoadedFilterKey;
@@ -414,8 +429,7 @@ function CasesPageInner() {
         search: search || undefined, view: view || undefined, status: status || undefined,
         stage: stage || undefined,
         from: dateFrom || undefined, to: dateTo || undefined,
-        officerId: !companyWideSearch && scopedToSelf && user?.id ? user.id : undefined,
-        officeId: !companyWideSearch && scopedToOffice && user?.officeId ? user.officeId : undefined,
+        officerId, officeId,
       };
       const allCases = await fetchAllPages<any>((p) => casesApi.list({ ...exportParams, ...p }), {}, EXPORT_PAGE_SIZE,
         (done, total) => setProgress(exportProgress(done, total)));
@@ -479,6 +493,23 @@ function CasesPageInner() {
     }
   }
 
+  const officerName = data.find((c: any) => c.assignedOfficer)?.assignedOfficer.fullName;
+  const limits = companyWideSearch ? [] : [
+    !scopedToSelf && officerFilter && { label: `Zyrtari: ${officerName ?? "i zgjedhur"}`, clear: () => setOfficerFilter("") },
+    !scopedToSelf && !scopedToOffice && officeFilter && { label: "Vetëm zyra e zgjedhur", clear: () => setOfficeFilter("") },
+    passedOnly && { label: "Vetëm data e kaluar", clear: () => setOnlyPassed(false) },
+  ].filter((x): x is { label: string; clear: () => void } => !!x);
+  const limitChips = limits.length > 0 && (
+    <div className="flex flex-wrap gap-2">
+      {limits.map((l) => (
+        <button key={l.label} type="button" onClick={() => { l.clear(); setPage(1); }} aria-label={`Hiqe filtrin ${l.label}`}
+          className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 text-brand-700 text-[12px] max-md:text-[13px] font-medium px-3 py-1 max-md:py-1.5 hover:bg-brand-100 transition-colors">
+          {l.label}<X size={13} />
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="flex flex-col">
       {showCreate && <CreateCaseModal onClose={() => setShowCreate(false)} onCreated={mutate} />}
@@ -492,13 +523,15 @@ function CasesPageInner() {
           <MTabs value={view} onChange={(v) => { setView(v); setPage(1); }} options={VIEWS.map((v) => ({ value: v.key, label: v.label }))} />
           <MChips>
             <DatePresetPicker label="Periudha" value={pickerValue} customRange={{ from: pickedFrom, to: pickedTo }}
-              onChange={(p, r) => { setPeriodTouched(true); setDatePreset(p); setPickedFrom(r.from); setPickedTo(r.to); setPage(1); }} />
+              onChange={(p, r) => { setPeriodTouched(true); setOnlyPassed(false); setDatePreset(p); setPickedFrom(r.from); setPickedTo(r.to); setPage(1); }} />
             <MFilter label="Statusi" value={stageStatus} onChange={applyStageStatus}
               options={STATUS_OPTIONS.map((o) => ({ value: `status:${o.value}`, label: o.label }))} />
             <MChip icon={FileSpreadsheet} onClick={exportToExcel} disabled={exporting || loading}>
               {exporting ? progress || "Duke përgatitur…" : "Excel"}
             </MChip>
           </MChips>
+
+          {limitChips}
 
           {showScopeHint && (
             <div className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">
@@ -549,7 +582,7 @@ function CasesPageInner() {
             />
           </div>
 
-          <DatePresetPicker label="Periudha" value={pickerValue} onChange={(p, r) => { setPeriodTouched(true); setDatePreset(p); setPickedFrom(r.from); setPickedTo(r.to); setPage(1); }} />
+          <DatePresetPicker label="Periudha" value={pickerValue} onChange={(p, r) => { setPeriodTouched(true); setOnlyPassed(false); setDatePreset(p); setPickedFrom(r.from); setPickedTo(r.to); setPage(1); }} />
 
           <Select value={stageStatus} onChange={applyStageStatus} label="Statusi" placeholder="Të gjitha" clearable
             className="w-40"
@@ -590,6 +623,8 @@ function CasesPageInner() {
             </button>
           </div>
         </div>
+
+        {limitChips}
 
         {showScopeHint && (
           <div className="text-[12px] text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-1.5">
