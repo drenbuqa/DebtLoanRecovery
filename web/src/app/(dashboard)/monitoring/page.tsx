@@ -217,8 +217,8 @@ function AuditLogTab() {
         {hasFilters && <MChip icon={X} onClick={resetFilters}>Pastro filtrat</MChip>}
       </MChips>
       <div className="grid grid-cols-2 gap-2.5">
-        <DatePicker value={from} onChange={v => { setFrom(v); setPage(1); }} placeholder="Nga data" />
-        <DatePicker value={to} onChange={v => { setTo(v); setPage(1); }} placeholder="Deri në datë" />
+        <DatePicker value={from} onChange={v => { setFrom(v); if (to && v > to) setTo(""); setPage(1); }} placeholder="Nga data" />
+        <DatePicker value={to} onChange={v => { setTo(v); setPage(1); }} minDate={from || undefined} placeholder="Deri në datë" />
       </div>
       <div className="-mb-1 flex items-center justify-between px-1">
         <span className="text-[13px] text-gray-500">{!isLoading && total > 0 && `${total.toLocaleString("sq-AL")} regjistrime`}</span>
@@ -274,12 +274,13 @@ function AuditLogTab() {
         />
         <DatePicker
           value={from}
-          onChange={v => { setFrom(v); setPage(1); }}
+          onChange={v => { setFrom(v); if (to && v > to) setTo(""); setPage(1); }}
           placeholder="Nga data"
           className="w-40"
         />
         <DatePicker
           value={to}
+          minDate={from || undefined}
           onChange={v => { setTo(v); setPage(1); }}
           placeholder="Deri në datë"
           className="w-40"

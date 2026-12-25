@@ -285,11 +285,11 @@ function RunModal({ report, onClose }: { report: typeof REPORTS[0]; onClose: () 
               <div className="flex items-center gap-3">
                 <div className="flex-1">
                   <label className="text-[11px] text-gray-400 mb-1 block">Nga</label>
-                  <DatePicker value={dateFrom} onChange={(v) => { setDateFrom(v); setResult(null); }} placeholder="Data e fillimit" />
+                  <DatePicker value={dateFrom} onChange={(v) => { setDateFrom(v); if (dateTo && v > dateTo) setDateTo(""); setResult(null); }} placeholder="Data e fillimit" />
                 </div>
                 <div className="flex-1">
                   <label className="text-[11px] text-gray-400 mb-1 block">Deri</label>
-                  <DatePicker value={dateTo} onChange={(v) => { setDateTo(v); setResult(null); }} placeholder="Data e mbarimit" />
+                  <DatePicker value={dateTo} onChange={(v) => { setDateTo(v); setResult(null); }} minDate={dateFrom || undefined} placeholder="Data e mbarimit" />
                 </div>
               </div>
             </div>

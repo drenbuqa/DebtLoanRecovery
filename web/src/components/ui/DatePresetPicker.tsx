@@ -143,10 +143,20 @@ export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, l
   const ref = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
+  // The dates chosen with "Zgjidhni datën" — kept here too, so every page shows them on the button
+  const [applied, setApplied] = useState<DateRange>();
+  const chosen = customRange?.from && customRange?.to ? customRange : applied;
+
   const selected = presets.find((p) => p.key === value) ?? presets[0];
-  const buttonLabel = value === "custom" && customRange?.from && customRange?.to
-    ? `${fmtCustomDate(customRange.from)} – ${fmtCustomDate(customRange.to)}`
+  const buttonLabel = value === "custom" && chosen
+    ? `${fmtCustomDate(chosen.from)} – ${fmtCustomDate(chosen.to)}`
     : selected?.label ?? "";
+
+  // "Deri" can never be before "Nga"
+  function pickFrom(from: string) {
+    setCustomFrom(from);
+    if (customTo && from > customTo) setCustomTo("");
+  }
 
   function computePosition() {
     if (ref.current) {
@@ -174,13 +184,14 @@ export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, l
   }
 
   function enterCustomMode() {
-    setCustomFrom(customRange?.from ?? "");
-    setCustomTo(customRange?.to ?? "");
+    setCustomFrom(value === "custom" ? chosen?.from ?? "" : "");
+    setCustomTo(value === "custom" ? chosen?.to ?? "" : "");
     setMode("custom");
   }
 
   function applyCustom() {
     if (!customFrom || !customTo) return;
+    setApplied({ from: customFrom, to: customTo });
     onChange("custom", { from: customFrom, to: customTo });
     setOpen(false);
     setMode("list");
@@ -225,7 +236,7 @@ export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, l
               onClick={enterCustomMode}
               className={`w-full flex items-center justify-between gap-2 px-3.5 py-2 text-[13px] text-left transition-colors cursor-pointer
                 ${value === "custom" ? "bg-brand-50 text-brand-700 font-medium" : "text-gray-500 hover:bg-gray-50"}`}>
-              <span>Zgjedh datën</span>
+              <span>Zgjidhni datën</span>
               {value === "custom" && <Check size={13} className="text-brand-600 shrink-0" />}
             </button>
           </div>
@@ -241,8 +252,8 @@ export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, l
               <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wide block mb-1">Nga</label>
               <DatePicker
                 value={customFrom}
-                onChange={setCustomFrom}
-                placeholder="Zgjidh datën"
+                onChange={pickFrom}
+                placeholder="Zgjidhni datën"
               />
             </div>
             <div>
@@ -250,7 +261,7 @@ export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, l
               <DatePicker
                 value={customTo}
                 onChange={setCustomTo}
-                placeholder="Zgjidh datën"
+                placeholder="Zgjidhni datën"
                 minDate={customFrom || undefined}
               />
             </div>
@@ -290,10 +301,10 @@ export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, l
       {!isMobile && mounted && createPortal(dropdown, document.body)}
 
       {isMobile && (
-        <Sheet open={open} onClose={() => { setOpen(false); setMode("list"); }} title={mode === "custom" ? "Zgjedh datën" : label ?? "Periudha"}>
+        <Sheet open={open} onClose={() => { setOpen(false); setMode("list"); }} title={mode === "custom" ? "Zgjidhni datën" : label ?? "Periudha"}>
           {mode === "list" ? (
             <MOptions value={value}
-              options={[...presets.map((p) => ({ value: p.key as string, label: p.label })), { value: "custom", label: "Zgjedh datën" }]}
+              options={[...presets.map((p) => ({ value: p.key as string, label: p.label })), { value: "custom", label: "Zgjidhni datën" }]}
               onPick={(key) => {
                 if (key === "custom") { enterCustomMode(); return; }
                 onChange(key as DatePreset, presetToRange(key as DatePreset));
@@ -306,11 +317,11 @@ export function DatePresetPicker({ value, onChange, presets = DEFAULT_PRESETS, l
               </button>
               <div>
                 <label className="mb-1.5 block text-[13px] font-medium text-gray-600">Nga</label>
-                <DatePicker value={customFrom} onChange={setCustomFrom} placeholder="Zgjidh datën" />
+                <DatePicker value={customFrom} onChange={pickFrom} placeholder="Zgjidhni datën" />
               </div>
               <div>
                 <label className="mb-1.5 block text-[13px] font-medium text-gray-600">Deri</label>
-                <DatePicker value={customTo} onChange={setCustomTo} placeholder="Zgjidh datën" minDate={customFrom || undefined} />
+                <DatePicker value={customTo} onChange={setCustomTo} placeholder="Zgjidhni datën" minDate={customFrom || undefined} />
               </div>
               <button type="button" onClick={applyCustom} disabled={!customFrom || !customTo || customFrom > customTo}
                 className="h-12 w-full rounded-xl bg-brand-600 text-[15px] font-semibold text-white disabled:opacity-40">
