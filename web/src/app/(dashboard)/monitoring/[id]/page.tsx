@@ -2,7 +2,7 @@
 
 import { useIsMobile } from "@/lib/useIsMobile";
 import { ActivityRow } from "@/components/mobile/ActivityRow";
-import { CaseCard } from "@/components/mobile/CaseCard";
+import { CaseRow } from "@/components/mobile/CaseRow";
 import { MCard, MChips, MEmpty, MError, MFilter, MList, MPager, MScreen, MSearch, MSkeleton, MStat, MStats, MTabs } from "@/components/mobile/ui";
 import { fmtEuroCompact } from "@/components/charts/kit";
 import { fmtDate, fmtTime, fmtWeekdayDate } from "@/lib/date";
@@ -297,7 +297,7 @@ export default function OfficerDetailPage() {
                     ))}
                   </MList>
                 </div>
-              )) : rows.map((c: any) => <CaseCard key={c.id} c={c} view={tab} onClick={() => router.push(`/cases/${c.id}`)} />)}
+              )) : <MList>{rows.map((c: any) => <CaseRow key={c.id} c={c} view={tab} onClick={() => router.push(`/cases/${c.id}`)} />)}</MList>}
               {!listLoading && <MPager page={page} pages={pages} onPage={setPage} />}
             </>)}
           </MScreen>

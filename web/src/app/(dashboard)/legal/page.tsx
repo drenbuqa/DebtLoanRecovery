@@ -16,7 +16,7 @@ import { Modal, ModalHeader, ModalBody, ModalFooter } from "@/components/ui/Moda
 import { Pagination } from "@/components/ui/Pagination";
 import { useRefreshing } from "@/lib/useRefreshing";
 import { DatePresetPicker, DatePreset } from "@/components/ui/DatePresetPicker";
-import { MBadge, MCard, MChips, MEmpty, MError, MFab, MPager, MScreen, MSearch, MSkeleton, MTabs, type Tone } from "@/components/mobile/ui";
+import { MBadge, MCard, MChips, MEmpty, MError, MFab, MPager, MScreen, MSearch, MSkeleton, MTabs, type Tone, MList } from "@/components/mobile/ui";
 import { useIsMobile } from "@/lib/useIsMobile";
 import { formatEnum } from "@/lib/utils";
 import { DatePicker } from "@/components/ui/DatePicker";
@@ -250,48 +250,40 @@ function NewProceedingModal({ onClose, onCreated }: { onClose: () => void; onCre
 // ── Phone: one court proceeding ──────────────────────────────
 const STATUS_TONE: Record<string, Tone> = { INITIATED: "gray", IN_PROGRESS: "amber", JUDGMENT: "red", ENFORCEMENT: "amber", CLOSED: "gray" };
 
-function ProceedingCard({ lp, showOfficer, onClick, onEdit }: { lp: any; showOfficer: boolean; onClick: () => void; onEdit: () => void }) {
-  const day = (d: any) => d ? fmtDate(new Date(d), "short") : "—";
+function ProceedingRow({ lp, showOfficer, onClick, onEdit }: { lp: any; showOfficer: boolean; onClick: () => void; onEdit: () => void }) {
   const numbers = [
     lp.legalCaseNumber && `C.nr. ${lp.legalCaseNumber.replace(/^c\.?\s*nr\.?\s*/i, "")}`,
     lp.legalCaseNumberP && `P.nr. ${lp.legalCaseNumberP.replace(/^p\.?\s*nr\.?\s*/i, "")}`,
+    lp.judgmentAmount != null && `Vendimi ${formatCurrency(Number(lp.judgmentAmount))}`,
   ].filter(Boolean).join(" · ");
-  const judgment = lp.judgmentAmount != null ? formatCurrency(Number(lp.judgmentAmount)) : null;
+  const hearing = lp.nextHearingDate ?? lp.hearingDate;
+  const date = hearing ?? lp.initiationDate;
+  const officer = showOfficer ? lp.case?.assignedOfficer?.fullName : null;
   return (
-    <MCard onClick={onClick} className="px-4 py-3.5">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="line-clamp-2 break-words text-[15.5px] font-semibold leading-snug text-gray-900">{lp.case?.loan?.borrower?.fullName ?? "—"}</div>
-          <div className="mt-0.5 break-all text-[12.5px] text-gray-500">
-            <span className="font-mono">{lp.case?.loan?.loanNumber ?? "—"}</span>
-            {lp.case?.loan?.institution?.shortName ? ` · ${lp.case.loan.institution.shortName}` : ""}
-          </div>
+    <div role="button" onClick={onClick} className="flex items-center gap-2 px-4 py-2.5 active:bg-gray-50">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-2">
+          <span className="line-clamp-2 break-words text-[15px] font-semibold leading-snug text-gray-900">{lp.case?.loan?.borrower?.fullName ?? "—"}</span>
+          <MBadge tone={STATUS_TONE[lp.status] ?? "gray"}>{STATUS_LABELS[lp.status] ?? formatEnum(lp.status)}</MBadge>
         </div>
-        <button type="button" onClick={(e) => { e.stopPropagation(); onEdit(); }} aria-label="Ndrysho procedimin"
-          className="-mr-2 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-400 active:bg-gray-100">
-          <Pencil size={16} />
-        </button>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <MBadge tone={STATUS_TONE[lp.status] ?? "gray"}>{STATUS_LABELS[lp.status] ?? formatEnum(lp.status)}</MBadge>
-        {judgment && <MBadge tone="blue">Vendimi {judgment}</MBadge>}
-      </div>
-      {(lp.court || numbers) && (
-        <div className="mt-2 text-[13px] leading-snug text-gray-700">
-          {lp.court && <div>{lp.court}</div>}
-          {numbers && <div className="break-all font-mono text-[12px] text-gray-500">{numbers}</div>}
+        <div className="mt-0.5 truncate text-[12.5px] leading-snug text-gray-500">
+          <span className="font-mono">{lp.case?.loan?.loanNumber ?? "—"}</span>
+          {lp.case?.loan?.institution?.shortName ? ` · ${lp.case.loan.institution.shortName}` : ""}
+          {officer ? ` · ${officer}` : ""}
         </div>
-      )}
-      <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-gray-100 pt-2.5">
-        {[["Inicimi", lp.initiationDate], ["Seanca", lp.hearingDate], ["Seanca tjetër", lp.nextHearingDate]].map(([label, value]) => (
-          <div key={label as string}>
-            <div className="text-[11.5px] text-gray-500">{label}</div>
-            <div className="text-[12.5px] font-semibold tabular text-gray-800">{day(value)}</div>
+        {numbers && <div className="break-words text-[12.5px] leading-snug text-gray-700">{numbers}</div>}
+        {(lp.court || date) && (
+          <div className="flex items-center justify-between gap-2 text-[12.5px] leading-snug text-gray-500">
+            <span className="truncate">{lp.court}</span>
+            {date && <span className="ml-auto shrink-0">{hearing ? "Seanca" : "Inicimi"} {fmtDate(new Date(date), "short")}</span>}
           </div>
-        ))}
+        )}
       </div>
-      {showOfficer && lp.case?.assignedOfficer?.fullName && <div className="mt-2 text-[12.5px] text-gray-500">Zyrtari: {lp.case.assignedOfficer.fullName}</div>}
-    </MCard>
+      <button type="button" onClick={(e) => { e.stopPropagation(); onEdit(); }} aria-label="Ndrysho procedimin"
+        className="-mr-2 flex h-10 w-8 shrink-0 items-center justify-center text-gray-400 active:text-gray-600">
+        <Pencil size={15} />
+      </button>
+    </div>
   );
 }
 
@@ -430,10 +422,12 @@ export default function LegalPage() {
             </MCard>
           ) : (
             <>
-              {filtered.map((lp: any) => (
-                <ProceedingCard key={lp.id} lp={lp} showOfficer={!scopedToSelf}
-                  onClick={() => router.push(`/cases/${lp.case?.id}?tab=Juridike`)} onEdit={() => openEdit(lp)} />
-              ))}
+              <MList>
+                {filtered.map((lp: any) => (
+                  <ProceedingRow key={lp.id} lp={lp} showOfficer={!scopedToSelf}
+                    onClick={() => router.push(`/cases/${lp.case?.id}?tab=Juridike`)} onEdit={() => openEdit(lp)} />
+                ))}
+              </MList>
               {meta && <MPager page={meta.page} pages={meta.pages} onPage={setPage} />}
             </>
           )}

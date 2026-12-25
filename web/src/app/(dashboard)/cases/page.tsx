@@ -23,8 +23,8 @@ import { useAuth } from "@/lib/auth";
 import { useToast } from "@/components/ui/Toast";
 import { useRefreshing } from "@/lib/useRefreshing";
 import { useIsMobile } from "@/lib/useIsMobile";
-import { CaseCard } from "@/components/mobile/CaseCard";
-import { MCard, MChip, MChips, MEmpty, MError, MFab, MFilter, MPager, MScreen, MSearch, MSkeleton, MTabs } from "@/components/mobile/ui";
+import { CaseRow } from "@/components/mobile/CaseRow";
+import { MCard, MChip, MChips, MEmpty, MError, MFab, MFilter, MPager, MScreen, MSearch, MSkeleton, MTabs, MList } from "@/components/mobile/ui";
 
 // ── Archive Case Modal ────────────────────────────────────────
 function DeleteCaseModal({ caseId, onClose, onDeleted }: { caseId: string; onClose: () => void; onDeleted: () => void }) {
@@ -521,9 +521,11 @@ function CasesPageInner() {
             <MCard><MEmpty icon={Briefcase} title="Nuk u gjetën klient" text="Provoni të ndryshoni periudhën ose filtrat." /></MCard>
           ) : (
             <div className={`flex flex-col gap-2.5 ${paging ? "pointer-events-none opacity-50" : ""}`}>
-              {data.map((c: any) => (
-                <CaseCard key={c.id} c={c} view={view} onClick={() => router.push(`/cases/${c.id}`)} />
-              ))}
+              <MList>
+                {data.map((c: any) => (
+                  <CaseRow key={c.id} c={c} view={view} onClick={() => router.push(`/cases/${c.id}`)} />
+                ))}
+              </MList>
               <MPager page={page} pages={meta.pages} onPage={setPage} busy={paging} />
             </div>
           )}
